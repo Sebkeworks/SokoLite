@@ -1,0 +1,62 @@
+[
+  {
+    "id": "luminous-inverter-1200va",
+    "name": "Luminous Inverter",
+    "spec": "1200VA / 12V Pure Sine Wave",
+    "price": 32500,
+    "category": "Power & Backup",
+    "badge": "Best Seller",
+    "stockStatus": "In Stock",
+    "imageUrl": "/images/luminous-inverter.jpg"
+  },
+  {
+    "id": "ea-cables-1-5mm-100m",
+    "name": "EA Cables Single Core",
+    "spec": "1.5mm² (100m Coil)",
+    "price": 4500,
+    "category": "Wiring & Switchgear",
+    "badge": null,
+    "stockStatus": "In Stock",
+    "imageUrl": "/images/ea-cables-1-5mm.jpg"
+  },
+  {
+    "id": "philips-led-12w-e27",
+    "name": "Philips LED Bulb",
+    "spec": "12W, E27 Cool Daylight",
+    "price": 350,
+    "category": "Lighting",
+    "badge": null,
+    "stockStatus": "In Stock",
+    "imageUrl": "/images/philips-led-12w.jpg"
+  },
+  {
+    "id": "solarix-charge-controller-40a",
+    "name": "Solarix Charge Controller",
+    "spec": "40A, 12V/24V Auto PWM",
+    "price": 5800,
+    "category": "Power & Backup",
+    "badge": null,
+    "stockStatus": "Same-Day Source",
+    "imageUrl": "/images/solarix-controller-40a.jpg"
+  },
+  {
+    "id": "tridonic-4way-extension",
+    "name": "Surge Protected Extension",
+    "spec": "4-Way Universal, 3m Cable",
+    "price": 1200,
+    "category": "Power & Backup",
+    "badge": "Popular",
+    "stockStatus": "In Stock",
+    "imageUrl": "/images/surge-extension-4way.jpg"
+  },
+  {
+    "id": "schneider-mcb-32a",
+    "name": "Schneider Single Pole MCB",
+    "spec": "32A, 6kA Curve C",
+    "price": 650,
+    "category": "Wiring & Switchgear",
+    "badge": null,
+    "stockStatus": "In Stock",
+    "imageUrl": "/images/schneider-mcb-32a.jpg"
+  }
+]
