@@ -1,8 +1,60 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { PRODUCTS } from '../lib/mock-products';
-import { CartItem, Product } from '../lib/types';
+import React, { useState, useMemo } from 'react';
+
+interface Product {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  priceKes: number;
+  category: string;
+  inStock: boolean;
+}
+
+interface CartItem {
+  product: Product;
+  quantity: number;
+}
+
+const PRODUCTS: Product[] = [
+  {
+    id: 'prod-1',
+    name: 'Solar Desk Lamp',
+    slug: 'solar-desk-lamp',
+    description: 'USB & solar rechargeable warm LED study lamp.',
+    priceKes: 1850,
+    category: 'Electronics',
+    inStock: true,
+  },
+  {
+    id: 'prod-2',
+    name: 'Woven Market Tote',
+    slug: 'woven-market-tote',
+    description: 'Handcrafted heavy-duty everyday carry bag.',
+    priceKes: 1200,
+    category: 'Lifestyle',
+    inStock: true,
+  },
+  {
+    id: 'prod-3',
+    name: 'AA/AAA Fast Charger',
+    slug: 'aa-aaa-fast-charger',
+    description: '4-bay smart battery charger with overcharge protection.',
+    priceKes: 1450,
+    category: 'Electronics',
+    inStock: true,
+  },
+  {
+    id: 'prod-4',
+    name: 'Ceramic Pour-Over Set',
+    slug: 'ceramic-pour-over-set',
+    description: 'Glazed coffee dripper and server for home brewing.',
+    priceKes: 2400,
+    category: 'Home',
+    inStock: false,
+  },
+];
 
 export default function StorefrontPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -77,7 +129,6 @@ export default function StorefrontPage() {
 
   return (
     <div style={{ maxWidth: 640, margin: '0 auto', padding: '16px 16px 100px' }}>
-      {/* Header */}
       <header style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>SokoLite</h1>
@@ -99,7 +150,6 @@ export default function StorefrontPage() {
         </p>
       </header>
 
-      {/* Search Bar */}
       <input
         type="search"
         placeholder="Search products..."
@@ -116,7 +166,6 @@ export default function StorefrontPage() {
         }}
       />
 
-      {/* Smart Category Filter Pills */}
       <div
         style={{
           display: 'flex',
@@ -150,7 +199,6 @@ export default function StorefrontPage() {
         })}
       </div>
 
-      {/* Product Grid */}
       <div style={{ display: 'grid', gap: 12 }}>
         {filteredProducts.map((product) => {
           const inCart = cart.find((c) => c.product.id === product.id);
@@ -227,7 +275,6 @@ export default function StorefrontPage() {
         })}
       </div>
 
-      {/* Sticky Bottom Cart Bar */}
       {totalItems > 0 && (
         <div
           style={{
@@ -272,7 +319,6 @@ export default function StorefrontPage() {
         </div>
       )}
 
-      {/* Checkout Modal */}
       {isCheckoutOpen && (
         <div
           style={{
