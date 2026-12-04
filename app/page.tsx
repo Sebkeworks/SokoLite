@@ -64,6 +64,7 @@ export default function StorefrontPage() {
   const [phone, setPhone] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'MPESA' | 'CARD'>('MPESA');
   const [checkoutMessage, setCheckoutMessage] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(PRODUCTS.map((p) => p.category)))],
@@ -114,17 +115,42 @@ export default function StorefrontPage() {
     0
   );
 
-  const handleCheckout = (e: React.FormEvent) => {
+  const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (paymentMethod === 'MPESA' && phone.trim().length < 9) {
-      setCheckoutMessage('Enter a valid M-Pesa number (e.g. 0712345678).');
+    setCheckoutMessage('');
+
+    if (paymentMethod === 'CARD') {
+      setCheckoutMessage(
+        `Card settlement selected for KES ${totalKes.toLocaleString()}. Ready to link card gateway next.`
+      );
       return;
     }
-    setCheckoutMessage(
-      paymentMethod === 'MPESA'
-        ? `STK Push ready for ${phone} (KES ${totalKes.toLocaleString()}). Next: connect /api/checkout/stk-push!`
-        : `Card checkout initialized for KES ${totalKes.toLocaleString()}.`
-    );
+
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/checkout/stk-push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone,
+          amountKes: totalKes,
+          items: cart,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setCheckoutMessage(data.error || 'Could not initiate STK Push.');
+      } else {
+        setCheckoutMessage(
+          `${data.message} (Ref: ${data.checkoutRequestId})`
+        );
+      }
+    } catch {
+      setCheckoutMessage('Network error reaching /api/checkout/stk-push.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -140,6 +166,7 @@ export default function StorefrontPage() {
               padding: '4px 8px',
               borderRadius: 999,
               fontWeight: 600,
+              whiteSpace: 'nowrap',
             }}
           >
             Fast Storefront
@@ -231,9 +258,9 @@ export default function StorefrontPage() {
                 </div>
               </div>
 
-              <div>
+              <div style={{ flexShrink: 0 }}>
                 {!product.inStock ? (
-                  <span style={{ fontSize: 12, color: '#9ca3af', fontWeight: 500 }}>
+                  <span style={{ fontSize: 12, color: '#9ca3af', fontWeight: 500, whiteSpace: 'nowrap' }}>
                     Out of stock
                   </span>
                 ) : inCart ? (
@@ -263,6 +290,7 @@ export default function StorefrontPage() {
                       padding: '8px 14px',
                       fontSize: 13,
                       fontWeight: 600,
+                      whiteSpace: 'nowrap',
                       cursor: 'pointer',
                     }}
                   >
@@ -418,19 +446,20 @@ export default function StorefrontPage() {
 
               <button
                 type="submit"
+                disabled={isSubmitting}
                 style={{
                   width: '100%',
-                  background: '#059669',
+                  background: isSubmitting ? '#6ee7b7' : '#059669',
                   color: '#fff',
                   border: 'none',
                   borderRadius: 8,
                   padding: 12,
                   fontSize: 15,
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >
-                Pay KES {totalKes.toLocaleString()}
+                {isSubmitting ? 'Sending STK Push...' : `Pay KES ${totalKes.toLocaleString()}`}
               </button>
             </form>
           </div>
