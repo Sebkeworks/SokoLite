@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 
 interface Product {
   id: string;
@@ -17,41 +17,69 @@ interface CartItem {
   quantity: number;
 }
 
+interface LastOrder {
+  ref: string;
+  phone: string;
+  amountKes: number;
+  message: string;
+  timestamp: string;
+}
+
+const CART_STORAGE_KEY = 'sokolite_cart_v1';
+
 const PRODUCTS: Product[] = [
   {
     id: 'prod-1',
-    name: 'Solar Desk Lamp',
-    slug: 'solar-desk-lamp',
-    description: 'USB & solar rechargeable warm LED study lamp.',
-    priceKes: 1850,
-    category: 'Electronics',
+    name: 'AVS30 Automatic Voltage Guard',
+    slug: 'avs30-voltage-guard',
+    description: '30A surge & brownout protector for fridges, freezers & TVs.',
+    priceKes: 2200,
+    category: 'Power Protection',
     inStock: true,
   },
   {
     id: 'prod-2',
-    name: 'Woven Market Tote',
-    slug: 'woven-market-tote',
-    description: 'Handcrafted heavy-duty everyday carry bag.',
-    priceKes: 1200,
-    category: 'Lifestyle',
+    name: '20W MPPT Solar Charge Controller',
+    slug: '20a-mppt-charge-controller',
+    description: '12V/24V auto-sensing smart solar controller with LCD & dual USB.',
+    priceKes: 3850,
+    category: 'Solar & Backup',
     inStock: true,
   },
   {
     id: 'prod-3',
-    name: 'AA/AAA Fast Charger',
-    slug: 'aa-aaa-fast-charger',
-    description: '4-bay smart battery charger with overcharge protection.',
+    name: '4-Way Surge Extension + USB-C',
+    slug: '4-way-surge-extension',
+    description: 'Heavy-duty 3M copper cable extension with individual switches.',
     priceKes: 1450,
-    category: 'Electronics',
+    category: 'Power Protection',
     inStock: true,
   },
   {
     id: 'prod-4',
-    name: 'Ceramic Pour-Over Set',
-    slug: 'ceramic-pour-over-set',
-    description: 'Glazed coffee dripper and server for home brewing.',
-    priceKes: 2400,
-    category: 'Home',
+    name: '20,000mAh 22.5W Fast Power Bank',
+    slug: '20000mah-power-bank',
+    description: 'PD + QC3.0 dual output backup battery with LED percentage display.',
+    priceKes: 2900,
+    category: 'Mobile & Tech',
+    inStock: true,
+  },
+  {
+    id: 'prod-5',
+    name: 'ESP32-S3 IoT Dev Kit + DHT22',
+    slug: 'esp32-s3-iot-kit',
+    description: 'Wi-Fi/BLE microcontroller board bundled with temp & humidity sensor.',
+    priceKes: 1650,
+    category: 'IoT & Components',
+    inStock: true,
+  },
+  {
+    id: 'prod-6',
+    name: '1000VA Line-Interactive UPS',
+    slug: '1000va-ups',
+    description: 'Router, PC & POS backup power supply with built-in AVR.',
+    priceKes: 7800,
+    category: 'Solar & Backup',
     inStock: false,
   },
 ];
@@ -60,11 +88,40 @@ export default function StorefrontPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
   const [phone, setPhone] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'MPESA' | 'CARD'>('MPESA');
   const [checkoutMessage, setCheckoutMessage] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [lastOrder, setLastOrder] = useState<LastOrder | null>(null);
+
+  // Load saved cart on mount
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setCart(parsed);
+        }
+      }
+    } catch {
+      // Ignore storage read errors
+    } finally {
+      setIsHydrated(true);
+    }
+  }, []);
+
+  // Persist cart changes
+  useEffect(() => {
+    if (!isHydrated) return;
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [cart, isHydrated]);
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(PRODUCTS.map((p) => p.category)))],
@@ -107,6 +164,15 @@ export default function StorefrontPage() {
         )
         .filter((item) => item.quantity > 0)
     );
+  };
+
+  const clearCart = () => {
+    setCart([]);
+    try {
+      window.localStorage.removeItem(CART_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -160,9 +226,20 @@ export default function StorefrontPage() {
           data.error || `Could not initiate STK Push (HTTP ${res.status}).`
         );
       } else {
-        setCheckoutMessage(
-          `${data.message} (Ref: ${data.checkoutRequestId})`
-        );
+        const ref = data.checkoutRequestId || `ws_CO_${Date.now()}`;
+        const msg = data.message || 'Check your phone to enter your M-Pesa PIN.';
+        setLastOrder({
+          ref,
+          phone,
+          amountKes: totalKes,
+          message: msg,
+          timestamp: new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        });
+        clearCart();
+        setIsCheckoutOpen(false);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown fetch error';
@@ -198,13 +275,57 @@ export default function StorefrontPage() {
           </span>
         </div>
         <p style={{ fontSize: 13, color: '#555', margin: '4px 0 0' }}>
-          Instant catalog • M-Pesa & Card checkout
+          Electrical, Solar & Electronics • Instant M-Pesa STK
         </p>
       </header>
 
+      {/* Recent Order Receipt Banner */}
+      {lastOrder && (
+        <div
+          style={{
+            background: '#ecfdf5',
+            border: '1px solid #a7f3d0',
+            borderRadius: 12,
+            padding: 14,
+            marginBottom: 16,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 4,
+            }}
+          >
+            <strong style={{ fontSize: 14, color: '#065f46' }}>
+              M-Pesa Prompt Sent ({lastOrder.timestamp})
+            </strong>
+            <button
+              onClick={() => setLastOrder(null)}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#065f46',
+                fontSize: 14,
+                cursor: 'pointer',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+          <p style={{ fontSize: 13, color: '#047857', margin: '0 0 6px' }}>
+            {lastOrder.message}
+          </p>
+          <div style={{ fontSize: 12, color: '#065f46', fontFamily: 'monospace' }}>
+            Ref: {lastOrder.ref} • KES {lastOrder.amountKes.toLocaleString()}
+          </div>
+        </div>
+      )}
+
       <input
         type="search"
-        placeholder="Search products..."
+        placeholder="Search voltage guards, solar, ESP32..."
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
         style={{
@@ -360,7 +481,21 @@ export default function StorefrontPage() {
         >
           <div>
             <div style={{ fontSize: 12, color: '#9ca3af' }}>
-              {totalItems} {totalItems === 1 ? 'item' : 'items'}
+              {totalItems} {totalItems === 1 ? 'item' : 'items'} •{' '}
+              <button
+                onClick={clearCart}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#f87171',
+                  fontSize: 12,
+                  padding: 0,
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                }}
+              >
+                Clear
+              </button>
             </div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>
               KES {totalKes.toLocaleString()}
@@ -430,6 +565,35 @@ export default function StorefrontPage() {
               </button>
             </div>
 
+            {/* Order Summary inside Modal */}
+            <div
+              style={{
+                background: '#f9fafb',
+                borderRadius: 8,
+                padding: 10,
+                marginBottom: 12,
+                fontSize: 13,
+              }}
+            >
+              {cart.map((item) => (
+                <div
+                  key={item.product.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    marginBottom: 4,
+                  }}
+                >
+                  <span>
+                    {item.quantity}× {item.product.name}
+                  </span>
+                  <strong>
+                    KES {(item.product.priceKes * item.quantity).toLocaleString()}
+                  </strong>
+                </div>
+              ))}
+            </div>
+
             <form onSubmit={handleCheckout}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
                 <button
@@ -490,8 +654,8 @@ export default function StorefrontPage() {
                 <p
                   style={{
                     fontSize: 13,
-                    background: '#f0fdf4',
-                    color: '#166534',
+                    background: '#fef2f2',
+                    color: '#991b1b',
                     padding: 10,
                     borderRadius: 8,
                     marginBottom: 12,
