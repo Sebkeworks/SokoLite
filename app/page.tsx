@@ -138,16 +138,35 @@ export default function StorefrontPage() {
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+        checkoutRequestId?: string;
+      } = {};
+
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        setCheckoutMessage(
+          `Server returned HTTP ${res.status}: ${rawText.slice(0, 140) || 'Empty response'}`
+        );
+        return;
+      }
+
       if (!res.ok || !data.ok) {
-        setCheckoutMessage(data.error || 'Could not initiate STK Push.');
+        setCheckoutMessage(
+          data.error || `Could not initiate STK Push (HTTP ${res.status}).`
+        );
       } else {
         setCheckoutMessage(
           `${data.message} (Ref: ${data.checkoutRequestId})`
         );
       }
-    } catch {
-      setCheckoutMessage('Network error reaching /api/checkout/stk-push.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unknown fetch error';
+      setCheckoutMessage(`Request failed: ${msg}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -156,7 +175,13 @@ export default function StorefrontPage() {
   return (
     <div style={{ maxWidth: 640, margin: '0 auto', padding: '16px 16px 100px' }}>
       <header style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>SokoLite</h1>
           <span
             style={{
@@ -244,7 +269,13 @@ export default function StorefrontPage() {
               }}
             >
               <div>
-                <div style={{ fontSize: 11, color: '#6b7280', textTransform: 'uppercase' }}>
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: '#6b7280',
+                    textTransform: 'uppercase',
+                  }}
+                >
                   {product.category}
                 </div>
                 <h2 style={{ fontSize: 16, fontWeight: 600, margin: '2px 0 4px' }}>
@@ -260,7 +291,14 @@ export default function StorefrontPage() {
 
               <div style={{ flexShrink: 0 }}>
                 {!product.inStock ? (
-                  <span style={{ fontSize: 12, color: '#9ca3af', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: '#9ca3af',
+                      fontWeight: 500,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
                     Out of stock
                   </span>
                 ) : inCart ? (
@@ -271,7 +309,9 @@ export default function StorefrontPage() {
                     >
                       −
                     </button>
-                    <span style={{ fontWeight: 600, fontSize: 14 }}>{inCart.quantity}</span>
+                    <span style={{ fontWeight: 600, fontSize: 14 }}>
+                      {inCart.quantity}
+                    </span>
                     <button
                       onClick={() => updateQuantity(product.id, 1)}
                       style={qtyBtnStyle}
@@ -369,11 +409,22 @@ export default function StorefrontPage() {
               padding: 20,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                marginBottom: 12,
+              }}
+            >
               <h3 style={{ margin: 0, fontSize: 18 }}>Express Checkout</h3>
               <button
                 onClick={() => setIsCheckoutOpen(false)}
-                style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer' }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: 18,
+                  cursor: 'pointer',
+                }}
               >
                 ✕
               </button>
@@ -388,7 +439,10 @@ export default function StorefrontPage() {
                     flex: 1,
                     padding: 10,
                     borderRadius: 8,
-                    border: paymentMethod === 'MPESA' ? '2px solid #059669' : '1px solid #d1d5db',
+                    border:
+                      paymentMethod === 'MPESA'
+                        ? '2px solid #059669'
+                        : '1px solid #d1d5db',
                     background: paymentMethod === 'MPESA' ? '#ecfdf5' : '#fff',
                     fontWeight: 600,
                   }}
@@ -402,7 +456,10 @@ export default function StorefrontPage() {
                     flex: 1,
                     padding: 10,
                     borderRadius: 8,
-                    border: paymentMethod === 'CARD' ? '2px solid #111827' : '1px solid #d1d5db',
+                    border:
+                      paymentMethod === 'CARD'
+                        ? '2px solid #111827'
+                        : '1px solid #d1d5db',
                     background: paymentMethod === 'CARD' ? '#f3f4f6' : '#fff',
                     fontWeight: 600,
                   }}
@@ -459,7 +516,9 @@ export default function StorefrontPage() {
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >
-                {isSubmitting ? 'Sending STK Push...' : `Pay KES ${totalKes.toLocaleString()}`}
+                {isSubmitting
+                  ? 'Sending STK Push...'
+                  : `Pay KES ${totalKes.toLocaleString()}`}
               </button>
             </form>
           </div>
