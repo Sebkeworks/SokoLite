@@ -27,7 +27,7 @@ interface LastOrder {
 }
 
 const CART_STORAGE_KEY = 'sokolite_cart_v1';
-const WHATSAPP_NUMBER = '254700000000'; // Replace with your SokoLite WhatsApp number (2547XXXXXXXX)
+const WHATSAPP_NUMBER = '254712743498'; // Replace with your SokoLite WhatsApp number (2547XXXXXXXX)
 
 const PRODUCTS: Product[] = [
   {
