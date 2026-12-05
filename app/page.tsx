@@ -231,7 +231,7 @@ function SokoLiteLogo() {
           <span style={{ color: '#059669' }}>Lite</span>
         </div>
         <p style={{ fontSize: 12.5, color: '#64748b', margin: '2px 0 0' }}>
-          Smart Delivery • Tap any item for specs
+          Smart Delivery
         </p>
       </div>
     </div>
@@ -255,7 +255,7 @@ function mapSupabaseProduct(row: SupabaseProductRow): Product {
 
 function ProductImage({
   product,
-  size = 84,
+  size = 104,
   fit = 'cover',
 }: {
   product: Product;
@@ -719,7 +719,7 @@ export default function StorefrontPage() {
                       cursor: 'pointer',
                     }}
                   >
-                    <ProductImage product={product} size={84} fit="cover" />
+                    <ProductImage product={product} size={104} fit="cover" />
                     <div style={{ minWidth: 0 }}>
                       <div
                         style={{
@@ -897,7 +897,7 @@ export default function StorefrontPage() {
               }}
             >
               <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-                <ProductImage product={selectedProduct} size={88} fit="contain" />
+                <ProductImage product={selectedProduct} size={112} fit="cover" />
                 <div>
                   <div
                     style={{
