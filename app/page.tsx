@@ -174,10 +174,12 @@ function mapSupabaseProduct(row: SupabaseProductRow): Product {
 
 function ProductImage({
   product,
-  size = 64,
+  size = 84,
+  fit = 'cover',
 }: {
   product: Product;
   size?: number;
+  fit?: 'cover' | 'contain';
 }) {
   const candidates = useMemo(() => {
     const list: string[] = [];
@@ -206,11 +208,12 @@ function ProductImage({
       style={{
         width: size,
         height: size,
-        objectFit: 'contain',
+        objectFit: fit,
         borderRadius: 10,
+        border: '1px solid #e5e7eb',
         background: '#f9fafb',
-        padding: 6,
         flexShrink: 0,
+        display: 'block',
       }}
     />
   );
@@ -608,7 +611,7 @@ export default function StorefrontPage() {
                   cursor: 'pointer',
                 }}
               >
-                <ProductImage product={product} size={64} />
+                <ProductImage product={product} size={84} fit="cover" />
                 <div style={{ minWidth: 0 }}>
                   <div
                     style={{
@@ -732,7 +735,7 @@ export default function StorefrontPage() {
               }}
             >
               <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <ProductImage product={selectedProduct} size={76} />
+                <ProductImage product={selectedProduct} size={88} fit="contain" />
                 <div>
                   <div
                     style={{
