@@ -10,6 +10,7 @@ interface Product {
   priceKes: number;
   category: string;
   inStock: boolean;
+  imageUrl?: string;
 }
 
 interface CartItem {
@@ -45,6 +46,7 @@ const PRODUCTS: Product[] = [
     priceKes: 3850,
     category: 'Solar & Backup',
     inStock: true,
+    imageUrl: '/images/mppt-controller.jpg',
   },
   {
     id: 'prod-3',
@@ -389,24 +391,49 @@ export default function StorefrontPage() {
                 gap: 12,
               }}
             >
-              <div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: '#6b7280',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {product.category}
-                </div>
-                <h2 style={{ fontSize: 16, fontWeight: 600, margin: '2px 0 4px' }}>
-                  {product.name}
-                </h2>
-                <p style={{ fontSize: 13, color: '#4b5563', margin: '0 0 8px' }}>
-                  {product.description}
-                </p>
-                <div style={{ fontSize: 15, fontWeight: 700 }}>
-                  KES {product.priceKes.toLocaleString()}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  minWidth: 0,
+                }}
+              >
+                {product.imageUrl && (
+                  <img
+                    src={product.imageUrl}
+                    alt={product.name}
+                    loading="lazy"
+                    style={{
+                      width: 64,
+                      height: 64,
+                      objectFit: 'contain',
+                      borderRadius: 8,
+                      background: '#f9fafb',
+                      padding: 4,
+                      flexShrink: 0,
+                    }}
+                  />
+                )}
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: '#6b7280',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {product.category}
+                  </div>
+                  <h2 style={{ fontSize: 15, fontWeight: 600, margin: '2px 0 4px' }}>
+                    {product.name}
+                  </h2>
+                  <p style={{ fontSize: 12, color: '#4b5563', margin: '0 0 6px' }}>
+                    {product.description}
+                  </p>
+                  <div style={{ fontSize: 15, fontWeight: 700 }}>
+                    KES {product.priceKes.toLocaleString()}
+                  </div>
                 </div>
               </div>
 
