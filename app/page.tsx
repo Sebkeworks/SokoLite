@@ -1,4 +1,4 @@
-```react
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -161,7 +161,6 @@ const FALLBACK_PRODUCTS: Product[] = [
 function SokoLiteLogo() {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      {/* Custom SVG Mark: Shopping cart morphing into S and upward delivery arrow */}
       <svg
         width="36"
         height="36"
@@ -181,7 +180,6 @@ function SokoLiteLogo() {
           stroke="#e2e8f0"
           strokeWidth="2"
         />
-        {/* Left cart handle & frame */}
         <path
           d="M11 19H16.5L22.5 34.5"
           stroke="#0f172a"
@@ -189,14 +187,12 @@ function SokoLiteLogo() {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        {/* Upper S-curve inside basket */}
         <path
           d="M36.5 18.5H28.5C25.2 18.5 23 20.4 23 23.1C23 25.8 25.2 27.6 28.5 27.6H33.5"
           stroke="#0f172a"
           strokeWidth="4.2"
           strokeLinecap="round"
         />
-        {/* Lower S-loop sweeping into upward arrow */}
         <path
           d="M33.5 27.6H26.5C22.4 27.6 19.5 30.2 19.5 33.8C19.5 37.4 22.4 40 26.5 40H43"
           stroke="#059669"
@@ -209,7 +205,6 @@ function SokoLiteLogo() {
           strokeWidth="4.4"
           strokeLinecap="round"
         />
-        {/* Arrowhead */}
         <path
           d="M40.5 18.5H50V28"
           stroke="#059669"
@@ -217,7 +212,6 @@ function SokoLiteLogo() {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        {/* Cart wheels */}
         <circle cx="25.5" cy="47.5" r="3.4" fill="#0f172a" />
         <circle cx="40.5" cy="47.5" r="3.4" fill="#0f172a" />
       </svg>
@@ -551,7 +545,6 @@ export default function StorefrontPage() {
       }}
     >
       <div style={{ maxWidth: 640, margin: '0 auto', padding: '20px 16px 110px' }}>
-        {/* Minimal Brand Header */}
         <header
           style={{
             display: 'flex',
@@ -579,7 +572,6 @@ export default function StorefrontPage() {
           </span>
         </header>
 
-        {/* M-Pesa Receipt Banner */}
         {lastOrder && (
           <div
             style={{
@@ -623,7 +615,6 @@ export default function StorefrontPage() {
           </div>
         )}
 
-        {/* Search Input */}
         <input
           type="search"
           placeholder="Search voltage guards, solar, ESP32..."
@@ -643,7 +634,6 @@ export default function StorefrontPage() {
           }}
         />
 
-        {/* Category Filter Pills */}
         <div
           style={{
             display: 'flex',
@@ -677,7 +667,6 @@ export default function StorefrontPage() {
           })}
         </div>
 
-        {/* Product List */}
         {filteredProducts.length === 0 ? (
           <div
             style={{
@@ -871,7 +860,6 @@ export default function StorefrontPage() {
         )}
       </div>
 
-      {/* Product Details Sheet */}
       {selectedProduct && (
         <div
           onClick={() => setSelectedProduct(null)}
@@ -1071,7 +1059,6 @@ export default function StorefrontPage() {
         </div>
       )}
 
-      {/* Floating Cart Bar */}
       {totalItems > 0 && (
         <div
           style={{
@@ -1138,7 +1125,6 @@ export default function StorefrontPage() {
         </div>
       )}
 
-      {/* Express Checkout Modal */}
       {isCheckoutOpen && (
         <div
           onClick={() => setIsCheckoutOpen(false)}
@@ -1379,4 +1365,3 @@ const qtyBtnStyle: React.CSSProperties = {
   fontWeight: 600,
   cursor: 'pointer',
 };
-```
