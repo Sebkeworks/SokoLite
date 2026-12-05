@@ -33,6 +33,13 @@ interface CartItem {
   quantity: number;
 }
 
+interface DeliveryZone {
+  id: string;
+  label: string;
+  areas: string;
+  feeKes: number;
+}
+
 interface LastOrder {
   ref: string;
   phone: string;
@@ -46,6 +53,45 @@ const CART_STORAGE_KEY = 'sokolite_cart_v1';
 const WHATSAPP_NUMBER = '254712743498';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+
+const DELIVERY_ZONES: DeliveryZone[] = [
+  {
+    id: 'pickup',
+    label: 'Store Pickup',
+    areas: 'Ready for pickup',
+    feeKes: 0,
+  },
+  {
+    id: 'cbd',
+    label: 'Nairobi CBD',
+    areas: 'Town center & CBD stages',
+    feeKes: 100,
+  },
+  {
+    id: 'inner-nairobi',
+    label: 'Westlands / Kilimani / Upper Hill',
+    areas: 'Parklands, Ngara, Lavington, Kileleshwa',
+    feeKes: 150,
+  },
+  {
+    id: 'greater-nairobi',
+    label: 'Thika Rd / South B & C / Lang’ata',
+    areas: 'Roysambu, Kasarani, Karen, Ngong Rd',
+    feeKes: 200,
+  },
+  {
+    id: 'outskirts',
+    label: 'Nairobi Outskirts',
+    areas: 'Rongai, Kitengela, Syokimau, Ruiru, Kiambu',
+    feeKes: 300,
+  },
+  {
+    id: 'upcountry',
+    label: 'Upcountry Parcel',
+    areas: 'G4S / Wells Fargo / Shuttle (24–48 hrs)',
+    feeKes: 350,
+  },
+];
 
 const FALLBACK_PRODUCTS: Product[] = [
   {
@@ -303,7 +349,7 @@ function ProductImage({
 async function logOrderToSupabase(payload: {
   orderRef: string;
   phone: string;
-  fulfillmentType: 'DELIVERY' | 'PICKUP';
+  zone: DeliveryZone;
   address: string;
   items: CartItem[];
   subtotalKes: number;
@@ -325,15 +371,12 @@ async function logOrderToSupabase(payload: {
       body: JSON.stringify({
         order_ref: payload.orderRef,
         customer_phone: payload.phone.trim() || null,
-        delivery_zone:
-          payload.fulfillmentType === 'PICKUP'
-            ? 'Store Pickup'
-            : payload.address.trim() || 'Custom Delivery',
+        delivery_zone: payload.zone.label,
         delivery_address:
-          payload.fulfillmentType === 'PICKUP'
+          payload.zone.id === 'pickup'
             ? 'Store Pickup'
-            : payload.address.trim() || null,
-        delivery_fee_kes: 0,
+            : payload.address.trim() || payload.zone.label,
+        delivery_fee_kes: payload.zone.feeKes,
         items: payload.items.map((i) => ({
           id: i.product.id,
           name: i.product.name,
@@ -359,7 +402,7 @@ export default function StorefrontPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
-  const [fulfillmentType, setFulfillmentType] = useState<'DELIVERY' | 'PICKUP'>('DELIVERY');
+  const [selectedZoneId, setSelectedZoneId] = useState<string>('cbd');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'MPESA' | 'CARD'>('MPESA');
@@ -476,16 +519,17 @@ export default function StorefrontPage() {
     }
   };
 
+  const activeZone = useMemo(
+    () => DELIVERY_ZONES.find((z) => z.id === selectedZoneId) || DELIVERY_ZONES[1],
+    [selectedZoneId]
+  );
+
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalKes = cart.reduce(
     (sum, item) => sum + item.product.priceKes * item.quantity,
     0
   );
-
-  const fulfillmentSummary =
-    fulfillmentType === 'PICKUP'
-      ? 'Store Pickup'
-      : deliveryAddress.trim() || 'Delivery (location pending)';
+  const grandTotalKes = subtotalKes + (totalItems > 0 ? activeZone.feeKes : 0);
 
   const handleWhatsAppFallback = (singleProduct?: Product) => {
     const itemsToSend = singleProduct
@@ -493,11 +537,6 @@ export default function StorefrontPage() {
       : cart;
 
     if (itemsToSend.length === 0) return;
-
-    if (!singleProduct && fulfillmentType === 'DELIVERY' && !deliveryAddress.trim()) {
-      setCheckoutMessage('Please enter your delivery location so we can confirm dispatch.');
-      return;
-    }
 
     const itemLines = itemsToSend
       .map(
@@ -512,16 +551,18 @@ export default function StorefrontPage() {
       (sum, item) => sum + item.product.priceKes * item.quantity,
       0
     );
+    const fee = singleProduct ? 0 : activeZone.feeKes;
+    const orderTotal = itemsSubtotal + fee;
 
     if (!singleProduct) {
       void logOrderToSupabase({
         orderRef: `WA_${Date.now()}`,
         phone,
-        fulfillmentType,
+        zone: activeZone,
         address: deliveryAddress,
         items: itemsToSend,
         subtotalKes: itemsSubtotal,
-        totalKes: itemsSubtotal,
+        totalKes: orderTotal,
         paymentMethod: 'WHATSAPP',
         status: 'whatsapp_initiated',
       });
@@ -531,18 +572,18 @@ export default function StorefrontPage() {
       '*New SokoLite Order*',
       phone.trim() ? `*Phone:* ${phone.trim()}` : null,
       !singleProduct
-        ? fulfillmentType === 'PICKUP'
-          ? '*Fulfillment:* Store Pickup'
-          : `*Delivery Location:* ${deliveryAddress.trim()}`
+        ? `*Delivery:* ${activeZone.label} (${
+            fee === 0 ? 'Free' : `KES ${fee.toLocaleString()}`
+          })`
+        : null,
+      !singleProduct && activeZone.id !== 'pickup' && deliveryAddress.trim()
+        ? `*Drop-off:* ${deliveryAddress.trim()}`
         : null,
       '',
       '*Items:*',
       itemLines,
       '',
-      `*Items Subtotal:* KES ${itemsSubtotal.toLocaleString()}`,
-      !singleProduct && fulfillmentType === 'DELIVERY'
-        ? '_Delivery fee to be confirmed based on location._'
-        : null,
+      `*Total:* KES ${orderTotal.toLocaleString()}`,
     ].filter((line): line is string => line !== null);
 
     const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
@@ -555,14 +596,9 @@ export default function StorefrontPage() {
     e.preventDefault();
     setCheckoutMessage('');
 
-    if (fulfillmentType === 'DELIVERY' && !deliveryAddress.trim()) {
-      setCheckoutMessage('Please enter your delivery location (area, street, or town).');
-      return;
-    }
-
     if (paymentMethod === 'CARD') {
       setCheckoutMessage(
-        `Card settlement selected for KES ${subtotalKes.toLocaleString()}. Ready to link card gateway next.`
+        `Card settlement selected for KES ${grandTotalKes.toLocaleString()}. Ready to link card gateway next.`
       );
       return;
     }
@@ -574,10 +610,13 @@ export default function StorefrontPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone,
-          amountKes: subtotalKes,
-          fulfillmentType,
+          amountKes: grandTotalKes,
+          deliveryZone: activeZone.label,
+          deliveryFeeKes: activeZone.feeKes,
           deliveryAddress:
-            fulfillmentType === 'PICKUP' ? 'Store Pickup' : deliveryAddress.trim(),
+            activeZone.id === 'pickup'
+              ? 'Store Pickup'
+              : deliveryAddress.trim() || activeZone.label,
           items: cart,
         }),
       });
@@ -610,11 +649,11 @@ export default function StorefrontPage() {
         await logOrderToSupabase({
           orderRef: ref,
           phone,
-          fulfillmentType,
+          zone: activeZone,
           address: deliveryAddress,
           items: cart,
           subtotalKes,
-          totalKes: subtotalKes,
+          totalKes: grandTotalKes,
           paymentMethod: 'MPESA',
           status: 'stk_sent',
         });
@@ -622,8 +661,8 @@ export default function StorefrontPage() {
         setLastOrder({
           ref,
           phone,
-          fulfillmentLabel: fulfillmentSummary,
-          amountKes: subtotalKes,
+          fulfillmentLabel: activeZone.label,
+          amountKes: grandTotalKes,
           message: msg,
           timestamp: new Date().toLocaleTimeString([], {
             hour: '2-digit',
@@ -1306,78 +1345,67 @@ export default function StorefrontPage() {
                   marginBottom: 8,
                 }}
               >
-                How would you like to receive your order?
+                Delivery Location
               </div>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setFulfillmentType('DELIVERY')}
-                  style={{
-                    flex: 1,
-                    padding: 10,
-                    borderRadius: 10,
-                    border:
-                      fulfillmentType === 'DELIVERY'
-                        ? '1.5px solid #059669'
-                        : '1px solid #e2e8f0',
-                    background: fulfillmentType === 'DELIVERY' ? '#f0fdf4' : '#ffffff',
-                    color: fulfillmentType === 'DELIVERY' ? '#065f46' : '#475569',
-                    fontWeight: 600,
-                    fontSize: 13,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Deliver to My Location
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFulfillmentType('PICKUP')}
-                  style={{
-                    flex: 1,
-                    padding: 10,
-                    borderRadius: 10,
-                    border:
-                      fulfillmentType === 'PICKUP'
-                        ? '1.5px solid #0f172a'
-                        : '1px solid #e2e8f0',
-                    background: fulfillmentType === 'PICKUP' ? '#f1f5f9' : '#ffffff',
-                    color: '#0f172a',
-                    fontWeight: 600,
-                    fontSize: 13,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Store Pickup (Free)
-                </button>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {DELIVERY_ZONES.map((zone) => {
+                  const selected = zone.id === selectedZoneId;
+                  return (
+                    <button
+                      key={zone.id}
+                      type="button"
+                      onClick={() => setSelectedZoneId(zone.id)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '9px 11px',
+                        borderRadius: 10,
+                        border: selected
+                          ? '1.5px solid #059669'
+                          : '1px solid #e2e8f0',
+                        background: selected ? '#f0fdf4' : '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          color: '#0f172a',
+                          marginBottom: 2,
+                        }}
+                      >
+                        {zone.label}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#64748b' }}>
+                        <strong style={{ color: '#059669' }}>
+                          {zone.feeKes === 0
+                            ? 'Free'
+                            : `KES ${zone.feeKes.toLocaleString()}`}
+                        </strong>{' '}
+                        • {zone.areas}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
 
-              {fulfillmentType === 'DELIVERY' && (
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Enter delivery location (e.g. Westlands, Kilimani, Nakuru...)"
-                    value={deliveryAddress}
-                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                    style={{
-                      width: '100%',
-                      boxSizing: 'border-box',
-                      padding: '11px 12px',
-                      borderRadius: 10,
-                      border: '1px solid #e2e8f0',
-                      fontSize: 14,
-                      color: '#0f172a',
-                    }}
-                  />
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      color: '#64748b',
-                      marginTop: 5,
-                    }}
-                  >
-                    We&apos;ll confirm the exact rider or courier fee based on your location.
-                  </div>
-                </div>
+              {selectedZoneId !== 'pickup' && (
+                <input
+                  type="text"
+                  placeholder="Exact building, street, or stage (optional)"
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: '1px solid #e2e8f0',
+                    fontSize: 13.5,
+                    color: '#0f172a',
+                    marginTop: 8,
+                  }}
+                />
               )}
             </div>
 
@@ -1417,11 +1445,11 @@ export default function StorefrontPage() {
                   color: '#475569',
                 }}
               >
-                <span>Delivery</span>
+                <span>Delivery ({activeZone.label})</span>
                 <span>
-                  {fulfillmentType === 'PICKUP'
-                    ? 'Free (Pickup)'
-                    : 'Confirmed per location'}
+                  {activeZone.feeKes === 0
+                    ? 'Free'
+                    : `KES ${activeZone.feeKes.toLocaleString()}`}
                 </span>
               </div>
               <div
@@ -1436,8 +1464,8 @@ export default function StorefrontPage() {
                   color: '#0f172a',
                 }}
               >
-                <span>Items Total</span>
-                <span>KES {subtotalKes.toLocaleString()}</span>
+                <span>Total</span>
+                <span>KES {grandTotalKes.toLocaleString()}</span>
               </div>
             </div>
 
@@ -1537,7 +1565,7 @@ export default function StorefrontPage() {
               >
                 {isSubmitting
                   ? 'Sending STK Push...'
-                  : `Pay KES ${subtotalKes.toLocaleString()}`}
+                  : `Pay KES ${grandTotalKes.toLocaleString()}`}
               </button>
 
               <button
