@@ -6,11 +6,26 @@ interface Product {
   id: string;
   name: string;
   slug: string;
-  description: string;
+  shortDescription: string;
+  fullDetails: string;
+  specs: string[];
   priceKes: number;
   category: string;
   inStock: boolean;
   imageUrl?: string;
+}
+
+interface SupabaseProductRow {
+  id: string;
+  name: string;
+  slug: string;
+  short_description: string;
+  full_details: string | null;
+  specs: string[] | null;
+  price_kes: number;
+  category: string;
+  in_stock: boolean;
+  image_url: string | null;
 }
 
 interface CartItem {
@@ -28,66 +43,142 @@ interface LastOrder {
 
 const CART_STORAGE_KEY = 'sokolite_cart_v1';
 const WHATSAPP_NUMBER = '254712743498';
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
-const PRODUCTS: Product[] = [
+const FALLBACK_PRODUCTS: Product[] = [
   {
     id: 'prod-1',
     name: 'AVS30 Automatic Voltage Guard',
     slug: 'avs30-voltage-guard',
-    description: '30A surge & brownout protector for fridges, freezers & TVs.',
+    shortDescription: '30A surge & brownout protector for fridges, freezers & TVs.',
+    fullDetails:
+      'Protects high-draw appliances against voltage spikes, drops, and power-back surges after outages. Automatically disconnects power when voltage goes out of safe range and reconnects after a safe delay.',
+    specs: [
+      'Rating: 30A / Up to 7,200W',
+      'Input: 230V AC, 50Hz',
+      'Protects: Over-voltage, under-voltage & surge',
+      'Use case: Fridges, freezers, TVs & home electronics',
+    ],
     priceKes: 2200,
     category: 'Power Protection',
     inStock: true,
+    imageUrl: '/images/prod-1.jpg',
   },
   {
     id: 'prod-2',
     name: '20W MPPT Solar Charge Controller',
     slug: '20a-mppt-charge-controller',
-    description: '12V/24V auto-sensing smart solar controller with LCD & dual USB.',
+    shortDescription: '12V/24V auto-sensing smart solar controller with LCD & dual USB.',
+    fullDetails:
+      'Regulates power flow from solar panels to 12V or 24V battery banks with clear status readouts and convenient USB ports for small devices.',
+    specs: [
+      'System Voltage: 12V / 24V Auto-sensing',
+      'Display: Built-in status LCD & controls',
+      'Extras: Dual USB output ports',
+      'Use case: Off-grid lighting & small solar setups',
+    ],
     priceKes: 3850,
     category: 'Solar & Backup',
     inStock: true,
-    imageUrl: '/images/mppt-controller.jpg',
+    imageUrl: '/images/prod-2.jpg',
   },
   {
     id: 'prod-3',
     name: '4-Way Surge Extension + USB-C',
     slug: '4-way-surge-extension',
-    description: 'Heavy-duty 3M copper cable extension with individual switches.',
+    shortDescription: 'Heavy-duty 3M copper cable extension with individual switches.',
+    fullDetails:
+      'Gives you four switched sockets plus USB charging in one compact strip, built with a 3-meter cable for convenient desk, workstation, or bedside placement.',
+    specs: [
+      'Outlets: 4 AC sockets with individual switches',
+      'Cable Length: 3 meters',
+      'Charging: Integrated USB / USB-C ports',
+      'Use case: Workstations, chargers & home appliances',
+    ],
     priceKes: 1450,
     category: 'Power Protection',
     inStock: true,
+    imageUrl: '/images/prod-3.jpg',
   },
   {
     id: 'prod-4',
     name: '20,000mAh 22.5W Fast Power Bank',
     slug: '20000mah-power-bank',
-    description: 'PD + QC3.0 dual output backup battery with LED percentage display.',
+    shortDescription: 'PD + QC3.0 dual output backup battery with LED percentage display.',
+    fullDetails:
+      'High-capacity portable power bank designed to keep phones, routers, and accessories charged on the move or during power cuts, with a clear digital battery percentage readout.',
+    specs: [
+      'Capacity: 20,000mAh',
+      'Fast Charge: Up to 22.5W (PD / QC3.0)',
+      'Indicator: Digital LED percentage display',
+      'Use case: Travel, mobile work & blackout backup',
+    ],
     priceKes: 2900,
     category: 'Mobile & Tech',
     inStock: true,
+    imageUrl: '/images/prod-4.jpg',
   },
   {
     id: 'prod-5',
     name: 'ESP32-S3 IoT Dev Kit + DHT22',
     slug: 'esp32-s3-iot-kit',
-    description: 'Wi-Fi/BLE microcontroller board bundled with temp & humidity sensor.',
+    shortDescription: 'Wi-Fi/BLE microcontroller board bundled with temp & humidity sensor.',
+    fullDetails:
+      'Starter hardware bundle for building connected monitoring, automation, and sensor logging projects with Wi-Fi and Bluetooth Low Energy connectivity plus a digital temperature and humidity sensor.',
+    specs: [
+      'MCU: ESP32-S3 (Wi-Fi + BLE)',
+      'Included Sensor: DHT22 (Temperature & Humidity)',
+      'Best For: IoT prototypes, smart alerts & telemetry',
+      'Works With: Arduino / ESP-IDF / cloud dashboards',
+    ],
     priceKes: 1650,
     category: 'IoT & Components',
     inStock: true,
+    imageUrl: '/images/prod-5.jpg',
   },
   {
     id: 'prod-6',
     name: '1000VA Line-Interactive UPS',
     slug: '1000va-ups',
-    description: 'Router, PC & POS backup power supply with built-in AVR.',
+    shortDescription: 'Router, PC & POS backup power supply with built-in AVR.',
+    fullDetails:
+      'Keeps Wi-Fi routers, POS terminals, and desktop/work gear running through brief outages while stabilizing voltage fluctuations with Automatic Voltage Regulation (AVR).',
+    specs: [
+      'Capacity: 1000VA',
+      'Topology: Line-Interactive with AVR',
+      'Use case: Wi-Fi routers, POS systems & PCs',
+      'Availability: Currently out of stock',
+    ],
     priceKes: 7800,
     category: 'Solar & Backup',
     inStock: false,
+    imageUrl: '/images/prod-6.jpg',
   },
 ];
 
-function ProductImage({ product }: { product: Product }) {
+function mapSupabaseProduct(row: SupabaseProductRow): Product {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    shortDescription: row.short_description,
+    fullDetails: row.full_details || row.short_description,
+    specs: Array.isArray(row.specs) ? row.specs : [],
+    priceKes: row.price_kes,
+    category: row.category,
+    inStock: row.in_stock,
+    imageUrl: row.image_url || undefined,
+  };
+}
+
+function ProductImage({
+  product,
+  size = 64,
+}: {
+  product: Product;
+  size?: number;
+}) {
   const candidates = useMemo(() => {
     const list: string[] = [];
     if (product.imageUrl) list.push(product.imageUrl);
@@ -113,12 +204,12 @@ function ProductImage({ product }: { product: Product }) {
       loading="lazy"
       onError={() => setIndex((prev) => prev + 1)}
       style={{
-        width: 64,
-        height: 64,
+        width: size,
+        height: size,
         objectFit: 'contain',
-        borderRadius: 8,
+        borderRadius: 10,
         background: '#f9fafb',
-        padding: 4,
+        padding: 6,
         flexShrink: 0,
       }}
     />
@@ -126,8 +217,10 @@ function ProductImage({ product }: { product: Product }) {
 }
 
 export default function StorefrontPage() {
+  const [products, setProducts] = useState<Product[]>(FALLBACK_PRODUCTS);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
@@ -136,6 +229,35 @@ export default function StorefrontPage() {
   const [checkoutMessage, setCheckoutMessage] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [lastOrder, setLastOrder] = useState<LastOrder | null>(null);
+
+  useEffect(() => {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    let active = true;
+
+    (async () => {
+      try {
+        const endpoint = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/products?select=*&order=sort_order.asc,created_at.asc`;
+        const res = await fetch(endpoint, {
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          },
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const rows = (await res.json()) as SupabaseProductRow[];
+        if (active && Array.isArray(rows) && rows.length > 0) {
+          setProducts(rows.map(mapSupabaseProduct));
+        }
+      } catch {
+        // Keep fallback catalog on network error
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -163,20 +285,23 @@ export default function StorefrontPage() {
   }, [cart, isHydrated]);
 
   const categories = useMemo(
-    () => ['All', ...Array.from(new Set(PRODUCTS.map((p) => p.category)))],
-    []
+    () => ['All', ...Array.from(new Set(products.map((p) => p.category)))],
+    [products]
   );
 
   const filteredProducts = useMemo(() => {
-    return PRODUCTS.filter((product) => {
+    return products.filter((product) => {
       const matchesCategory =
         selectedCategory === 'All' || product.category === selectedCategory;
       const matchesSearch =
         product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        product.description.toLowerCase().includes(searchQuery.toLowerCase());
+        product.shortDescription
+          .toLowerCase()
+          .includes(searchQuery.toLowerCase()) ||
+        product.fullDetails.toLowerCase().includes(searchQuery.toLowerCase());
       return matchesCategory && matchesSearch;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [products, selectedCategory, searchQuery]);
 
   const addToCart = (product: Product) => {
     if (!product.inStock) return;
@@ -220,8 +345,14 @@ export default function StorefrontPage() {
     0
   );
 
-  const handleWhatsAppFallback = () => {
-    const itemLines = cart
+  const handleWhatsAppFallback = (singleProduct?: Product) => {
+    const itemsToSend = singleProduct
+      ? [{ product: singleProduct, quantity: 1 }]
+      : cart;
+
+    if (itemsToSend.length === 0) return;
+
+    const itemLines = itemsToSend
       .map(
         (item) =>
           `• ${item.quantity}× ${item.product.name} — KES ${(
@@ -230,6 +361,11 @@ export default function StorefrontPage() {
       )
       .join('\n');
 
+    const orderTotal = itemsToSend.reduce(
+      (sum, item) => sum + item.product.priceKes * item.quantity,
+      0
+    );
+
     const lines = [
       '*New SokoLite Order*',
       phone.trim() ? `*Phone:* ${phone.trim()}` : null,
@@ -237,7 +373,7 @@ export default function StorefrontPage() {
       '*Items:*',
       itemLines,
       '',
-      `*Total:* KES ${totalKes.toLocaleString()}`,
+      `*Total:* KES ${orderTotal.toLocaleString()}`,
     ].filter((line): line is string => line !== null);
 
     const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
@@ -340,7 +476,7 @@ export default function StorefrontPage() {
           </span>
         </div>
         <p style={{ fontSize: 13, color: '#555', margin: '4px 0 0' }}>
-          Electrical, Solar & Electronics • Instant M-Pesa STK
+          Electrical, Solar & Electronics • Tap any item for specs
         </p>
       </header>
 
@@ -454,14 +590,25 @@ export default function StorefrontPage() {
               }}
             >
               <div
+                onClick={() => setSelectedProduct(product)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedProduct(product);
+                  }
+                }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
                   minWidth: 0,
+                  flex: 1,
+                  cursor: 'pointer',
                 }}
               >
-                <ProductImage product={product} />
+                <ProductImage product={product} size={64} />
                 <div style={{ minWidth: 0 }}>
                   <div
                     style={{
@@ -476,10 +623,20 @@ export default function StorefrontPage() {
                     {product.name}
                   </h2>
                   <p style={{ fontSize: 12, color: '#4b5563', margin: '0 0 6px' }}>
-                    {product.description}
+                    {product.shortDescription}
                   </p>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>
-                    KES {product.priceKes.toLocaleString()}
+                    KES {product.priceKes.toLocaleString()}{' '}
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 500,
+                        color: '#059669',
+                        marginLeft: 6,
+                      }}
+                    >
+                      Details →
+                    </span>
                   </div>
                 </div>
               </div>
@@ -537,6 +694,162 @@ export default function StorefrontPage() {
           );
         })}
       </div>
+
+      {/* Product Details Modal */}
+      {selectedProduct && (
+        <div
+          onClick={() => setSelectedProduct(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.5)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            zIndex: 45,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              width: '100%',
+              maxWidth: 640,
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              borderTopLeftRadius: 16,
+              borderTopRightRadius: 16,
+              padding: 20,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: 12,
+                marginBottom: 12,
+              }}
+            >
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <ProductImage product={selectedProduct} size={76} />
+                <div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: '#6b7280',
+                      textTransform: 'uppercase',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {selectedProduct.category}
+                  </div>
+                  <h3 style={{ margin: '2px 0 4px', fontSize: 18 }}>
+                    {selectedProduct.name}
+                  </h3>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: '#111827' }}>
+                    KES {selectedProduct.priceKes.toLocaleString()}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedProduct(null)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: 18,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <p style={{ fontSize: 14, color: '#374151', lineHeight: 1.5, margin: '0 0 14px' }}>
+              {selectedProduct.fullDetails}
+            </p>
+
+            {selectedProduct.specs.length > 0 && (
+              <div
+                style={{
+                  background: '#f9fafb',
+                  border: '1px solid #e5e7eb',
+                  borderRadius: 10,
+                  padding: 12,
+                  marginBottom: 16,
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#111827',
+                    marginBottom: 8,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  Key Specifications
+                </div>
+                <ul
+                  style={{
+                    margin: 0,
+                    paddingLeft: 18,
+                    fontSize: 13,
+                    color: '#374151',
+                    display: 'grid',
+                    gap: 6,
+                  }}
+                >
+                  {selectedProduct.specs.map((spec, idx) => (
+                    <li key={idx}>{spec}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                disabled={!selectedProduct.inStock}
+                onClick={() => {
+                  addToCart(selectedProduct);
+                  setSelectedProduct(null);
+                }}
+                style={{
+                  flex: 1,
+                  background: !selectedProduct.inStock ? '#d1d5db' : '#059669',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: 12,
+                  fontSize: 14,
+                  fontWeight: 700,
+                  cursor: !selectedProduct.inStock ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {!selectedProduct.inStock ? 'Out of Stock' : '+ Add to Cart'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleWhatsAppFallback(selectedProduct)}
+                style={{
+                  background: '#111827',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '12px 14px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Ask / Order WhatsApp
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {totalItems > 0 && (
         <div
@@ -760,7 +1073,7 @@ export default function StorefrontPage() {
 
               <button
                 type="button"
-                onClick={handleWhatsAppFallback}
+                onClick={() => handleWhatsAppFallback()}
                 style={{
                   width: '100%',
                   marginTop: 8,
