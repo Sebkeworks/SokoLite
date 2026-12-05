@@ -1,3 +1,4 @@
+```react
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -157,6 +158,92 @@ const FALLBACK_PRODUCTS: Product[] = [
   },
 ];
 
+function SokoLiteLogo() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      {/* Custom SVG Mark: Shopping cart morphing into S and upward delivery arrow */}
+      <svg
+        width="36"
+        height="36"
+        viewBox="0 0 64 64"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        style={{ flexShrink: 0 }}
+      >
+        <rect
+          x="1"
+          y="1"
+          width="62"
+          height="62"
+          rx="14"
+          fill="#ffffff"
+          stroke="#e2e8f0"
+          strokeWidth="2"
+        />
+        {/* Left cart handle & frame */}
+        <path
+          d="M11 19H16.5L22.5 34.5"
+          stroke="#0f172a"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Upper S-curve inside basket */}
+        <path
+          d="M36.5 18.5H28.5C25.2 18.5 23 20.4 23 23.1C23 25.8 25.2 27.6 28.5 27.6H33.5"
+          stroke="#0f172a"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        {/* Lower S-loop sweeping into upward arrow */}
+        <path
+          d="M33.5 27.6H26.5C22.4 27.6 19.5 30.2 19.5 33.8C19.5 37.4 22.4 40 26.5 40H43"
+          stroke="#059669"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M35 33.5L49 19.5"
+          stroke="#059669"
+          strokeWidth="4.4"
+          strokeLinecap="round"
+        />
+        {/* Arrowhead */}
+        <path
+          d="M40.5 18.5H50V28"
+          stroke="#059669"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Cart wheels */}
+        <circle cx="25.5" cy="47.5" r="3.4" fill="#0f172a" />
+        <circle cx="40.5" cy="47.5" r="3.4" fill="#0f172a" />
+      </svg>
+
+      <div>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            fontSize: 22,
+            fontWeight: 800,
+            letterSpacing: '-0.03em',
+            lineHeight: 1.1,
+          }}
+        >
+          <span style={{ color: '#0f172a' }}>Soko</span>
+          <span style={{ color: '#059669' }}>Lite</span>
+        </div>
+        <p style={{ fontSize: 12.5, color: '#64748b', margin: '2px 0 0' }}>
+          Smart Delivery • Tap any item for specs
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function mapSupabaseProduct(row: SupabaseProductRow): Product {
   return {
     id: row.id,
@@ -210,8 +297,8 @@ function ProductImage({
         height: size,
         objectFit: fit,
         borderRadius: 10,
-        border: '1px solid #e5e7eb',
-        background: '#f9fafb',
+        border: '1px solid #e2e8f0',
+        background: '#f8fafc',
         flexShrink: 0,
         display: 'block',
       }}
@@ -454,258 +541,344 @@ export default function StorefrontPage() {
   };
 
   return (
-    <div style={{ maxWidth: 640, margin: '0 auto', padding: '16px 16px 100px' }}>
-      <header style={{ marginBottom: 16 }}>
-        <div
+    <div
+      style={{
+        minHeight: '100vh',
+        background: '#f8fafc',
+        color: '#0f172a',
+        fontFamily:
+          '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      }}
+    >
+      <div style={{ maxWidth: 640, margin: '0 auto', padding: '20px 16px 110px' }}>
+        {/* Minimal Brand Header */}
+        <header
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: 12,
+            marginBottom: 18,
           }}
         >
-          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>SokoLite</h1>
+          <SokoLiteLogo />
           <span
             style={{
-              fontSize: 12,
-              background: '#ecfdf5',
-              color: '#065f46',
-              padding: '4px 8px',
+              fontSize: 11,
+              background: '#f1f5f9',
+              color: '#334155',
+              border: '1px solid #e2e8f0',
+              padding: '4px 10px',
               borderRadius: 999,
               fontWeight: 600,
+              letterSpacing: '0.01em',
               whiteSpace: 'nowrap',
             }}
           >
-            Fast Storefront
+            M-Pesa &amp; WhatsApp
           </span>
-        </div>
-        <p style={{ fontSize: 13, color: '#555', margin: '4px 0 0' }}>
-          Electrical, Solar & Electronics • Tap any item for specs
-        </p>
-      </header>
+        </header>
 
-      {lastOrder && (
-        <div
-          style={{
-            background: '#ecfdf5',
-            border: '1px solid #a7f3d0',
-            borderRadius: 12,
-            padding: 14,
-            marginBottom: 16,
-          }}
-        >
+        {/* M-Pesa Receipt Banner */}
+        {lastOrder && (
           <div
             style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 4,
+              background: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              borderRadius: 12,
+              padding: 14,
+              marginBottom: 16,
             }}
           >
-            <strong style={{ fontSize: 14, color: '#065f46' }}>
-              M-Pesa Prompt Sent ({lastOrder.timestamp})
-            </strong>
-            <button
-              onClick={() => setLastOrder(null)}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#065f46',
-                fontSize: 14,
-                cursor: 'pointer',
-              }}
-            >
-              ✕
-            </button>
-          </div>
-          <p style={{ fontSize: 13, color: '#047857', margin: '0 0 6px' }}>
-            {lastOrder.message}
-          </p>
-          <div style={{ fontSize: 12, color: '#065f46', fontFamily: 'monospace' }}>
-            Ref: {lastOrder.ref} • KES {lastOrder.amountKes.toLocaleString()}
-          </div>
-        </div>
-      )}
-
-      <input
-        type="search"
-        placeholder="Search voltage guards, solar, ESP32..."
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-        style={{
-          width: '100%',
-          boxSizing: 'border-box',
-          padding: '10px 12px',
-          borderRadius: 8,
-          border: '1px solid #d1d5db',
-          fontSize: 14,
-          marginBottom: 12,
-        }}
-      />
-
-      <div
-        style={{
-          display: 'flex',
-          gap: 8,
-          overflowX: 'auto',
-          paddingBottom: 8,
-          marginBottom: 16,
-        }}
-      >
-        {categories.map((cat) => {
-          const active = selectedCategory === cat;
-          return (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              style={{
-                padding: '6px 14px',
-                borderRadius: 999,
-                border: active ? '1px solid #111827' : '1px solid #e5e7eb',
-                background: active ? '#111827' : '#ffffff',
-                color: active ? '#ffffff' : '#374151',
-                fontSize: 13,
-                fontWeight: 500,
-                whiteSpace: 'nowrap',
-                cursor: 'pointer',
-              }}
-            >
-              {cat}
-            </button>
-          );
-        })}
-      </div>
-
-      <div style={{ display: 'grid', gap: 12 }}>
-        {filteredProducts.map((product) => {
-          const inCart = cart.find((c) => c.product.id === product.id);
-          return (
             <div
-              key={product.id}
               style={{
-                border: '1px solid #e5e7eb',
-                borderRadius: 12,
-                padding: 14,
-                background: '#fff',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                gap: 12,
+                marginBottom: 4,
               }}
             >
-              <div
-                onClick={() => setSelectedProduct(product)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setSelectedProduct(product);
-                  }
-                }}
+              <strong style={{ fontSize: 13, color: '#065f46' }}>
+                M-Pesa Prompt Sent • {lastOrder.timestamp}
+              </strong>
+              <button
+                onClick={() => setLastOrder(null)}
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  minWidth: 0,
-                  flex: 1,
+                  background: 'none',
+                  border: 'none',
+                  color: '#065f46',
+                  fontSize: 14,
                   cursor: 'pointer',
                 }}
               >
-                <ProductImage product={product} size={84} fit="cover" />
-                <div style={{ minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: '#6b7280',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    {product.category}
-                  </div>
-                  <h2 style={{ fontSize: 15, fontWeight: 600, margin: '2px 0 4px' }}>
-                    {product.name}
-                  </h2>
-                  <p style={{ fontSize: 12, color: '#4b5563', margin: '0 0 6px' }}>
-                    {product.shortDescription}
-                  </p>
-                  <div style={{ fontSize: 15, fontWeight: 700 }}>
-                    KES {product.priceKes.toLocaleString()}{' '}
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 500,
-                        color: '#059669',
-                        marginLeft: 6,
-                      }}
-                    >
-                      Details →
-                    </span>
-                  </div>
-                </div>
-              </div>
+                ✕
+              </button>
+            </div>
+            <p style={{ fontSize: 13, color: '#047857', margin: '0 0 6px' }}>
+              {lastOrder.message}
+            </p>
+            <div style={{ fontSize: 12, color: '#065f46', fontFamily: 'monospace' }}>
+              Ref: {lastOrder.ref} • KES {lastOrder.amountKes.toLocaleString()}
+            </div>
+          </div>
+        )}
 
-              <div style={{ flexShrink: 0 }}>
-                {!product.inStock ? (
-                  <span
-                    style={{
-                      fontSize: 12,
-                      color: '#9ca3af',
-                      fontWeight: 500,
-                      whiteSpace: 'nowrap',
+        {/* Search Input */}
+        <input
+          type="search"
+          placeholder="Search voltage guards, solar, ESP32..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            padding: '11px 14px',
+            borderRadius: 10,
+            border: '1px solid #e2e8f0',
+            background: '#ffffff',
+            color: '#0f172a',
+            fontSize: 14,
+            outline: 'none',
+            marginBottom: 12,
+          }}
+        />
+
+        {/* Category Filter Pills */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            overflowX: 'auto',
+            paddingBottom: 6,
+            marginBottom: 16,
+          }}
+        >
+          {categories.map((cat) => {
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 999,
+                  border: active ? '1px solid #0f172a' : '1px solid #e2e8f0',
+                  background: active ? '#0f172a' : '#ffffff',
+                  color: active ? '#ffffff' : '#475569',
+                  fontSize: 13,
+                  fontWeight: 500,
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                }}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Product List */}
+        {filteredProducts.length === 0 ? (
+          <div
+            style={{
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: 12,
+              padding: 28,
+              textAlign: 'center',
+              color: '#64748b',
+              fontSize: 14,
+            }}
+          >
+            No matching items found. Try clearing your search or switching categories.
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 12 }}>
+            {filteredProducts.map((product) => {
+              const inCart = cart.find((c) => c.product.id === product.id);
+              return (
+                <div
+                  key={product.id}
+                  style={{
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 14,
+                    padding: 14,
+                    background: '#ffffff',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    opacity: product.inStock ? 1 : 0.78,
+                  }}
+                >
+                  <div
+                    onClick={() => setSelectedProduct(product)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedProduct(product);
+                      }
                     }}
-                  >
-                    Out of stock
-                  </span>
-                ) : inCart ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button
-                      onClick={() => updateQuantity(product.id, -1)}
-                      style={qtyBtnStyle}
-                    >
-                      −
-                    </button>
-                    <span style={{ fontWeight: 600, fontSize: 14 }}>
-                      {inCart.quantity}
-                    </span>
-                    <button
-                      onClick={() => updateQuantity(product.id, 1)}
-                      style={qtyBtnStyle}
-                    >
-                      +
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => addToCart(product)}
                     style={{
-                      background: '#059669',
-                      color: '#fff',
-                      border: 'none',
-                      borderRadius: 8,
-                      padding: '8px 14px',
-                      fontSize: 13,
-                      fontWeight: 600,
-                      whiteSpace: 'nowrap',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      minWidth: 0,
+                      flex: 1,
                       cursor: 'pointer',
                     }}
                   >
-                    + Add
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
+                    <ProductImage product={product} size={84} fit="cover" />
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          color: '#64748b',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.04em',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {product.category}
+                      </div>
+                      <h2
+                        style={{
+                          fontSize: 15,
+                          fontWeight: 600,
+                          color: '#0f172a',
+                          margin: '3px 0 4px',
+                          lineHeight: 1.3,
+                        }}
+                      >
+                        {product.name}
+                      </h2>
+                      <p
+                        style={{
+                          fontSize: 12.5,
+                          color: '#475569',
+                          margin: '0 0 8px',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {product.shortDescription}
+                      </p>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 15,
+                            fontWeight: 700,
+                            color: '#0f172a',
+                          }}
+                        >
+                          KES {product.priceKes.toLocaleString()}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 500,
+                            color: '#059669',
+                          }}
+                        >
+                          Specs →
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ flexShrink: 0 }}>
+                    {!product.inStock ? (
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          color: '#64748b',
+                          background: '#f1f5f9',
+                          border: '1px solid #e2e8f0',
+                          padding: '5px 9px',
+                          borderRadius: 999,
+                          fontWeight: 500,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        Out of stock
+                      </span>
+                    ) : inCart ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          background: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: 8,
+                          padding: 2,
+                        }}
+                      >
+                        <button
+                          onClick={() => updateQuantity(product.id, -1)}
+                          style={qtyBtnStyle}
+                        >
+                          −
+                        </button>
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            fontSize: 13,
+                            minWidth: 18,
+                            textAlign: 'center',
+                          }}
+                        >
+                          {inCart.quantity}
+                        </span>
+                        <button
+                          onClick={() => updateQuantity(product.id, 1)}
+                          style={qtyBtnStyle}
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => addToCart(product)}
+                        style={{
+                          background: '#0f172a',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '8px 14px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        + Add
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Product Details Modal */}
+      {/* Product Details Sheet */}
       {selectedProduct && (
         <div
           onClick={() => setSelectedProduct(null)}
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0,0,0,0.5)',
+            background: 'rgba(15, 23, 42, 0.45)',
             display: 'flex',
             alignItems: 'flex-end',
             justifyContent: 'center',
@@ -715,14 +888,15 @@ export default function StorefrontPage() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: '#fff',
+              background: '#ffffff',
               width: '100%',
               maxWidth: 640,
               maxHeight: '85vh',
               overflowY: 'auto',
-              borderTopLeftRadius: 16,
-              borderTopRightRadius: 16,
-              padding: 20,
+              borderTopLeftRadius: 18,
+              borderTopRightRadius: 18,
+              padding: '20px 20px 24px',
+              borderTop: '1px solid #e2e8f0',
             }}
           >
             <div
@@ -730,27 +904,56 @@ export default function StorefrontPage() {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'flex-start',
-                gap: 12,
-                marginBottom: 12,
+                gap: 14,
+                marginBottom: 14,
               }}
             >
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
                 <ProductImage product={selectedProduct} size={88} fit="contain" />
                 <div>
                   <div
                     style={{
-                      fontSize: 11,
-                      color: '#6b7280',
-                      textTransform: 'uppercase',
-                      fontWeight: 600,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      marginBottom: 2,
                     }}
                   >
-                    {selectedProduct.category}
+                    <span
+                      style={{
+                        fontSize: 11,
+                        color: '#64748b',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.04em',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {selectedProduct.category}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        fontWeight: 600,
+                        background: selectedProduct.inStock ? '#ecfdf5' : '#f1f5f9',
+                        color: selectedProduct.inStock ? '#065f46' : '#64748b',
+                      }}
+                    >
+                      {selectedProduct.inStock ? 'In stock' : 'Out of stock'}
+                    </span>
                   </div>
-                  <h3 style={{ margin: '2px 0 4px', fontSize: 18 }}>
+                  <h3
+                    style={{
+                      margin: '2px 0 4px',
+                      fontSize: 18,
+                      fontWeight: 700,
+                      color: '#0f172a',
+                    }}
+                  >
                     {selectedProduct.name}
                   </h3>
-                  <div style={{ fontSize: 17, fontWeight: 700, color: '#111827' }}>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
                     KES {selectedProduct.priceKes.toLocaleString()}
                   </div>
                 </div>
@@ -758,36 +961,49 @@ export default function StorefrontPage() {
               <button
                 onClick={() => setSelectedProduct(null)}
                 style={{
-                  background: 'none',
+                  background: '#f1f5f9',
                   border: 'none',
-                  fontSize: 18,
+                  borderRadius: 999,
+                  width: 30,
+                  height: 30,
+                  fontSize: 14,
+                  color: '#475569',
                   cursor: 'pointer',
+                  flexShrink: 0,
                 }}
               >
                 ✕
               </button>
             </div>
 
-            <p style={{ fontSize: 14, color: '#374151', lineHeight: 1.5, margin: '0 0 14px' }}>
+            <p
+              style={{
+                fontSize: 14,
+                color: '#334155',
+                lineHeight: 1.6,
+                margin: '0 0 16px',
+              }}
+            >
               {selectedProduct.fullDetails}
             </p>
 
             {selectedProduct.specs.length > 0 && (
               <div
                 style={{
-                  background: '#f9fafb',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: 10,
-                  padding: 12,
-                  marginBottom: 16,
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 12,
+                  padding: 14,
+                  marginBottom: 18,
                 }}
               >
                 <div
                   style={{
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: 700,
-                    color: '#111827',
+                    color: '#475569',
                     marginBottom: 8,
+                    letterSpacing: '0.04em',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -797,10 +1013,11 @@ export default function StorefrontPage() {
                   style={{
                     margin: 0,
                     paddingLeft: 18,
-                    fontSize: 13,
-                    color: '#374151',
+                    fontSize: 13.5,
+                    color: '#1e293b',
                     display: 'grid',
                     gap: 6,
+                    lineHeight: 1.45,
                   }}
                 >
                   {selectedProduct.specs.map((spec, idx) => (
@@ -820,13 +1037,13 @@ export default function StorefrontPage() {
                 }}
                 style={{
                   flex: 1,
-                  background: !selectedProduct.inStock ? '#d1d5db' : '#059669',
-                  color: '#fff',
+                  background: !selectedProduct.inStock ? '#cbd5e1' : '#059669',
+                  color: '#ffffff',
                   border: 'none',
-                  borderRadius: 8,
+                  borderRadius: 10,
                   padding: 12,
                   fontSize: 14,
-                  fontWeight: 700,
+                  fontWeight: 600,
                   cursor: !selectedProduct.inStock ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -836,10 +1053,10 @@ export default function StorefrontPage() {
                 type="button"
                 onClick={() => handleWhatsAppFallback(selectedProduct)}
                 style={{
-                  background: '#111827',
-                  color: '#fff',
+                  background: '#0f172a',
+                  color: '#ffffff',
                   border: 'none',
-                  borderRadius: 8,
+                  borderRadius: 10,
                   padding: '12px 14px',
                   fontSize: 13,
                   fontWeight: 600,
@@ -847,13 +1064,14 @@ export default function StorefrontPage() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                Ask / Order WhatsApp
+                Ask on WhatsApp
               </button>
             </div>
           </div>
         </div>
       )}
 
+      {/* Floating Cart Bar */}
       {totalItems > 0 && (
         <div
           style={{
@@ -861,63 +1079,73 @@ export default function StorefrontPage() {
             bottom: 0,
             left: 0,
             right: 0,
-            background: '#111827',
-            color: '#fff',
+            background: '#0f172a',
+            color: '#ffffff',
+            borderTop: '1px solid #1e293b',
             padding: '12px 16px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
           }}
         >
-          <div>
-            <div style={{ fontSize: 12, color: '#9ca3af' }}>
-              {totalItems} {totalItems === 1 ? 'item' : 'items'} •{' '}
-              <button
-                onClick={clearCart}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#f87171',
-                  fontSize: 12,
-                  padding: 0,
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                }}
-              >
-                Clear
-              </button>
-            </div>
-            <div style={{ fontSize: 16, fontWeight: 700 }}>
-              KES {totalKes.toLocaleString()}
-            </div>
-          </div>
-          <button
-            onClick={() => {
-              setCheckoutMessage('');
-              setIsCheckoutOpen(true);
-            }}
+          <div
             style={{
-              background: '#10b981',
-              color: '#064e3b',
-              border: 'none',
-              borderRadius: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 700,
-              cursor: 'pointer',
+              maxWidth: 640,
+              margin: '0 auto',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
             }}
           >
-            Checkout →
-          </button>
+            <div>
+              <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                {totalItems} {totalItems === 1 ? 'item' : 'items'} •{' '}
+                <button
+                  onClick={clearCart}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#cbd5e1',
+                    fontSize: 12,
+                    padding: 0,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 700 }}>
+                KES {totalKes.toLocaleString()}
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                setCheckoutMessage('');
+                setIsCheckoutOpen(true);
+              }}
+              style={{
+                background: '#059669',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 10,
+                padding: '10px 18px',
+                fontSize: 14,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Checkout →
+            </button>
+          </div>
         </div>
       )}
 
+      {/* Express Checkout Modal */}
       {isCheckoutOpen && (
         <div
+          onClick={() => setIsCheckoutOpen(false)}
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0,0,0,0.5)',
+            background: 'rgba(15, 23, 42, 0.45)',
             display: 'flex',
             alignItems: 'flex-end',
             justifyContent: 'center',
@@ -925,29 +1153,45 @@ export default function StorefrontPage() {
           }}
         >
           <div
+            onClick={(e) => e.stopPropagation()}
             style={{
-              background: '#fff',
+              background: '#ffffff',
               width: '100%',
               maxWidth: 640,
-              borderTopLeftRadius: 16,
-              borderTopRightRadius: 16,
-              padding: 20,
+              borderTopLeftRadius: 18,
+              borderTopRightRadius: 18,
+              padding: '20px 20px 24px',
+              borderTop: '1px solid #e2e8f0',
             }}
           >
             <div
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
-                marginBottom: 12,
+                alignItems: 'center',
+                marginBottom: 14,
               }}
             >
-              <h3 style={{ margin: 0, fontSize: 18 }}>Express Checkout</h3>
+              <h3
+                style={{
+                  margin: 0,
+                  fontSize: 18,
+                  fontWeight: 700,
+                  color: '#0f172a',
+                }}
+              >
+                Express Checkout
+              </h3>
               <button
                 onClick={() => setIsCheckoutOpen(false)}
                 style={{
-                  background: 'none',
+                  background: '#f1f5f9',
                   border: 'none',
-                  fontSize: 18,
+                  borderRadius: 999,
+                  width: 30,
+                  height: 30,
+                  fontSize: 14,
+                  color: '#475569',
                   cursor: 'pointer',
                 }}
               >
@@ -957,11 +1201,13 @@ export default function StorefrontPage() {
 
             <div
               style={{
-                background: '#f9fafb',
-                borderRadius: 8,
-                padding: 10,
-                marginBottom: 12,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: 10,
+                padding: 12,
+                marginBottom: 14,
                 fontSize: 13,
+                color: '#334155',
               }}
             >
               {cart.map((item) => (
@@ -970,17 +1216,32 @@ export default function StorefrontPage() {
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
-                    marginBottom: 4,
+                    marginBottom: 6,
                   }}
                 >
                   <span>
                     {item.quantity}× {item.product.name}
                   </span>
-                  <strong>
+                  <strong style={{ color: '#0f172a' }}>
                     KES {(item.product.priceKes * item.quantity).toLocaleString()}
                   </strong>
                 </div>
               ))}
+              <div
+                style={{
+                  borderTop: '1px solid #e2e8f0',
+                  paddingTop: 8,
+                  marginTop: 6,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: '#0f172a',
+                }}
+              >
+                <span>Total</span>
+                <span>KES {totalKes.toLocaleString()}</span>
+              </div>
             </div>
 
             <form onSubmit={handleCheckout}>
@@ -991,13 +1252,16 @@ export default function StorefrontPage() {
                   style={{
                     flex: 1,
                     padding: 10,
-                    borderRadius: 8,
+                    borderRadius: 10,
                     border:
                       paymentMethod === 'MPESA'
-                        ? '2px solid #059669'
-                        : '1px solid #d1d5db',
-                    background: paymentMethod === 'MPESA' ? '#ecfdf5' : '#fff',
+                        ? '1.5px solid #059669'
+                        : '1px solid #e2e8f0',
+                    background: paymentMethod === 'MPESA' ? '#ecfdf5' : '#ffffff',
+                    color: paymentMethod === 'MPESA' ? '#065f46' : '#475569',
                     fontWeight: 600,
+                    fontSize: 13,
+                    cursor: 'pointer',
                   }}
                 >
                   M-Pesa STK
@@ -1008,13 +1272,16 @@ export default function StorefrontPage() {
                   style={{
                     flex: 1,
                     padding: 10,
-                    borderRadius: 8,
+                    borderRadius: 10,
                     border:
                       paymentMethod === 'CARD'
-                        ? '2px solid #111827'
-                        : '1px solid #d1d5db',
-                    background: paymentMethod === 'CARD' ? '#f3f4f6' : '#fff',
+                        ? '1.5px solid #0f172a'
+                        : '1px solid #e2e8f0',
+                    background: paymentMethod === 'CARD' ? '#f1f5f9' : '#ffffff',
+                    color: '#0f172a',
                     fontWeight: 600,
+                    fontSize: 13,
+                    cursor: 'pointer',
                   }}
                 >
                   Card
@@ -1030,10 +1297,11 @@ export default function StorefrontPage() {
                   style={{
                     width: '100%',
                     boxSizing: 'border-box',
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    border: '1px solid #d1d5db',
+                    padding: '11px 12px',
+                    borderRadius: 10,
+                    border: '1px solid #e2e8f0',
                     fontSize: 15,
+                    color: '#0f172a',
                     marginBottom: 12,
                   }}
                 />
@@ -1044,9 +1312,10 @@ export default function StorefrontPage() {
                   style={{
                     fontSize: 13,
                     background: '#fef2f2',
+                    border: '1px solid #fecaca',
                     color: '#991b1b',
                     padding: 10,
-                    borderRadius: 8,
+                    borderRadius: 10,
                     marginBottom: 12,
                   }}
                 >
@@ -1060,12 +1329,12 @@ export default function StorefrontPage() {
                 style={{
                   width: '100%',
                   background: isSubmitting ? '#6ee7b7' : '#059669',
-                  color: '#fff',
+                  color: '#ffffff',
                   border: 'none',
-                  borderRadius: 8,
+                  borderRadius: 10,
                   padding: 12,
                   fontSize: 15,
-                  fontWeight: 700,
+                  fontWeight: 600,
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -1080,17 +1349,17 @@ export default function StorefrontPage() {
                 style={{
                   width: '100%',
                   marginTop: 8,
-                  background: '#111827',
-                  color: '#fff',
+                  background: '#0f172a',
+                  color: '#ffffff',
                   border: 'none',
-                  borderRadius: 8,
+                  borderRadius: 10,
                   padding: 11,
                   fontSize: 14,
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
               >
-                Order via WhatsApp (Fallback)
+                Order via WhatsApp
               </button>
             </form>
           </div>
@@ -1101,11 +1370,13 @@ export default function StorefrontPage() {
 }
 
 const qtyBtnStyle: React.CSSProperties = {
-  width: 28,
-  height: 28,
+  width: 26,
+  height: 26,
   borderRadius: 6,
-  border: '1px solid #d1d5db',
-  background: '#f9fafb',
-  fontWeight: 700,
+  border: '1px solid #e2e8f0',
+  background: '#ffffff',
+  color: '#0f172a',
+  fontWeight: 600,
   cursor: 'pointer',
 };
+```
