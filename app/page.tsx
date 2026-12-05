@@ -27,6 +27,7 @@ interface LastOrder {
 }
 
 const CART_STORAGE_KEY = 'sokolite_cart_v1';
+const WHATSAPP_NUMBER = '254700000000'; // Replace with your SokoLite WhatsApp number (2547XXXXXXXX)
 
 const PRODUCTS: Product[] = [
   {
@@ -182,6 +183,32 @@ export default function StorefrontPage() {
     (sum, item) => sum + item.product.priceKes * item.quantity,
     0
   );
+
+  const handleWhatsAppFallback = () => {
+    const itemLines = cart
+      .map(
+        (item) =>
+          `• ${item.quantity}× ${item.product.name} — KES ${(
+            item.product.priceKes * item.quantity
+          ).toLocaleString()}`
+      )
+      .join('\n');
+
+    const lines = [
+      '*New SokoLite Order*',
+      phone.trim() ? `*Phone:* ${phone.trim()}` : null,
+      '',
+      '*Items:*',
+      itemLines,
+      '',
+      `*Total:* KES ${totalKes.toLocaleString()}`,
+    ].filter((line): line is string => line !== null);
+
+    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+      lines.join('\n')
+    )}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -404,6 +431,9 @@ export default function StorefrontPage() {
                     src={product.imageUrl}
                     alt={product.name}
                     loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
                     style={{
                       width: 64,
                       height: 64,
@@ -710,6 +740,25 @@ export default function StorefrontPage() {
                 {isSubmitting
                   ? 'Sending STK Push...'
                   : `Pay KES ${totalKes.toLocaleString()}`}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleWhatsAppFallback}
+                style={{
+                  width: '100%',
+                  marginTop: 8,
+                  background: '#111827',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: 11,
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Order via WhatsApp (Fallback)
               </button>
             </form>
           </div>
