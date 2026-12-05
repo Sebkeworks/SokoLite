@@ -27,7 +27,7 @@ interface LastOrder {
 }
 
 const CART_STORAGE_KEY = 'sokolite_cart_v1';
-const WHATSAPP_NUMBER = '254712743498'; // Replace with your SokoLite WhatsApp number (2547XXXXXXXX)
+const WHATSAPP_NUMBER = '254712743498';
 
 const PRODUCTS: Product[] = [
   {
@@ -87,6 +87,44 @@ const PRODUCTS: Product[] = [
   },
 ];
 
+function ProductImage({ product }: { product: Product }) {
+  const candidates = useMemo(() => {
+    const list: string[] = [];
+    if (product.imageUrl) list.push(product.imageUrl);
+    for (const ext of ['jpg', 'jpeg', 'png', 'webp']) {
+      const path = `/images/${product.id}.${ext}`;
+      if (!list.includes(path)) list.push(path);
+    }
+    return list;
+  }, [product.id, product.imageUrl]);
+
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    setIndex(0);
+  }, [candidates]);
+
+  if (index >= candidates.length) return null;
+
+  return (
+    <img
+      src={candidates[index]}
+      alt={product.name}
+      loading="lazy"
+      onError={() => setIndex((prev) => prev + 1)}
+      style={{
+        width: 64,
+        height: 64,
+        objectFit: 'contain',
+        borderRadius: 8,
+        background: '#f9fafb',
+        padding: 4,
+        flexShrink: 0,
+      }}
+    />
+  );
+}
+
 export default function StorefrontPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -99,7 +137,6 @@ export default function StorefrontPage() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [lastOrder, setLastOrder] = useState<LastOrder | null>(null);
 
-  // Load saved cart on mount
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(CART_STORAGE_KEY);
@@ -116,7 +153,6 @@ export default function StorefrontPage() {
     }
   }, []);
 
-  // Persist cart changes
   useEffect(() => {
     if (!isHydrated) return;
     try {
@@ -308,7 +344,6 @@ export default function StorefrontPage() {
         </p>
       </header>
 
-      {/* Recent Order Receipt Banner */}
       {lastOrder && (
         <div
           style={{
@@ -426,25 +461,7 @@ export default function StorefrontPage() {
                   minWidth: 0,
                 }}
               >
-                {product.imageUrl && (
-                  <img
-                    src={product.imageUrl}
-                    alt={product.name}
-                    loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                    style={{
-                      width: 64,
-                      height: 64,
-                      objectFit: 'contain',
-                      borderRadius: 8,
-                      background: '#f9fafb',
-                      padding: 4,
-                      flexShrink: 0,
-                    }}
-                  />
-                )}
+                <ProductImage product={product} />
                 <div style={{ minWidth: 0 }}>
                   <div
                     style={{
@@ -622,7 +639,6 @@ export default function StorefrontPage() {
               </button>
             </div>
 
-            {/* Order Summary inside Modal */}
             <div
               style={{
                 background: '#f9fafb',
