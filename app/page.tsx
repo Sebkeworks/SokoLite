@@ -1,6 +1,11 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import {
+  syncProductUrl,
+  getInitialItemSlug,
+  copyProductShareLink,
+} from './shareLink';
 
 interface Product {
   id: string;
@@ -399,6 +404,7 @@ export default function StorefrontPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
@@ -409,6 +415,28 @@ export default function StorefrontPage() {
   const [checkoutMessage, setCheckoutMessage] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [lastOrder, setLastOrder] = useState<LastOrder | null>(null);
+
+  const openProductModal = useCallback((product: Product) => {
+    setSelectedProduct(product);
+    setCopiedSlug(null);
+    syncProductUrl(product.slug);
+  }, []);
+
+  const closeProductModal = useCallback(() => {
+    setSelectedProduct(null);
+    setCopiedSlug(null);
+    syncProductUrl(null);
+  }, []);
+
+  const handleCopyProductLink = async (product: Product) => {
+    const copied = await copyProductShareLink(product.slug);
+    if (copied) {
+      setCopiedSlug(product.slug);
+      setTimeout(() => {
+        setCopiedSlug((prev) => (prev === product.slug ? null : prev));
+      }, 2200);
+    }
+  };
 
   useEffect(() => {
     if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
@@ -438,6 +466,18 @@ export default function StorefrontPage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (products.length === 0) return;
+    const itemSlug = getInitialItemSlug();
+    if (!itemSlug) return;
+    const match = products.find(
+      (p) => p.slug.toLowerCase() === itemSlug.toLowerCase() || p.id === itemSlug
+    );
+    if (match) {
+      setSelectedProduct(match);
+    }
+  }, [products]);
 
   useEffect(() => {
     try {
@@ -848,13 +888,13 @@ export default function StorefrontPage() {
                   }}
                 >
                   <div
-                    onClick={() => setSelectedProduct(product)}
+                    onClick={() => openProductModal(product)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setSelectedProduct(product);
+                        openProductModal(product);
                       }
                     }}
                     style={{
@@ -1009,7 +1049,7 @@ export default function StorefrontPage() {
 
       {selectedProduct && (
         <div
-          onClick={() => setSelectedProduct(null)}
+          onClick={closeProductModal}
           style={{
             position: 'fixed',
             inset: 0,
@@ -1052,6 +1092,7 @@ export default function StorefrontPage() {
                       alignItems: 'center',
                       gap: 8,
                       marginBottom: 2,
+                      flexWrap: 'wrap',
                     }}
                   >
                     <span
@@ -1088,13 +1129,40 @@ export default function StorefrontPage() {
                   >
                     {selectedProduct.name}
                   </h3>
-                  <div style={{ fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
-                    KES {selectedProduct.priceKes.toLocaleString()}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
+                      KES {selectedProduct.priceKes.toLocaleString()}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyProductLink(selectedProduct)}
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        border: '1px solid #e2e8f0',
+                        background:
+                          copiedSlug === selectedProduct.slug ? '#ecfdf5' : '#f8fafc',
+                        color:
+                          copiedSlug === selectedProduct.slug ? '#065f46' : '#334155',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {copiedSlug === selectedProduct.slug ? 'Link Copied ✓' : 'Share Link'}
+                    </button>
                   </div>
                 </div>
               </div>
               <button
-                onClick={() => setSelectedProduct(null)}
+                onClick={closeProductModal}
                 style={{
                   background: '#f1f5f9',
                   border: 'none',
@@ -1168,7 +1236,7 @@ export default function StorefrontPage() {
                 disabled={!selectedProduct.inStock}
                 onClick={() => {
                   addToCart(selectedProduct);
-                  setSelectedProduct(null);
+                  closeProductModal();
                 }}
                 style={{
                   flex: 1,
