@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
@@ -56,6 +55,13 @@ const CART_STORAGE_KEY = 'sokolite_cart_v1';
 const WHATSAPP_NUMBER = '254712743498';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+
+const SIGNAL = '#059669';
+const PAPER = '#faf8f5';
+const SURFACE = '#ffffff';
+const INK = '#111111';
+const INK_MUTED = '#57534e';
+const HAIRLINE = '#e7e5e4';
 
 const DELIVERY_ZONES: DeliveryZone[] = [
   {
@@ -207,12 +213,20 @@ const FALLBACK_PRODUCTS: Product[] = [
   },
 ];
 
+function getHeroWord(name: string): string {
+  const cleaned = name
+    .replace(/[^a-zA-Z0-9\s-]/g, '')
+    .trim()
+    .split(/[\s-]+/)[0];
+  return (cleaned || 'GEAR').toUpperCase();
+}
+
 function SokoLiteLogo() {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <svg
-        width="36"
-        height="36"
+        width="30"
+        height="30"
         viewBox="0 0 64 64"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -220,68 +234,60 @@ function SokoLiteLogo() {
         style={{ flexShrink: 0 }}
       >
         <rect
-          x="1"
-          y="1"
-          width="62"
-          height="62"
+          x="1.5"
+          y="1.5"
+          width="61"
+          height="61"
           rx="14"
-          fill="#ffffff"
-          stroke="#e2e8f0"
-          strokeWidth="2"
+          fill={SURFACE}
+          stroke={HAIRLINE}
+          strokeWidth="2.5"
         />
         <path
           d="M11 19H16.5L22.5 34.5"
-          stroke="#0f172a"
-          strokeWidth="4.2"
+          stroke={INK}
+          strokeWidth="4.4"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <path
           d="M36.5 18.5H28.5C25.2 18.5 23 20.4 23 23.1C23 25.8 25.2 27.6 28.5 27.6H33.5"
-          stroke="#0f172a"
-          strokeWidth="4.2"
+          stroke={INK}
+          strokeWidth="4.4"
           strokeLinecap="round"
         />
         <path
           d="M33.5 27.6H26.5C22.4 27.6 19.5 30.2 19.5 33.8C19.5 37.4 22.4 40 26.5 40H43"
-          stroke="#059669"
-          strokeWidth="4.2"
+          stroke={INK}
+          strokeWidth="4.4"
           strokeLinecap="round"
         />
         <path
           d="M35 33.5L49 19.5"
-          stroke="#059669"
+          stroke={INK}
           strokeWidth="4.4"
           strokeLinecap="round"
         />
         <path
           d="M40.5 18.5H50V28"
-          stroke="#059669"
-          strokeWidth="4.2"
+          stroke={INK}
+          strokeWidth="4.4"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="25.5" cy="47.5" r="3.4" fill="#0f172a" />
-        <circle cx="40.5" cy="47.5" r="3.4" fill="#0f172a" />
+        <circle cx="25.5" cy="47.5" r="3.4" fill={INK} />
+        <circle cx="40.5" cy="47.5" r="3.4" fill={INK} />
       </svg>
 
-      <div>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            fontSize: 22,
-            fontWeight: 800,
-            letterSpacing: '-0.03em',
-            lineHeight: 1.1,
-          }}
-        >
-          <span style={{ color: '#0f172a' }}>Soko</span>
-          <span style={{ color: '#059669' }}>Lite</span>
-        </div>
-        <p style={{ fontSize: 12.5, color: '#64748b', margin: '2px 0 0' }}>
-          Smart Delivery
-        </p>
+      <div
+        style={{
+          fontSize: 15,
+          fontWeight: 800,
+          letterSpacing: '-0.02em',
+          color: INK,
+        }}
+      >
+        SOKOLITE
       </div>
     </div>
   );
@@ -306,10 +312,14 @@ function ProductImage({
   product,
   size = 104,
   fit = 'cover',
+  elevated = false,
+  rounded = 12,
 }: {
   product: Product;
   size?: number;
   fit?: 'cover' | 'contain';
+  elevated?: boolean;
+  rounded?: number;
 }) {
   const candidates = useMemo(() => {
     const list: string[] = [];
@@ -327,7 +337,30 @@ function ProductImage({
     setIndex(0);
   }, [candidates]);
 
-  if (index >= candidates.length) return null;
+  if (index >= candidates.length) {
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderRadius: rounded,
+          border: `1px solid ${HAIRLINE}`,
+          background: SURFACE,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 10,
+          fontWeight: 700,
+          letterSpacing: '0.08em',
+          color: INK_MUTED,
+          textTransform: 'uppercase',
+          flexShrink: 0,
+        }}
+      >
+        {getHeroWord(product.name)}
+      </div>
+    );
+  }
 
   return (
     <img
@@ -339,9 +372,12 @@ function ProductImage({
         width: size,
         height: size,
         objectFit: fit,
-        borderRadius: 10,
-        border: '1px solid #e2e8f0',
-        background: '#f8fafc',
+        borderRadius: rounded,
+        border: elevated ? `2px solid ${SURFACE}` : `1px solid ${HAIRLINE}`,
+        background: SURFACE,
+        boxShadow: elevated
+          ? '0 22px 44px -12px rgba(17, 17, 17, 0.28)'
+          : 'none',
         flexShrink: 0,
         display: 'block',
       }}
@@ -482,7 +518,6 @@ export default function StorefrontPage() {
     };
   }, []);
 
-  // Open product automatically when arriving via ?item=slug
   useEffect(() => {
     if (typeof window === 'undefined' || products.length === 0) return;
     const itemSlug = new URLSearchParams(window.location.search).get('item');
@@ -520,13 +555,12 @@ export default function StorefrontPage() {
     }
   }, [cart, isHydrated]);
 
-  // Live payment status polling after an M-Pesa STK Push is initiated
   useEffect(() => {
     if (!lastOrder || lastOrder.paymentStatus !== 'stk_sent') return;
 
     let isCancelled = false;
     let attempts = 0;
-    const maxAttempts = 25; // Poll for up to ~100 seconds
+    const maxAttempts = 25;
 
     const checkPaymentStatus = async () => {
       attempts += 1;
@@ -591,6 +625,11 @@ export default function StorefrontPage() {
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(products.map((p) => p.category)))],
+    [products]
+  );
+
+  const featuredProduct = useMemo(
+    () => products.find((p) => p.inStock) || products[0] || null,
     [products]
   );
 
@@ -811,13 +850,13 @@ export default function StorefrontPage() {
     <div
       style={{
         minHeight: '100vh',
-        background: '#f8fafc',
-        color: '#0f172a',
+        background: PAPER,
+        color: INK,
         fontFamily:
           '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       }}
     >
-      <div style={{ maxWidth: 640, margin: '0 auto', padding: '20px 16px 110px' }}>
+      <div style={{ maxWidth: 640, margin: '0 auto', padding: '18px 16px 120px' }}>
         <header
           style={{
             display: 'flex',
@@ -830,39 +869,30 @@ export default function StorefrontPage() {
           <SokoLiteLogo />
           <span
             style={{
-              fontSize: 11,
-              background: '#f1f5f9',
-              color: '#334155',
-              border: '1px solid #e2e8f0',
-              padding: '4px 10px',
-              borderRadius: 999,
-              fontWeight: 600,
-              letterSpacing: '0.01em',
-              whiteSpace: 'nowrap',
+              fontSize: 10,
+              color: INK_MUTED,
+              letterSpacing: '0.12em',
+              textTransform: 'uppercase',
+              fontWeight: 700,
             }}
           >
-            M-Pesa &amp; WhatsApp
+            NAIROBI • M-PESA &amp; WHATSAPP
           </span>
         </header>
 
         {lastOrder && (
           <div
             style={{
-              background:
-                lastOrder.paymentStatus === 'payment_failed'
-                  ? '#fef2f2'
-                  : lastOrder.paymentStatus === 'paid'
-                    ? '#ecfdf5'
-                    : '#f0fdf4',
+              background: SURFACE,
               border:
                 lastOrder.paymentStatus === 'payment_failed'
-                  ? '1px solid #fecaca'
+                  ? '1.5px solid #dc2626'
                   : lastOrder.paymentStatus === 'paid'
-                    ? '1.5px solid #10b981'
-                    : '1px solid #bbf7d0',
-              borderRadius: 12,
+                    ? `1.5px solid ${SIGNAL}`
+                    : `1px solid ${INK}`,
+              borderRadius: 14,
               padding: 14,
-              marginBottom: 16,
+              marginBottom: 18,
             }}
           >
             <div
@@ -875,28 +905,29 @@ export default function StorefrontPage() {
             >
               <strong
                 style={{
-                  fontSize: 13,
+                  fontSize: 11,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
                   color:
                     lastOrder.paymentStatus === 'payment_failed'
-                      ? '#991b1b'
-                      : '#065f46',
+                      ? '#dc2626'
+                      : lastOrder.paymentStatus === 'paid'
+                        ? SIGNAL
+                        : INK,
                 }}
               >
                 {lastOrder.paymentStatus === 'paid'
-                  ? `✓ Payment Confirmed • ${lastOrder.timestamp}`
+                  ? `✓ PAYMENT CONFIRMED • ${lastOrder.timestamp}`
                   : lastOrder.paymentStatus === 'payment_failed'
-                    ? `Payment Not Completed • ${lastOrder.timestamp}`
-                    : `M-Pesa Prompt Sent • ${lastOrder.timestamp}`}
+                    ? `PAYMENT NOT COMPLETED • ${lastOrder.timestamp}`
+                    : `M-PESA PROMPT SENT • ${lastOrder.timestamp}`}
               </strong>
               <button
                 onClick={() => setLastOrder(null)}
                 style={{
                   background: 'none',
                   border: 'none',
-                  color:
-                    lastOrder.paymentStatus === 'payment_failed'
-                      ? '#991b1b'
-                      : '#065f46',
+                  color: INK,
                   fontSize: 14,
                   cursor: 'pointer',
                 }}
@@ -904,35 +935,184 @@ export default function StorefrontPage() {
                 ✕
               </button>
             </div>
-            <p
-              style={{
-                fontSize: 13,
-                color:
-                  lastOrder.paymentStatus === 'payment_failed'
-                    ? '#b91c1c'
-                    : '#047857',
-                margin: '0 0 6px',
-              }}
-            >
+            <p style={{ fontSize: 13, color: INK_MUTED, margin: '0 0 6px' }}>
               {lastOrder.message}
             </p>
-            <div
-              style={{
-                fontSize: 12,
-                color:
-                  lastOrder.paymentStatus === 'payment_failed'
-                    ? '#991b1b'
-                    : '#065f46',
-                fontFamily: 'monospace',
-              }}
-            >
+            <div style={{ fontSize: 11, color: INK, fontFamily: 'monospace' }}>
               {lastOrder.mpesaReceipt
-                ? `Receipt: ${lastOrder.mpesaReceipt} • `
-                : `Ref: ${lastOrder.ref} • `}
+                ? `RECEIPT: ${lastOrder.mpesaReceipt} • `
+                : `REF: ${lastOrder.ref} • `}
               {lastOrder.fulfillmentLabel} • KES{' '}
               {lastOrder.amountKes.toLocaleString()}
             </div>
           </div>
+        )}
+
+        {featuredProduct && !searchQuery && selectedCategory === 'All' && (
+          <section
+            style={{
+              position: 'relative',
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 20,
+              padding: '16px 18px 18px',
+              marginBottom: 22,
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: 10,
+                fontWeight: 700,
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+                color: INK_MUTED,
+                marginBottom: 4,
+                position: 'relative',
+                zIndex: 3,
+              }}
+            >
+              <span>FEATURED HARDWARE</span>
+              <span>SAME-DAY DISPATCH</span>
+            </div>
+
+            <div
+              aria-hidden="true"
+              style={{
+                fontSize: 'clamp(3.6rem, 15vw, 5.8rem)',
+                fontWeight: 900,
+                letterSpacing: '-0.05em',
+                lineHeight: 0.86,
+                color: INK,
+                textAlign: 'center',
+                userSelect: 'none',
+                position: 'relative',
+                zIndex: 1,
+                marginTop: 2,
+              }}
+            >
+              {getHeroWord(featuredProduct.name)}
+            </div>
+
+            <div
+              onClick={() => openProductModal(featuredProduct)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openProductModal(featuredProduct);
+                }
+              }}
+              style={{
+                position: 'relative',
+                zIndex: 2,
+                display: 'flex',
+                justifyContent: 'center',
+                marginTop: -24,
+                marginBottom: 14,
+                cursor: 'pointer',
+              }}
+            >
+              <ProductImage
+                product={featuredProduct}
+                size={156}
+                fit="cover"
+                elevated
+                rounded={18}
+              />
+            </div>
+
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 3,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-end',
+                gap: 12,
+                borderTop: `1px solid ${HAIRLINE}`,
+                paddingTop: 12,
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    letterSpacing: '0.12em',
+                    textTransform: 'uppercase',
+                    color: INK_MUTED,
+                    marginBottom: 2,
+                  }}
+                >
+                  {featuredProduct.category}
+                </div>
+                <div
+                  style={{
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    color: INK,
+                    lineHeight: 1.25,
+                  }}
+                >
+                  {featuredProduct.name}
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 800,
+                    color: INK,
+                    marginTop: 2,
+                  }}
+                >
+                  KES {featuredProduct.priceKes.toLocaleString()}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => openProductModal(featuredProduct)}
+                  style={{
+                    background: PAPER,
+                    color: INK,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 999,
+                    padding: '9px 13px',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    textTransform: 'uppercase',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Specs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addToCart(featuredProduct)}
+                  style={{
+                    background: SIGNAL,
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: 999,
+                    padding: '9px 16px',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    textTransform: 'uppercase',
+                    cursor: 'pointer',
+                  }}
+                >
+                  + Add
+                </button>
+              </div>
+            </div>
+          </section>
         )}
 
         <input
@@ -944,11 +1124,11 @@ export default function StorefrontPage() {
             width: '100%',
             boxSizing: 'border-box',
             padding: '11px 14px',
-            borderRadius: 10,
-            border: '1px solid #e2e8f0',
-            background: '#ffffff',
-            color: '#0f172a',
-            fontSize: 14,
+            borderRadius: 12,
+            border: `1px solid ${HAIRLINE}`,
+            background: SURFACE,
+            color: INK,
+            fontSize: 13.5,
             outline: 'none',
             marginBottom: 12,
           }}
@@ -957,10 +1137,10 @@ export default function StorefrontPage() {
         <div
           style={{
             display: 'flex',
-            gap: 8,
+            gap: 6,
             overflowX: 'auto',
             paddingBottom: 6,
-            marginBottom: 16,
+            marginBottom: 18,
           }}
         >
           {categories.map((cat) => {
@@ -970,13 +1150,15 @@ export default function StorefrontPage() {
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
                 style={{
-                  padding: '6px 14px',
+                  padding: '7px 14px',
                   borderRadius: 999,
-                  border: active ? '1px solid #0f172a' : '1px solid #e2e8f0',
-                  background: active ? '#0f172a' : '#ffffff',
-                  color: active ? '#ffffff' : '#475569',
-                  fontSize: 13,
-                  fontWeight: 500,
+                  border: active ? `1px solid ${INK}` : `1px solid ${HAIRLINE}`,
+                  background: active ? INK : SURFACE,
+                  color: active ? SURFACE : INK_MUTED,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
                   whiteSpace: 'nowrap',
                   cursor: 'pointer',
                 }}
@@ -987,37 +1169,54 @@ export default function StorefrontPage() {
           })}
         </div>
 
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: 10,
+            fontWeight: 700,
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
+            color: INK_MUTED,
+            marginBottom: 10,
+          }}
+        >
+          <span>CATALOG ({filteredProducts.length})</span>
+          <span>TAP ITEM FOR SPECS</span>
+        </div>
+
         {filteredProducts.length === 0 ? (
           <div
             style={{
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: 12,
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 14,
               padding: 28,
               textAlign: 'center',
-              color: '#64748b',
-              fontSize: 14,
+              color: INK_MUTED,
+              fontSize: 13.5,
             }}
           >
             No matching items found. Try clearing your search or switching categories.
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 12 }}>
+          <div style={{ display: 'grid', gap: 10 }}>
             {filteredProducts.map((product) => {
               const inCart = cart.find((c) => c.product.id === product.id);
               return (
                 <div
                   key={product.id}
                   style={{
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 14,
-                    padding: 14,
-                    background: '#ffffff',
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 16,
+                    padding: 12,
+                    background: SURFACE,
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     gap: 12,
-                    opacity: product.inStock ? 1 : 0.78,
+                    opacity: product.inStock ? 1 : 0.72,
                   }}
                 >
                   <div
@@ -1033,42 +1232,42 @@ export default function StorefrontPage() {
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 14,
+                      gap: 12,
                       minWidth: 0,
                       flex: 1,
                       cursor: 'pointer',
                     }}
                   >
-                    <ProductImage product={product} size={104} fit="cover" />
+                    <ProductImage product={product} size={96} fit="cover" rounded={12} />
                     <div style={{ minWidth: 0 }}>
                       <div
                         style={{
-                          fontSize: 11,
-                          color: '#64748b',
+                          fontSize: 10,
+                          color: INK_MUTED,
                           textTransform: 'uppercase',
-                          letterSpacing: '0.04em',
-                          fontWeight: 600,
+                          letterSpacing: '0.1em',
+                          fontWeight: 700,
                         }}
                       >
                         {product.category}
                       </div>
                       <h2
                         style={{
-                          fontSize: 15,
-                          fontWeight: 600,
-                          color: '#0f172a',
+                          fontSize: 14,
+                          fontWeight: 700,
+                          color: INK,
                           margin: '3px 0 4px',
-                          lineHeight: 1.3,
+                          lineHeight: 1.25,
                         }}
                       >
                         {product.name}
                       </h2>
                       <p
                         style={{
-                          fontSize: 12.5,
-                          color: '#475569',
+                          fontSize: 12,
+                          color: INK_MUTED,
                           margin: '0 0 8px',
-                          lineHeight: 1.4,
+                          lineHeight: 1.38,
                         }}
                       >
                         {product.shortDescription}
@@ -1078,26 +1277,27 @@ export default function StorefrontPage() {
                           display: 'flex',
                           alignItems: 'center',
                           gap: 8,
-                          flexWrap: 'wrap',
                         }}
                       >
                         <span
                           style={{
-                            fontSize: 15,
-                            fontWeight: 700,
-                            color: '#0f172a',
+                            fontSize: 13.5,
+                            fontWeight: 800,
+                            color: INK,
                           }}
                         >
                           KES {product.priceKes.toLocaleString()}
                         </span>
                         <span
                           style={{
-                            fontSize: 11.5,
-                            fontWeight: 500,
-                            color: '#059669',
+                            fontSize: 10,
+                            fontWeight: 700,
+                            letterSpacing: '0.08em',
+                            textTransform: 'uppercase',
+                            color: INK_MUTED,
                           }}
                         >
-                          Specs →
+                          • DETAILS →
                         </span>
                       </div>
                     </div>
@@ -1107,17 +1307,19 @@ export default function StorefrontPage() {
                     {!product.inStock ? (
                       <span
                         style={{
-                          fontSize: 11.5,
-                          color: '#64748b',
-                          background: '#f1f5f9',
-                          border: '1px solid #e2e8f0',
-                          padding: '5px 9px',
+                          fontSize: 10,
+                          color: INK_MUTED,
+                          background: PAPER,
+                          border: `1px solid ${HAIRLINE}`,
+                          padding: '6px 10px',
                           borderRadius: 999,
-                          fontWeight: 500,
+                          fontWeight: 700,
+                          letterSpacing: '0.06em',
+                          textTransform: 'uppercase',
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        Out of stock
+                        Sold Out
                       </span>
                     ) : inCart ? (
                       <div
@@ -1125,10 +1327,10 @@ export default function StorefrontPage() {
                           display: 'flex',
                           alignItems: 'center',
                           gap: 6,
-                          background: '#f8fafc',
-                          border: '1px solid #e2e8f0',
-                          borderRadius: 8,
-                          padding: 2,
+                          background: PAPER,
+                          border: `1px solid ${INK}`,
+                          borderRadius: 999,
+                          padding: '2px 4px',
                         }}
                       >
                         <button
@@ -1139,17 +1341,23 @@ export default function StorefrontPage() {
                         </button>
                         <span
                           style={{
-                            fontWeight: 600,
-                            fontSize: 13,
-                            minWidth: 18,
+                            fontWeight: 800,
+                            fontSize: 12.5,
+                            minWidth: 16,
                             textAlign: 'center',
+                            color: INK,
                           }}
                         >
                           {inCart.quantity}
                         </span>
                         <button
                           onClick={() => updateQuantity(product.id, 1)}
-                          style={qtyBtnStyle}
+                          style={{
+                            ...qtyBtnStyle,
+                            background: SIGNAL,
+                            color: '#ffffff',
+                            border: 'none',
+                          }}
                         >
                           +
                         </button>
@@ -1158,13 +1366,15 @@ export default function StorefrontPage() {
                       <button
                         onClick={() => addToCart(product)}
                         style={{
-                          background: '#0f172a',
+                          background: SIGNAL,
                           color: '#ffffff',
                           border: 'none',
-                          borderRadius: 8,
-                          padding: '8px 14px',
-                          fontSize: 13,
-                          fontWeight: 600,
+                          borderRadius: 999,
+                          padding: '9px 15px',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          letterSpacing: '0.04em',
+                          textTransform: 'uppercase',
                           whiteSpace: 'nowrap',
                           cursor: 'pointer',
                         }}
@@ -1186,7 +1396,7 @@ export default function StorefrontPage() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(15, 23, 42, 0.45)',
+            background: 'rgba(17, 17, 17, 0.55)',
             display: 'flex',
             alignItems: 'flex-end',
             justifyContent: 'center',
@@ -1196,127 +1406,167 @@ export default function StorefrontPage() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: '#ffffff',
+              background: PAPER,
               width: '100%',
               maxWidth: 640,
-              maxHeight: '85vh',
+              maxHeight: '90vh',
               overflowY: 'auto',
-              borderTopLeftRadius: 18,
-              borderTopRightRadius: 18,
-              padding: '20px 20px 24px',
-              borderTop: '1px solid #e2e8f0',
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              padding: '18px 20px 26px',
+              borderTop: `1px solid ${HAIRLINE}`,
             }}
           >
             <div
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                gap: 14,
-                marginBottom: 14,
+                alignItems: 'center',
+                position: 'relative',
+                zIndex: 4,
+                marginBottom: 6,
               }}
             >
-              <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-                <ProductImage product={selectedProduct} size={112} fit="cover" />
-                <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      marginBottom: 2,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: '#64748b',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.04em',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {selectedProduct.category}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        fontWeight: 600,
-                        background: selectedProduct.inStock ? '#ecfdf5' : '#f1f5f9',
-                        color: selectedProduct.inStock ? '#065f46' : '#64748b',
-                      }}
-                    >
-                      {selectedProduct.inStock ? 'In stock' : 'Out of stock'}
-                    </span>
-                  </div>
-                  <h3
-                    style={{
-                      margin: '2px 0 4px',
-                      fontSize: 18,
-                      fontWeight: 700,
-                      color: '#0f172a',
-                    }}
-                  >
-                    {selectedProduct.name}
-                  </h3>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span style={{ fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
-                      KES {selectedProduct.priceKes.toLocaleString()}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyProductLink(selectedProduct)}
-                      style={{
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        padding: '4px 10px',
-                        borderRadius: 999,
-                        border: '1px solid #e2e8f0',
-                        background:
-                          copiedSlug === selectedProduct.slug ? '#ecfdf5' : '#f8fafc',
-                        color:
-                          copiedSlug === selectedProduct.slug ? '#065f46' : '#334155',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {copiedSlug === selectedProduct.slug ? 'Link Copied ✓' : 'Share Link'}
-                    </button>
-                  </div>
-                </div>
-              </div>
               <button
+                type="button"
                 onClick={closeProductModal}
                 style={{
-                  background: '#f1f5f9',
-                  border: 'none',
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
                   borderRadius: 999,
-                  width: 30,
-                  height: 30,
-                  fontSize: 14,
-                  color: '#475569',
+                  padding: '6px 12px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: INK,
                   cursor: 'pointer',
-                  flexShrink: 0,
                 }}
               >
-                ✕
+                ← Back
               </button>
+
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  letterSpacing: '0.14em',
+                  textTransform: 'uppercase',
+                  color: INK_MUTED,
+                }}
+              >
+                {selectedProduct.category}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => handleCopyProductLink(selectedProduct)}
+                style={{
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '6px 12px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: INK,
+                  cursor: 'pointer',
+                }}
+              >
+                {copiedSlug === selectedProduct.slug ? 'Copied ✓' : 'Share'}
+              </button>
+            </div>
+
+            <div
+              aria-hidden="true"
+              style={{
+                fontSize: 'clamp(3.8rem, 17vw, 6.2rem)',
+                fontWeight: 900,
+                letterSpacing: '-0.05em',
+                lineHeight: 0.85,
+                color: INK,
+                textAlign: 'center',
+                userSelect: 'none',
+                position: 'relative',
+                zIndex: 1,
+                marginTop: 6,
+              }}
+            >
+              {getHeroWord(selectedProduct.name)}
+            </div>
+
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 2,
+                display: 'flex',
+                justifyContent: 'center',
+                marginTop: -28,
+                marginBottom: 18,
+              }}
+            >
+              <ProductImage
+                product={selectedProduct}
+                size={184}
+                fit="cover"
+                elevated
+                rounded={20}
+              />
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: 12,
+                marginBottom: 10,
+              }}
+            >
+              <div>
+                <h3
+                  style={{
+                    margin: '0 0 4px',
+                    fontSize: 18,
+                    fontWeight: 800,
+                    color: INK,
+                    letterSpacing: '-0.02em',
+                  }}
+                >
+                  {selectedProduct.name}
+                </h3>
+                <span
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    letterSpacing: '0.1em',
+                    textTransform: 'uppercase',
+                    color: INK_MUTED,
+                  }}
+                >
+                  {selectedProduct.inStock ? '● IN STOCK • NAIROBI' : '○ OUT OF STOCK'}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  fontSize: 20,
+                  fontWeight: 900,
+                  color: INK,
+                  letterSpacing: '-0.03em',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                KES {selectedProduct.priceKes.toLocaleString()}
+              </div>
             </div>
 
             <p
               style={{
-                fontSize: 14,
-                color: '#334155',
-                lineHeight: 1.6,
+                fontSize: 13.5,
+                color: INK_MUTED,
+                lineHeight: 1.55,
                 margin: '0 0 16px',
               }}
             >
@@ -1326,31 +1576,31 @@ export default function StorefrontPage() {
             {selectedProduct.specs.length > 0 && (
               <div
                 style={{
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 12,
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 14,
                   padding: 14,
                   marginBottom: 18,
                 }}
               >
                 <div
                   style={{
-                    fontSize: 11.5,
+                    fontSize: 10,
                     fontWeight: 700,
-                    color: '#475569',
+                    color: INK_MUTED,
                     marginBottom: 8,
-                    letterSpacing: '0.04em',
+                    letterSpacing: '0.12em',
                     textTransform: 'uppercase',
                   }}
                 >
-                  Key Specifications
+                  Technical Specifications
                 </div>
                 <ul
                   style={{
                     margin: 0,
-                    paddingLeft: 18,
-                    fontSize: 13.5,
-                    color: '#1e293b',
+                    paddingLeft: 16,
+                    fontSize: 13,
+                    color: INK,
                     display: 'grid',
                     gap: 6,
                     lineHeight: 1.45,
@@ -1373,34 +1623,38 @@ export default function StorefrontPage() {
                 }}
                 style={{
                   flex: 1,
-                  background: !selectedProduct.inStock ? '#cbd5e1' : '#059669',
-                  color: '#ffffff',
+                  background: !selectedProduct.inStock ? HAIRLINE : SIGNAL,
+                  color: !selectedProduct.inStock ? INK_MUTED : '#ffffff',
                   border: 'none',
-                  borderRadius: 10,
-                  padding: 12,
-                  fontSize: 14,
-                  fontWeight: 600,
+                  borderRadius: 999,
+                  padding: 13,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
                   cursor: !selectedProduct.inStock ? 'not-allowed' : 'pointer',
                 }}
               >
-                {!selectedProduct.inStock ? 'Out of Stock' : '+ Add to Cart'}
+                {!selectedProduct.inStock ? 'Out of Stock' : '+ Add to Bag'}
               </button>
               <button
                 type="button"
                 onClick={() => handleWhatsAppFallback(selectedProduct)}
                 style={{
-                  background: '#0f172a',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: 10,
-                  padding: '12px 14px',
-                  fontSize: 13,
-                  fontWeight: 600,
+                  background: SURFACE,
+                  color: INK,
+                  border: `1px solid ${INK}`,
+                  borderRadius: 999,
+                  padding: '13px 16px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                 }}
               >
-                Ask on WhatsApp
+                WhatsApp
               </button>
             </div>
           </div>
@@ -1414,10 +1668,11 @@ export default function StorefrontPage() {
             bottom: 0,
             left: 0,
             right: 0,
-            background: '#0f172a',
-            color: '#ffffff',
-            borderTop: '1px solid #1e293b',
+            background: INK,
+            color: SURFACE,
+            borderTop: '1px solid #292524',
             padding: '12px 16px',
+            zIndex: 35,
           }}
         >
           <div
@@ -1430,24 +1685,35 @@ export default function StorefrontPage() {
             }}
           >
             <div>
-              <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                {totalItems} {totalItems === 1 ? 'item' : 'items'} •{' '}
+              <div
+                style={{
+                  fontSize: 10,
+                  letterSpacing: '0.1em',
+                  textTransform: 'uppercase',
+                  color: '#a8a29e',
+                  fontWeight: 700,
+                }}
+              >
+                {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} •{' '}
                 <button
                   onClick={clearCart}
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: '#cbd5e1',
-                    fontSize: 12,
+                    color: '#d6d3d1',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
                     padding: 0,
                     textDecoration: 'underline',
                     cursor: 'pointer',
                   }}
                 >
-                  Clear
+                  CLEAR
                 </button>
               </div>
-              <div style={{ fontSize: 16, fontWeight: 700 }}>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>
                 KES {subtotalKes.toLocaleString()}
               </div>
             </div>
@@ -1457,13 +1723,15 @@ export default function StorefrontPage() {
                 setIsCheckoutOpen(true);
               }}
               style={{
-                background: '#059669',
+                background: SIGNAL,
                 color: '#ffffff',
                 border: 'none',
-                borderRadius: 10,
-                padding: '10px 18px',
-                fontSize: 14,
-                fontWeight: 600,
+                borderRadius: 999,
+                padding: '11px 20px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                letterSpacing: '0.05em',
+                textTransform: 'uppercase',
                 cursor: 'pointer',
               }}
             >
@@ -1479,7 +1747,7 @@ export default function StorefrontPage() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(15, 23, 42, 0.45)',
+            background: 'rgba(17, 17, 17, 0.55)',
             display: 'flex',
             alignItems: 'flex-end',
             justifyContent: 'center',
@@ -1489,15 +1757,15 @@ export default function StorefrontPage() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: '#ffffff',
+              background: PAPER,
               width: '100%',
               maxWidth: 640,
               maxHeight: '90vh',
               overflowY: 'auto',
-              borderTopLeftRadius: 18,
-              borderTopRightRadius: 18,
-              padding: '20px 20px 24px',
-              borderTop: '1px solid #e2e8f0',
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              padding: '20px 20px 26px',
+              borderTop: `1px solid ${HAIRLINE}`,
             }}
           >
             <div
@@ -1505,15 +1773,16 @@ export default function StorefrontPage() {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                marginBottom: 14,
+                marginBottom: 16,
               }}
             >
               <h3
                 style={{
                   margin: 0,
                   fontSize: 18,
-                  fontWeight: 700,
-                  color: '#0f172a',
+                  fontWeight: 800,
+                  color: INK,
+                  letterSpacing: '-0.02em',
                 }}
               >
                 Smart Delivery Checkout
@@ -1521,13 +1790,13 @@ export default function StorefrontPage() {
               <button
                 onClick={() => setIsCheckoutOpen(false)}
                 style={{
-                  background: '#f1f5f9',
-                  border: 'none',
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
                   borderRadius: 999,
                   width: 30,
                   height: 30,
-                  fontSize: 14,
-                  color: '#475569',
+                  fontSize: 13,
+                  color: INK,
                   cursor: 'pointer',
                 }}
               >
@@ -1535,19 +1804,18 @@ export default function StorefrontPage() {
               </button>
             </div>
 
-            {/* Delivery Location Picker */}
             <div style={{ marginBottom: 14 }}>
               <div
                 style={{
-                  fontSize: 11.5,
+                  fontSize: 10,
                   fontWeight: 700,
-                  color: '#475569',
+                  color: INK_MUTED,
                   textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
+                  letterSpacing: '0.12em',
                   marginBottom: 8,
                 }}
               >
-                Delivery Location
+                1. Delivery Location
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {DELIVERY_ZONES.map((zone) => {
@@ -1559,27 +1827,32 @@ export default function StorefrontPage() {
                       onClick={() => setSelectedZoneId(zone.id)}
                       style={{
                         textAlign: 'left',
-                        padding: '9px 11px',
-                        borderRadius: 10,
+                        padding: '10px 11px',
+                        borderRadius: 12,
                         border: selected
-                          ? '1.5px solid #059669'
-                          : '1px solid #e2e8f0',
-                        background: selected ? '#f0fdf4' : '#ffffff',
+                          ? `1.5px solid ${INK}`
+                          : `1px solid ${HAIRLINE}`,
+                        background: selected ? INK : SURFACE,
+                        color: selected ? SURFACE : INK,
                         cursor: 'pointer',
                       }}
                     >
                       <div
                         style={{
-                          fontSize: 12.5,
-                          fontWeight: 600,
-                          color: '#0f172a',
+                          fontSize: 12,
+                          fontWeight: 700,
                           marginBottom: 2,
                         }}
                       >
                         {zone.label}
                       </div>
-                      <div style={{ fontSize: 11, color: '#64748b' }}>
-                        <strong style={{ color: '#059669' }}>
+                      <div
+                        style={{
+                          fontSize: 10.5,
+                          color: selected ? '#d6d3d1' : INK_MUTED,
+                        }}
+                      >
+                        <strong>
                           {zone.feeKes === 0
                             ? 'Free'
                             : `KES ${zone.feeKes.toLocaleString()}`}
@@ -1601,26 +1874,26 @@ export default function StorefrontPage() {
                     width: '100%',
                     boxSizing: 'border-box',
                     padding: '10px 12px',
-                    borderRadius: 10,
-                    border: '1px solid #e2e8f0',
+                    borderRadius: 12,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: SURFACE,
                     fontSize: 13.5,
-                    color: '#0f172a',
+                    color: INK,
                     marginTop: 8,
                   }}
                 />
               )}
             </div>
 
-            {/* Order Summary */}
             <div
               style={{
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                padding: 12,
+                background: SURFACE,
+                border: `1px solid ${HAIRLINE}`,
+                borderRadius: 14,
+                padding: 13,
                 marginBottom: 14,
                 fontSize: 13,
-                color: '#334155',
+                color: INK_MUTED,
               }}
             >
               {cart.map((item) => (
@@ -1635,7 +1908,7 @@ export default function StorefrontPage() {
                   <span>
                     {item.quantity}× {item.product.name}
                   </span>
-                  <strong style={{ color: '#0f172a' }}>
+                  <strong style={{ color: INK }}>
                     KES {(item.product.priceKes * item.quantity).toLocaleString()}
                   </strong>
                 </div>
@@ -1645,7 +1918,6 @@ export default function StorefrontPage() {
                   display: 'flex',
                   justifyContent: 'space-between',
                   marginBottom: 6,
-                  color: '#475569',
                 }}
               >
                 <span>Delivery ({activeZone.label})</span>
@@ -1657,14 +1929,14 @@ export default function StorefrontPage() {
               </div>
               <div
                 style={{
-                  borderTop: '1px solid #e2e8f0',
+                  borderTop: `1px solid ${HAIRLINE}`,
                   paddingTop: 8,
                   marginTop: 6,
                   display: 'flex',
                   justifyContent: 'space-between',
-                  fontSize: 14.5,
-                  fontWeight: 700,
-                  color: '#0f172a',
+                  fontSize: 15,
+                  fontWeight: 800,
+                  color: INK,
                 }}
               >
                 <span>Total</span>
@@ -1680,15 +1952,17 @@ export default function StorefrontPage() {
                   style={{
                     flex: 1,
                     padding: 10,
-                    borderRadius: 10,
+                    borderRadius: 999,
                     border:
                       paymentMethod === 'MPESA'
-                        ? '1.5px solid #059669'
-                        : '1px solid #e2e8f0',
-                    background: paymentMethod === 'MPESA' ? '#ecfdf5' : '#ffffff',
-                    color: paymentMethod === 'MPESA' ? '#065f46' : '#475569',
-                    fontWeight: 600,
-                    fontSize: 13,
+                        ? `1.5px solid ${INK}`
+                        : `1px solid ${HAIRLINE}`,
+                    background: paymentMethod === 'MPESA' ? INK : SURFACE,
+                    color: paymentMethod === 'MPESA' ? SURFACE : INK_MUTED,
+                    fontWeight: 700,
+                    fontSize: 11.5,
+                    letterSpacing: '0.05em',
+                    textTransform: 'uppercase',
                     cursor: 'pointer',
                   }}
                 >
@@ -1700,15 +1974,17 @@ export default function StorefrontPage() {
                   style={{
                     flex: 1,
                     padding: 10,
-                    borderRadius: 10,
+                    borderRadius: 999,
                     border:
                       paymentMethod === 'CARD'
-                        ? '1.5px solid #0f172a'
-                        : '1px solid #e2e8f0',
-                    background: paymentMethod === 'CARD' ? '#f1f5f9' : '#ffffff',
-                    color: '#0f172a',
-                    fontWeight: 600,
-                    fontSize: 13,
+                        ? `1.5px solid ${INK}`
+                        : `1px solid ${HAIRLINE}`,
+                    background: paymentMethod === 'CARD' ? INK : SURFACE,
+                    color: paymentMethod === 'CARD' ? SURFACE : INK_MUTED,
+                    fontWeight: 700,
+                    fontSize: 11.5,
+                    letterSpacing: '0.05em',
+                    textTransform: 'uppercase',
                     cursor: 'pointer',
                   }}
                 >
@@ -1726,10 +2002,11 @@ export default function StorefrontPage() {
                     width: '100%',
                     boxSizing: 'border-box',
                     padding: '11px 12px',
-                    borderRadius: 10,
-                    border: '1px solid #e2e8f0',
-                    fontSize: 15,
-                    color: '#0f172a',
+                    borderRadius: 12,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: SURFACE,
+                    fontSize: 14.5,
+                    color: INK,
                     marginBottom: 12,
                   }}
                 />
@@ -1738,12 +2015,12 @@ export default function StorefrontPage() {
               {checkoutMessage && (
                 <p
                   style={{
-                    fontSize: 13,
+                    fontSize: 12.5,
                     background: '#fef2f2',
                     border: '1px solid #fecaca',
                     color: '#991b1b',
                     padding: 10,
-                    borderRadius: 10,
+                    borderRadius: 12,
                     marginBottom: 12,
                   }}
                 >
@@ -1756,13 +2033,15 @@ export default function StorefrontPage() {
                 disabled={isSubmitting}
                 style={{
                   width: '100%',
-                  background: isSubmitting ? '#6ee7b7' : '#059669',
+                  background: isSubmitting ? '#6ee7b7' : SIGNAL,
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: 10,
-                  padding: 12,
-                  fontSize: 15,
-                  fontWeight: 600,
+                  borderRadius: 999,
+                  padding: 13,
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  letterSpacing: '0.05em',
+                  textTransform: 'uppercase',
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -1777,13 +2056,15 @@ export default function StorefrontPage() {
                 style={{
                   width: '100%',
                   marginTop: 8,
-                  background: '#0f172a',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: 10,
-                  padding: 11,
-                  fontSize: 14,
-                  fontWeight: 600,
+                  background: SURFACE,
+                  color: INK,
+                  border: `1px solid ${INK}`,
+                  borderRadius: 999,
+                  padding: 12,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  letterSpacing: '0.05em',
+                  textTransform: 'uppercase',
                   cursor: 'pointer',
                 }}
               >
@@ -1798,12 +2079,12 @@ export default function StorefrontPage() {
 }
 
 const qtyBtnStyle: React.CSSProperties = {
-  width: 26,
-  height: 26,
-  borderRadius: 6,
-  border: '1px solid #e2e8f0',
-  background: '#ffffff',
-  color: '#0f172a',
-  fontWeight: 600,
+  width: 24,
+  height: 24,
+  borderRadius: 999,
+  border: `1px solid ${HAIRLINE}`,
+  background: SURFACE,
+  color: INK,
+  fontWeight: 700,
   cursor: 'pointer',
 };
