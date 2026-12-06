@@ -1,11 +1,7 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import {
-  syncProductUrl,
-  getInitialItemSlug,
-  copyProductShareLink,
-} from './shareLink';
 
 interface Product {
   id: string;
@@ -52,6 +48,8 @@ interface LastOrder {
   amountKes: number;
   message: string;
   timestamp: string;
+  paymentStatus?: 'stk_sent' | 'paid' | 'payment_failed' | 'underpaid_flagged';
+  mpesaReceipt?: string | null;
 }
 
 const CART_STORAGE_KEY = 'sokolite_cart_v1';
@@ -419,22 +417,39 @@ export default function StorefrontPage() {
   const openProductModal = useCallback((product: Product) => {
     setSelectedProduct(product);
     setCopiedSlug(null);
-    syncProductUrl(product.slug);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('item', product.slug);
+      window.history.replaceState({}, '', url.toString());
+    }
   }, []);
 
   const closeProductModal = useCallback(() => {
     setSelectedProduct(null);
     setCopiedSlug(null);
-    syncProductUrl(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('item')) {
+        url.searchParams.delete('item');
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
   }, []);
 
   const handleCopyProductLink = async (product: Product) => {
-    const copied = await copyProductShareLink(product.slug);
-    if (copied) {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('item', product.slug);
+    const shareUrl = url.toString();
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
       setCopiedSlug(product.slug);
       setTimeout(() => {
         setCopiedSlug((prev) => (prev === product.slug ? null : prev));
       }, 2200);
+    } catch {
+      setCheckoutMessage(`Product link: ${shareUrl}`);
     }
   };
 
@@ -467,9 +482,10 @@ export default function StorefrontPage() {
     };
   }, []);
 
+  // Open product automatically when arriving via ?item=slug
   useEffect(() => {
-    if (products.length === 0) return;
-    const itemSlug = getInitialItemSlug();
+    if (typeof window === 'undefined' || products.length === 0) return;
+    const itemSlug = new URLSearchParams(window.location.search).get('item');
     if (!itemSlug) return;
     const match = products.find(
       (p) => p.slug.toLowerCase() === itemSlug.toLowerCase() || p.id === itemSlug
@@ -503,6 +519,75 @@ export default function StorefrontPage() {
       // Ignore storage quota errors
     }
   }, [cart, isHydrated]);
+
+  // Live payment status polling after an M-Pesa STK Push is initiated
+  useEffect(() => {
+    if (!lastOrder || lastOrder.paymentStatus !== 'stk_sent') return;
+
+    let isCancelled = false;
+    let attempts = 0;
+    const maxAttempts = 25; // Poll for up to ~100 seconds
+
+    const checkPaymentStatus = async () => {
+      attempts += 1;
+      if (attempts > maxAttempts || isCancelled) return;
+
+      try {
+        const res = await fetch(
+          `/api/checkout/status?ref=${encodeURIComponent(lastOrder.ref)}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok || isCancelled) return;
+
+        const data = (await res.json()) as {
+          ok?: boolean;
+          status?: string;
+          mpesaReceipt?: string | null;
+        };
+
+        if (!data.ok || isCancelled) return;
+
+        if (data.status === 'paid') {
+          setLastOrder((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  paymentStatus: 'paid',
+                  mpesaReceipt: data.mpesaReceipt || null,
+                  message: data.mpesaReceipt
+                    ? `Payment confirmed! M-Pesa Receipt: ${data.mpesaReceipt}. We are preparing your order.`
+                    : 'Payment confirmed! We are preparing your order for dispatch.',
+                }
+              : null
+          );
+          clearInterval(intervalId);
+        } else if (data.status === 'payment_failed') {
+          setLastOrder((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  paymentStatus: 'payment_failed',
+                  message:
+                    'M-Pesa payment was cancelled or timed out. You can try again or order via WhatsApp.',
+                }
+              : null
+          );
+          clearInterval(intervalId);
+        }
+      } catch {
+        // Ignore transient network errors and retry on next interval
+      }
+    };
+
+    const intervalId = setInterval(() => {
+      void checkPaymentStatus();
+    }, 4000);
+
+    return () => {
+      isCancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [lastOrder]);
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(products.map((p) => p.category)))],
@@ -708,6 +793,8 @@ export default function StorefrontPage() {
             hour: '2-digit',
             minute: '2-digit',
           }),
+          paymentStatus: 'stk_sent',
+          mpesaReceipt: null,
         });
         clearCart();
         setIsCheckoutOpen(false);
@@ -761,8 +848,18 @@ export default function StorefrontPage() {
         {lastOrder && (
           <div
             style={{
-              background: '#f0fdf4',
-              border: '1px solid #bbf7d0',
+              background:
+                lastOrder.paymentStatus === 'payment_failed'
+                  ? '#fef2f2'
+                  : lastOrder.paymentStatus === 'paid'
+                    ? '#ecfdf5'
+                    : '#f0fdf4',
+              border:
+                lastOrder.paymentStatus === 'payment_failed'
+                  ? '1px solid #fecaca'
+                  : lastOrder.paymentStatus === 'paid'
+                    ? '1.5px solid #10b981'
+                    : '1px solid #bbf7d0',
               borderRadius: 12,
               padding: 14,
               marginBottom: 16,
@@ -776,15 +873,30 @@ export default function StorefrontPage() {
                 marginBottom: 4,
               }}
             >
-              <strong style={{ fontSize: 13, color: '#065f46' }}>
-                M-Pesa Prompt Sent • {lastOrder.timestamp}
+              <strong
+                style={{
+                  fontSize: 13,
+                  color:
+                    lastOrder.paymentStatus === 'payment_failed'
+                      ? '#991b1b'
+                      : '#065f46',
+                }}
+              >
+                {lastOrder.paymentStatus === 'paid'
+                  ? `✓ Payment Confirmed • ${lastOrder.timestamp}`
+                  : lastOrder.paymentStatus === 'payment_failed'
+                    ? `Payment Not Completed • ${lastOrder.timestamp}`
+                    : `M-Pesa Prompt Sent • ${lastOrder.timestamp}`}
               </strong>
               <button
                 onClick={() => setLastOrder(null)}
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#065f46',
+                  color:
+                    lastOrder.paymentStatus === 'payment_failed'
+                      ? '#991b1b'
+                      : '#065f46',
                   fontSize: 14,
                   cursor: 'pointer',
                 }}
@@ -792,11 +904,32 @@ export default function StorefrontPage() {
                 ✕
               </button>
             </div>
-            <p style={{ fontSize: 13, color: '#047857', margin: '0 0 6px' }}>
+            <p
+              style={{
+                fontSize: 13,
+                color:
+                  lastOrder.paymentStatus === 'payment_failed'
+                    ? '#b91c1c'
+                    : '#047857',
+                margin: '0 0 6px',
+              }}
+            >
               {lastOrder.message}
             </p>
-            <div style={{ fontSize: 12, color: '#065f46', fontFamily: 'monospace' }}>
-              Ref: {lastOrder.ref} • {lastOrder.fulfillmentLabel} • KES{' '}
+            <div
+              style={{
+                fontSize: 12,
+                color:
+                  lastOrder.paymentStatus === 'payment_failed'
+                    ? '#991b1b'
+                    : '#065f46',
+                fontFamily: 'monospace',
+              }}
+            >
+              {lastOrder.mpesaReceipt
+                ? `Receipt: ${lastOrder.mpesaReceipt} • `
+                : `Ref: ${lastOrder.ref} • `}
+              {lastOrder.fulfillmentLabel} • KES{' '}
               {lastOrder.amountKes.toLocaleString()}
             </div>
           </div>
@@ -1402,6 +1535,7 @@ export default function StorefrontPage() {
               </button>
             </div>
 
+            {/* Delivery Location Picker */}
             <div style={{ marginBottom: 14 }}>
               <div
                 style={{
@@ -1477,6 +1611,7 @@ export default function StorefrontPage() {
               )}
             </div>
 
+            {/* Order Summary */}
             <div
               style={{
                 background: '#f8fafc',
