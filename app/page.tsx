@@ -658,19 +658,34 @@ export default function StorefrontPage() {
   };
 
   const updateQuantity = (productId: string, delta: number) => {
-    setCart((prev) =>
-      prev
+    setCart((prev) => {
+      const next = prev
         .map((item) =>
           item.product.id === productId
             ? { ...item, quantity: item.quantity + delta }
             : item
         )
-        .filter((item) => item.quantity > 0)
-    );
+        .filter((item) => item.quantity > 0);
+      if (next.length === 0) {
+        setIsCheckoutOpen(false);
+      }
+      return next;
+    });
+  };
+
+  const removeFromCart = (productId: string) => {
+    setCart((prev) => {
+      const next = prev.filter((item) => item.product.id !== productId);
+      if (next.length === 0) {
+        setIsCheckoutOpen(false);
+      }
+      return next;
+    });
   };
 
   const clearCart = () => {
     setCart([]);
+    setIsCheckoutOpen(false);
     try {
       window.localStorage.removeItem(CART_STORAGE_KEY);
     } catch {
@@ -755,6 +770,11 @@ export default function StorefrontPage() {
     e.preventDefault();
     setCheckoutMessage('');
 
+    if (cart.length === 0) {
+      setCheckoutMessage('Your bag is empty.');
+      return;
+    }
+
     if (paymentMethod === 'CARD') {
       setCheckoutMessage(
         `Card settlement selected for KES ${grandTotalKes.toLocaleString()}. Ready to link card gateway next.`
@@ -831,7 +851,6 @@ export default function StorefrontPage() {
           mpesaReceipt: null,
         });
         clearCart();
-        setIsCheckoutOpen(false);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown fetch error';
@@ -852,7 +871,7 @@ export default function StorefrontPage() {
       }}
     >
       <div style={{ maxWidth: 640, margin: '0 auto', padding: '18px 16px 120px' }}>
-        {/* Restored Two-Tone Logo Header */}
+        {/* Two-Tone Logo Header */}
         <header
           style={{
             display: 'flex',
@@ -949,7 +968,7 @@ export default function StorefrontPage() {
           </div>
         )}
 
-        {/* Clean Featured Product Spotlight Card (Zero Overlap) */}
+        {/* Featured Product Spotlight Card */}
         {featuredProduct && !searchQuery && selectedCategory === 'All' && (
           <section
             style={{
@@ -1377,7 +1396,7 @@ export default function StorefrontPage() {
         )}
       </div>
 
-      {/* Clean Product Specs & Detail Modal (Zero Overlap) */}
+      {/* Product Specs & Detail Modal */}
       {selectedProduct && (
         <div
           onClick={closeProductModal}
@@ -1611,7 +1630,7 @@ export default function StorefrontPage() {
         </div>
       )}
 
-      {/* Floating Cart Bar */}
+      {/* Floating Cart Bar (Tap anywhere on bar or button to open Cart Review & Checkout) */}
       {totalItems > 0 && (
         <div
           style={{
@@ -1633,9 +1652,25 @@ export default function StorefrontPage() {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              gap: 12,
             }}
           >
-            <div>
+            <div
+              onClick={() => {
+                setCheckoutMessage('');
+                setIsCheckoutOpen(true);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setCheckoutMessage('');
+                  setIsCheckoutOpen(true);
+                }
+              }}
+              style={{ cursor: 'pointer', flex: 1 }}
+            >
               <div
                 style={{
                   fontSize: 10,
@@ -1645,24 +1680,7 @@ export default function StorefrontPage() {
                   fontWeight: 700,
                 }}
               >
-                {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} •{' '}
-                <button
-                  onClick={clearCart}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#cbd5e1',
-                    fontSize: 10,
-                    fontWeight: 700,
-                    letterSpacing: '0.08em',
-                    textTransform: 'uppercase',
-                    padding: 0,
-                    textDecoration: 'underline',
-                    cursor: 'pointer',
-                  }}
-                >
-                  CLEAR
-                </button>
+                {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} IN BAG • TAP TO EDIT
               </div>
               <div style={{ fontSize: 16, fontWeight: 800 }}>
                 KES {subtotalKes.toLocaleString()}
@@ -1684,15 +1702,16 @@ export default function StorefrontPage() {
                 letterSpacing: '0.05em',
                 textTransform: 'uppercase',
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              Checkout →
+              Review &amp; Pay →
             </button>
           </div>
         </div>
       )}
 
-      {/* Smart Delivery Checkout Drawer */}
+      {/* Cart Review & Smart Delivery Checkout Drawer */}
       {isCheckoutOpen && (
         <div
           onClick={() => setIsCheckoutOpen(false)}
@@ -1737,7 +1756,7 @@ export default function StorefrontPage() {
                   letterSpacing: '-0.02em',
                 }}
               >
-                Smart Delivery Checkout
+                Your Bag &amp; Checkout
               </h3>
               <button
                 onClick={() => setIsCheckoutOpen(false)}
@@ -1756,6 +1775,190 @@ export default function StorefrontPage() {
               </button>
             </div>
 
+            {/* Step 1: Interactive Bag Items Editor */}
+            <div style={{ marginBottom: 16 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 8,
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    color: INK_MUTED,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.12em',
+                  }}
+                >
+                  1. Bag Items ({totalItems})
+                </span>
+                <button
+                  type="button"
+                  onClick={clearCart}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#b91c1c',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  Clear Bag
+                </button>
+              </div>
+
+              <div
+                style={{
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 14,
+                  padding: '6px 12px',
+                  display: 'grid',
+                  gap: 2,
+                }}
+              >
+                {cart.map((item, idx) => (
+                  <div
+                    key={item.product.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '10px 0',
+                      borderBottom:
+                        idx < cart.length - 1 ? `1px solid ${HAIRLINE}` : 'none',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        minWidth: 0,
+                        flex: 1,
+                      }}
+                    >
+                      <ProductImage
+                        product={item.product}
+                        size={46}
+                        fit="cover"
+                        rounded={8}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: INK,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {item.product.name}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: INK_MUTED }}>
+                          KES {item.product.priceKes.toLocaleString()} each
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          background: PAPER,
+                          border: `1px solid ${HAIRLINE}`,
+                          borderRadius: 999,
+                          padding: '2px 4px',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.product.id, -1)}
+                          style={qtyBtnStyle}
+                          aria-label="Decrease quantity"
+                        >
+                          −
+                        </button>
+                        <span
+                          style={{
+                            fontWeight: 800,
+                            fontSize: 12,
+                            minWidth: 16,
+                            textAlign: 'center',
+                            color: INK,
+                          }}
+                        >
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.product.id, 1)}
+                          style={{
+                            ...qtyBtnStyle,
+                            background: SIGNAL,
+                            color: '#ffffff',
+                            border: 'none',
+                          }}
+                          aria-label="Increase quantity"
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 800,
+                          color: INK,
+                          minWidth: 68,
+                          textAlign: 'right',
+                        }}
+                      >
+                        KES {(item.product.priceKes * item.quantity).toLocaleString()}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.product.id)}
+                        title="Remove item"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: INK_MUTED,
+                          fontSize: 13,
+                          cursor: 'pointer',
+                          padding: '2px 4px',
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Step 2: Delivery Location Picker */}
             <div style={{ marginBottom: 14 }}>
               <div
                 style={{
@@ -1767,7 +1970,7 @@ export default function StorefrontPage() {
                   marginBottom: 8,
                 }}
               >
-                1. Delivery Location
+                2. Delivery Location
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {DELIVERY_ZONES.map((zone) => {
@@ -1837,6 +2040,7 @@ export default function StorefrontPage() {
               )}
             </div>
 
+            {/* Totals Breakdown */}
             <div
               style={{
                 background: SURFACE,
@@ -1848,23 +2052,18 @@ export default function StorefrontPage() {
                 color: INK_MUTED,
               }}
             >
-              {cart.map((item) => (
-                <div
-                  key={item.product.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    marginBottom: 6,
-                  }}
-                >
-                  <span>
-                    {item.quantity}× {item.product.name}
-                  </span>
-                  <strong style={{ color: INK }}>
-                    KES {(item.product.priceKes * item.quantity).toLocaleString()}
-                  </strong>
-                </div>
-              ))}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  marginBottom: 6,
+                }}
+              >
+                <span>Items Subtotal</span>
+                <strong style={{ color: INK }}>
+                  KES {subtotalKes.toLocaleString()}
+                </strong>
+              </div>
               <div
                 style={{
                   display: 'flex',
@@ -1891,11 +2090,12 @@ export default function StorefrontPage() {
                   color: INK,
                 }}
               >
-                <span>Total</span>
+                <span>Total to Pay</span>
                 <span>KES {grandTotalKes.toLocaleString()}</span>
               </div>
             </div>
 
+            {/* Step 3: Payment Method & Submit */}
             <form onSubmit={handleCheckout}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
                 <button
