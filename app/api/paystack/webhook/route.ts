@@ -1,15 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-
-/**
- * SokoLite Secure Paystack Webhook Handler
- *
- * Setup Instructions:
- * 1. Ensure PAYSTACK_SECRET_KEY and SUPABASE_SERVICE_ROLE_KEY are set in your .env / Vercel env vars.
- * 2. In your Paystack Dashboard -> Settings -> API Keys & Webhooks:
- *    Set your Webhook URL to:
- *    https://yourdomain.com/api/paystack/webhook
- */
+import { notifyCustomerOrderUpdate } from '@/lib/notifications';
 
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -78,7 +69,7 @@ export async function POST(req: NextRequest) {
     const orderRes = await fetch(
       `${base}/rest/v1/orders?order_ref=eq.${encodeURIComponent(
         reference
-      )}&select=id,total_kes,status&limit=1`,
+      )}&select=id,total_kes,status,customer_phone,delivery_zone&limit=1`,
       { headers: supabaseHeaders, cache: 'no-store' }
     );
 
@@ -90,6 +81,8 @@ export async function POST(req: NextRequest) {
       id: string;
       total_kes: number;
       status: string;
+      customer_phone: string | null;
+      delivery_zone: string;
     }>;
 
     const existingOrder = orders?.[0];
@@ -106,17 +99,30 @@ export async function POST(req: NextRequest) {
         ? 'underpaid_flagged'
         : 'paid';
 
+    const receiptRef = `CARD-${reference}`;
+
     const patchRes = await fetch(`${base}/rest/v1/orders?id=eq.${existingOrder.id}`, {
       method: 'PATCH',
       headers: supabaseHeaders,
       body: JSON.stringify({
         status: nextStatus,
-        mpesa_receipt: `CARD-${reference}`,
+        mpesa_receipt: receiptRef,
       }),
     });
 
     if (!patchRes.ok) {
       return NextResponse.json({ error: 'Failed to update order' }, { status: 502 });
+    }
+
+    if (nextStatus === 'paid') {
+      await notifyCustomerOrderUpdate({
+        phone: existingOrder.customer_phone,
+        event: 'paid',
+        orderRef: reference,
+        receipt: receiptRef,
+        totalKes: paidAmountKes,
+        deliveryZone: existingOrder.delivery_zone,
+      });
     }
 
     return NextResponse.json({ received: true, status: nextStatus }, { status: 200 });
