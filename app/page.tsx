@@ -51,7 +51,19 @@ interface LastOrder {
   mpesaReceipt?: string | null;
 }
 
+interface TrackedOrder {
+  orderRef: string;
+  createdAt: string;
+  deliveryZone: string;
+  items: Array<{ name: string; quantity: number; priceKes: number }>;
+  totalKes: number;
+  paymentMethod: string;
+  status: string;
+  mpesaReceipt: string | null;
+}
+
 const CART_STORAGE_KEY = 'sokolite_cart_v1';
+const LAST_REF_STORAGE_KEY = 'sokolite_last_order_ref_v1';
 const PENDING_CARD_ORDER_KEY = 'sokolite_pending_card_order_v1';
 const WHATSAPP_NUMBER = '254712743498';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -429,6 +441,54 @@ async function logOrderToSupabase(payload: {
   }
 }
 
+function getTrackingStage(status: string): {
+  step: number;
+  headline: string;
+  subtext: string;
+  isError?: boolean;
+} {
+  switch (status) {
+    case 'delivered':
+      return {
+        step: 4,
+        headline: 'Delivered',
+        subtext: 'Your order has been delivered. Thank you for shopping with SokoLite!',
+      };
+    case 'dispatched':
+      return {
+        step: 3,
+        headline: 'Out for Delivery / Dispatched',
+        subtext: 'Your package is on the way with our rider or courier partner.',
+      };
+    case 'paid':
+      return {
+        step: 2,
+        headline: 'Payment Confirmed • Preparing Order',
+        subtext: 'We have received your payment and are packing your items for dispatch.',
+      };
+    case 'payment_failed':
+      return {
+        step: 1,
+        headline: 'Payment Not Completed',
+        subtext: 'The payment prompt was cancelled or timed out. You can re-order anytime.',
+        isError: true,
+      };
+    case 'underpaid_flagged':
+      return {
+        step: 1,
+        headline: 'Payment Amount Mismatch',
+        subtext: 'Please contact SokoLite support on WhatsApp with your receipt.',
+        isError: true,
+      };
+    default:
+      return {
+        step: 1,
+        headline: 'Order Received • Awaiting Payment Confirmation',
+        subtext: 'We have logged your order and are waiting for payment confirmation.',
+      };
+  }
+}
+
 export default function StorefrontPage() {
   const [products, setProducts] = useState<Product[]>(FALLBACK_PRODUCTS);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -446,6 +506,13 @@ export default function StorefrontPage() {
   const [checkoutMessage, setCheckoutMessage] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [lastOrder, setLastOrder] = useState<LastOrder | null>(null);
+
+  // Order Tracking Modal State
+  const [isTrackOpen, setIsTrackOpen] = useState<boolean>(false);
+  const [trackQuery, setTrackQuery] = useState<string>('');
+  const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
+  const [trackError, setTrackError] = useState<string>('');
+  const [isTrackingLoading, setIsTrackingLoading] = useState<boolean>(false);
 
   const openProductModal = useCallback((product: Product) => {
     setSelectedProduct(product);
@@ -486,6 +553,62 @@ export default function StorefrontPage() {
     }
   };
 
+  const fetchTrackedOrder = useCallback(async (refToLookup: string) => {
+    const cleaned = refToLookup.trim();
+    if (!cleaned) {
+      setTrackError('Enter your Order Reference or M-Pesa Receipt Number.');
+      return;
+    }
+
+    setIsTrackingLoading(true);
+    setTrackError('');
+    try {
+      const res = await fetch(
+        `/api/orders/track?q=${encodeURIComponent(cleaned)}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.order) {
+        setTrackedOrder(null);
+        setTrackError(
+          data.error || 'No order found with that reference or receipt.'
+        );
+        return;
+      }
+      setTrackedOrder(data.order);
+      try {
+        window.localStorage.setItem(LAST_REF_STORAGE_KEY, data.order.orderRef);
+      } catch {
+        // Ignore storage errors
+      }
+    } catch {
+      setTrackError('Network error checking order status.');
+    } finally {
+      setIsTrackingLoading(false);
+    }
+  }, []);
+
+  const openTrackingModal = useCallback(
+    (prefillRef?: string) => {
+      setIsTrackOpen(true);
+      setTrackError('');
+      const candidate =
+        prefillRef ||
+        lastOrder?.mpesaReceipt ||
+        lastOrder?.ref ||
+        trackQuery ||
+        (typeof window !== 'undefined'
+          ? window.localStorage.getItem(LAST_REF_STORAGE_KEY) || ''
+          : '');
+
+      if (candidate) {
+        setTrackQuery(candidate);
+        void fetchTrackedOrder(candidate);
+      }
+    },
+    [fetchTrackedOrder, lastOrder, trackQuery]
+  );
+
   useEffect(() => {
     if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
     let active = true;
@@ -517,15 +640,24 @@ export default function StorefrontPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined' || products.length === 0) return;
-    const itemSlug = new URLSearchParams(window.location.search).get('item');
-    if (!itemSlug) return;
-    const match = products.find(
-      (p) => p.slug.toLowerCase() === itemSlug.toLowerCase() || p.id === itemSlug
-    );
-    if (match) {
-      setSelectedProduct(match);
+    const params = new URLSearchParams(window.location.search);
+    const itemSlug = params.get('item');
+    if (itemSlug) {
+      const match = products.find(
+        (p) => p.slug.toLowerCase() === itemSlug.toLowerCase() || p.id === itemSlug
+      );
+      if (match) {
+        setSelectedProduct(match);
+      }
     }
-  }, [products]);
+
+    const trackParam = params.get('track');
+    if (trackParam) {
+      setIsTrackOpen(true);
+      setTrackQuery(trackParam);
+      void fetchTrackedOrder(trackParam);
+    }
+  }, [products, fetchTrackedOrder]);
 
   useEffect(() => {
     try {
@@ -564,6 +696,12 @@ export default function StorefrontPage() {
     url.searchParams.delete('reference');
     url.searchParams.delete('trxref');
     window.history.replaceState({}, '', url.toString());
+
+    try {
+      window.localStorage.setItem(LAST_REF_STORAGE_KEY, cardRef);
+    } catch {
+      // Ignore
+    }
 
     let savedPending: {
       fulfillmentLabel?: string;
@@ -833,8 +971,14 @@ export default function StorefrontPage() {
     const orderTotal = itemsSubtotal + fee;
 
     if (!singleProduct) {
+      const waRef = `WA_${Date.now()}`;
+      try {
+        window.localStorage.setItem(LAST_REF_STORAGE_KEY, waRef);
+      } catch {
+        // Ignore
+      }
       void logOrderToSupabase({
-        orderRef: `WA_${Date.now()}`,
+        orderRef: waRef,
         phone,
         zone: activeZone,
         address: deliveryAddress,
@@ -879,9 +1023,6 @@ export default function StorefrontPage() {
       return;
     }
 
-    // =========================================================================
-    // CARD CHECKOUT FLOW (Paystack KES Card Settlement)
-    // =========================================================================
     if (paymentMethod === 'CARD') {
       if (!customerEmail.trim() || !customerEmail.includes('@')) {
         setCheckoutMessage('Please enter your email address for your card receipt.');
@@ -928,6 +1069,7 @@ export default function StorefrontPage() {
         });
 
         try {
+          window.localStorage.setItem(LAST_REF_STORAGE_KEY, orderRef);
           window.sessionStorage.setItem(
             PENDING_CARD_ORDER_KEY,
             JSON.stringify({
@@ -950,9 +1092,6 @@ export default function StorefrontPage() {
       return;
     }
 
-    // =========================================================================
-    // M-PESA STK PUSH FLOW
-    // =========================================================================
     setIsSubmitting(true);
     try {
       const res = await fetch('/api/checkout/stk-push', {
@@ -995,6 +1134,12 @@ export default function StorefrontPage() {
       } else {
         const ref = data.checkoutRequestId || `ws_CO_${Date.now()}`;
         const msg = data.message || 'Check your phone to enter your M-Pesa PIN.';
+
+        try {
+          window.localStorage.setItem(LAST_REF_STORAGE_KEY, ref);
+        } catch {
+          // Ignore
+        }
 
         await logOrderToSupabase({
           orderRef: ref,
@@ -1042,7 +1187,7 @@ export default function StorefrontPage() {
       }}
     >
       <div style={{ maxWidth: 640, margin: '0 auto', padding: '18px 16px 120px' }}>
-        {/* Two-Tone Logo Header */}
+        {/* Two-Tone Logo Header + Track Order Button */}
         <header
           style={{
             display: 'flex',
@@ -1053,21 +1198,28 @@ export default function StorefrontPage() {
           }}
         >
           <SokoLiteLogo />
-          <span
+          <button
+            type="button"
+            onClick={() => openTrackingModal()}
             style={{
-              fontSize: 10.5,
+              fontSize: 11,
               background: SURFACE,
-              color: INK_MUTED,
+              color: INK,
               border: `1px solid ${HAIRLINE}`,
-              padding: '5px 10px',
+              padding: '7px 12px',
               borderRadius: 999,
               fontWeight: 700,
-              letterSpacing: '0.04em',
+              letterSpacing: '0.03em',
               whiteSpace: 'nowrap',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
             }}
           >
-            M-Pesa &amp; Card
-          </span>
+            <span>📦</span>
+            <span>Track Order</span>
+          </button>
         </header>
 
         {/* Live Payment Confirmation Banner */}
@@ -1126,15 +1278,43 @@ export default function StorefrontPage() {
                 ✕
               </button>
             </div>
-            <p style={{ fontSize: 13, color: INK_MUTED, margin: '0 0 6px' }}>
+            <p style={{ fontSize: 13, color: INK_MUTED, margin: '0 0 8px' }}>
               {lastOrder.message}
             </p>
-            <div style={{ fontSize: 11, color: INK, fontFamily: 'monospace' }}>
-              {lastOrder.mpesaReceipt
-                ? `RECEIPT: ${lastOrder.mpesaReceipt} • `
-                : `REF: ${lastOrder.ref} • `}
-              {lastOrder.fulfillmentLabel} • KES{' '}
-              {lastOrder.amountKes.toLocaleString()}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ fontSize: 11, color: INK, fontFamily: 'monospace' }}>
+                {lastOrder.mpesaReceipt
+                  ? `RECEIPT: ${lastOrder.mpesaReceipt} • `
+                  : `REF: ${lastOrder.ref} • `}
+                {lastOrder.fulfillmentLabel} • KES{' '}
+                {lastOrder.amountKes.toLocaleString()}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  openTrackingModal(lastOrder.mpesaReceipt || lastOrder.ref)
+                }
+                style={{
+                  background: PAPER,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '4px 10px',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  color: INK,
+                  cursor: 'pointer',
+                }}
+              >
+                Track Status →
+              </button>
             </div>
           </div>
         )}
@@ -1566,6 +1746,358 @@ export default function StorefrontPage() {
           </div>
         )}
       </div>
+
+      {/* Customer Order Tracking Modal */}
+      {isTrackOpen && (
+        <div
+          onClick={() => setIsTrackOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            zIndex: 55,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: PAPER,
+              width: '100%',
+              maxWidth: 640,
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              borderTopLeftRadius: 22,
+              borderTopRightRadius: 22,
+              padding: '20px 20px 28px',
+              borderTop: `1px solid ${HAIRLINE}`,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 14,
+              }}
+            >
+              <div>
+                <h3
+                  style={{
+                    margin: 0,
+                    fontSize: 18,
+                    fontWeight: 800,
+                    color: INK,
+                    letterSpacing: '-0.02em',
+                  }}
+                >
+                  Track Your Order
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: 12, color: INK_MUTED }}>
+                  Enter your Order Reference or M-Pesa Receipt Number
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTrackOpen(false)}
+                style={{
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  width: 30,
+                  height: 30,
+                  fontSize: 13,
+                  color: INK,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void fetchTrackedOrder(trackQuery);
+              }}
+              style={{ display: 'flex', gap: 8, marginBottom: 14 }}
+            >
+              <input
+                type="text"
+                placeholder="e.g. QWE123RTY4 or SL_CARD_..."
+                value={trackQuery}
+                onChange={(e) => setTrackQuery(e.target.value)}
+                style={{
+                  flex: 1,
+                  padding: '11px 12px',
+                  borderRadius: 12,
+                  border: `1px solid ${HAIRLINE}`,
+                  background: SURFACE,
+                  fontSize: 13.5,
+                  color: INK,
+                  outline: 'none',
+                }}
+              />
+              <button
+                type="submit"
+                disabled={isTrackingLoading}
+                style={{
+                  background: SIGNAL,
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '0 18px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {isTrackingLoading ? 'Checking...' : 'Check'}
+              </button>
+            </form>
+
+            {trackError && (
+              <div
+                style={{
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#991b1b',
+                  borderRadius: 12,
+                  padding: 12,
+                  fontSize: 13,
+                  marginBottom: 14,
+                }}
+              >
+                {trackError}
+              </div>
+            )}
+
+            {trackedOrder && (() => {
+              const stage = getTrackingStage(trackedOrder.status);
+              const steps = [
+                { num: 1, label: 'Order Placed' },
+                { num: 2, label: 'Payment Verified' },
+                { num: 3, label: 'Dispatched' },
+                { num: 4, label: 'Delivered' },
+              ];
+
+              return (
+                <div
+                  style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 16,
+                    padding: 16,
+                  }}
+                >
+                  {/* Status Headline */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      marginBottom: 12,
+                    }}
+                  >
+                    <div>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          fontSize: 10,
+                          fontWeight: 800,
+                          letterSpacing: '0.08em',
+                          textTransform: 'uppercase',
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          background: stage.isError ? '#fef2f2' : '#ecfdf5',
+                          color: stage.isError ? '#b91c1c' : '#065f46',
+                          marginBottom: 6,
+                        }}
+                      >
+                        {trackedOrder.status.replace(/_/g, ' ')}
+                      </span>
+                      <div
+                        style={{
+                          fontSize: 16,
+                          fontWeight: 800,
+                          color: INK,
+                          marginBottom: 3,
+                        }}
+                      >
+                        {stage.headline}
+                      </div>
+                      <div style={{ fontSize: 12.5, color: INK_MUTED }}>
+                        {stage.subtext}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4-Step Visual Timeline */}
+                  {!stage.isError && (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(4, 1fr)',
+                        gap: 6,
+                        margin: '16px 0',
+                        padding: '12px 0',
+                        borderTop: `1px solid ${HAIRLINE}`,
+                        borderBottom: `1px solid ${HAIRLINE}`,
+                      }}
+                    >
+                      {steps.map((s) => {
+                        const done = stage.step >= s.num;
+                        return (
+                          <div key={s.num} style={{ textAlign: 'center' }}>
+                            <div
+                              style={{
+                                width: 26,
+                                height: 26,
+                                borderRadius: 999,
+                                margin: '0 auto 5px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 11.5,
+                                fontWeight: 800,
+                                background: done ? SIGNAL : PAPER,
+                                color: done ? '#ffffff' : INK_MUTED,
+                                border: done
+                                  ? 'none'
+                                  : `1px solid ${HAIRLINE}`,
+                              }}
+                            >
+                              {done ? '✓' : s.num}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: done ? 700 : 500,
+                                color: done ? INK : INK_MUTED,
+                                lineHeight: 1.2,
+                              }}
+                            >
+                              {s.label}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Order Metadata & Items */}
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: INK_MUTED,
+                      display: 'grid',
+                      gap: 4,
+                      marginBottom: 12,
+                    }}
+                  >
+                    <div>
+                      <strong style={{ color: INK }}>Reference:</strong>{' '}
+                      <span style={{ fontFamily: 'monospace' }}>
+                        {trackedOrder.orderRef}
+                      </span>
+                    </div>
+                    {trackedOrder.mpesaReceipt && (
+                      <div>
+                        <strong style={{ color: INK }}>Receipt:</strong>{' '}
+                        <span style={{ fontFamily: 'monospace' }}>
+                          {trackedOrder.mpesaReceipt}
+                        </span>
+                      </div>
+                    )}
+                    <div>
+                      <strong style={{ color: INK }}>Destination:</strong>{' '}
+                      {trackedOrder.deliveryZone}
+                    </div>
+                    <div>
+                      <strong style={{ color: INK }}>Placed:</strong>{' '}
+                      {new Date(trackedOrder.createdAt).toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      background: PAPER,
+                      borderRadius: 12,
+                      padding: 10,
+                      fontSize: 12.5,
+                      marginBottom: 14,
+                    }}
+                  >
+                    {trackedOrder.items.map((it, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          marginBottom: 4,
+                        }}
+                      >
+                        <span>
+                          {it.quantity}× {it.name}
+                        </span>
+                        <strong>
+                          KES {(it.priceKes * it.quantity).toLocaleString()}
+                        </strong>
+                      </div>
+                    ))}
+                    <div
+                      style={{
+                        borderTop: `1px solid ${HAIRLINE}`,
+                        paddingTop: 6,
+                        marginTop: 6,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontWeight: 800,
+                        color: INK,
+                      }}
+                    >
+                      <span>Total Paid</span>
+                      <span>KES {trackedOrder.totalKes.toLocaleString()}</span>
+                    </div>
+                  </div>
+
+                  <a
+                    href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                      `Hi SokoLite, I'd like an update on my order (${
+                        trackedOrder.mpesaReceipt || trackedOrder.orderRef
+                      }).`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'block',
+                      textAlign: 'center',
+                      textDecoration: 'none',
+                      background: SURFACE,
+                      color: INK,
+                      border: `1px solid ${INK}`,
+                      borderRadius: 999,
+                      padding: '10px 14px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      letterSpacing: '0.04em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Need Help? Chat on WhatsApp
+                  </a>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
 
       {/* Product Specs & Detail Modal */}
       {selectedProduct && (
