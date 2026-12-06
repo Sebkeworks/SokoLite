@@ -52,6 +52,7 @@ interface LastOrder {
 }
 
 const CART_STORAGE_KEY = 'sokolite_cart_v1';
+const PENDING_CARD_ORDER_KEY = 'sokolite_pending_card_order_v1';
 const WHATSAPP_NUMBER = '254712743498';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -440,6 +441,7 @@ export default function StorefrontPage() {
   const [selectedZoneId, setSelectedZoneId] = useState<string>('cbd');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
+  const [customerEmail, setCustomerEmail] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'MPESA' | 'CARD'>('MPESA');
   const [checkoutMessage, setCheckoutMessage] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -550,8 +552,110 @@ export default function StorefrontPage() {
     }
   }, [cart, isHydrated]);
 
+  // Handle return from Paystack Card Checkout (?card_ref=... or ?reference=...)
   useEffect(() => {
-    if (!lastOrder || lastOrder.paymentStatus !== 'stk_sent') return;
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const cardRef =
+      url.searchParams.get('card_ref') || url.searchParams.get('reference');
+    if (!cardRef) return;
+
+    url.searchParams.delete('card_ref');
+    url.searchParams.delete('reference');
+    url.searchParams.delete('trxref');
+    window.history.replaceState({}, '', url.toString());
+
+    let savedPending: {
+      fulfillmentLabel?: string;
+      amountKes?: number;
+      phone?: string;
+    } = {};
+    try {
+      const raw = window.sessionStorage.getItem(PENDING_CARD_ORDER_KEY);
+      if (raw) {
+        savedPending = JSON.parse(raw);
+        window.sessionStorage.removeItem(PENDING_CARD_ORDER_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
+    setLastOrder({
+      ref: cardRef,
+      phone: savedPending.phone || '',
+      fulfillmentLabel: savedPending.fulfillmentLabel || 'Card Order',
+      amountKes: Number(savedPending.amountKes || 0),
+      message: 'Verifying your card payment...',
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      paymentStatus: 'stk_sent',
+      mpesaReceipt: null,
+    });
+
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/checkout/card/verify?ref=${encodeURIComponent(cardRef)}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json();
+        if (res.ok && data.ok && data.status === 'paid') {
+          setCart([]);
+          try {
+            window.localStorage.removeItem(CART_STORAGE_KEY);
+          } catch {
+            // Ignore
+          }
+          setLastOrder((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  amountKes: Number(data.amountKes || prev.amountKes),
+                  paymentStatus: 'paid',
+                  mpesaReceipt: data.receipt || cardRef,
+                  message:
+                    'Card payment confirmed! We are preparing your order for dispatch.',
+                }
+              : null
+          );
+        } else {
+          setLastOrder((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  paymentStatus: 'payment_failed',
+                  message:
+                    data.error ||
+                    'Card payment was not completed. Please try again or use M-Pesa.',
+                }
+              : null
+          );
+        }
+      } catch {
+        setLastOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                paymentStatus: 'payment_failed',
+                message: 'Could not verify card payment automatically.',
+              }
+            : null
+        );
+      }
+    })();
+  }, []);
+
+  // Poll M-Pesa STK Push payment status
+  useEffect(() => {
+    if (
+      !lastOrder ||
+      lastOrder.paymentStatus !== 'stk_sent' ||
+      lastOrder.ref.startsWith('SL_CARD_')
+    ) {
+      return;
+    }
 
     let isCancelled = false;
     let attempts = 0;
@@ -775,13 +879,80 @@ export default function StorefrontPage() {
       return;
     }
 
+    // =========================================================================
+    // CARD CHECKOUT FLOW (Paystack KES Card Settlement)
+    // =========================================================================
     if (paymentMethod === 'CARD') {
-      setCheckoutMessage(
-        `Card settlement selected for KES ${grandTotalKes.toLocaleString()}. Ready to link card gateway next.`
-      );
+      if (!customerEmail.trim() || !customerEmail.includes('@')) {
+        setCheckoutMessage('Please enter your email address for your card receipt.');
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const orderRef = `SL_CARD_${Date.now()}`;
+        const res = await fetch('/api/checkout/card', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderRef,
+            email: customerEmail.trim(),
+            phone: phone.trim(),
+            amountKes: grandTotalKes,
+            deliveryZone: activeZone.label,
+            deliveryAddress:
+              activeZone.id === 'pickup'
+                ? 'Store Pickup'
+                : deliveryAddress.trim() || activeZone.label,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.authorizationUrl) {
+          setCheckoutMessage(
+            data.error || 'Could not start card checkout. Please try M-Pesa or WhatsApp.'
+          );
+          return;
+        }
+
+        await logOrderToSupabase({
+          orderRef,
+          phone,
+          zone: activeZone,
+          address: deliveryAddress,
+          items: cart,
+          subtotalKes,
+          totalKes: grandTotalKes,
+          paymentMethod: 'CARD',
+          status: 'card_initiated',
+        });
+
+        try {
+          window.sessionStorage.setItem(
+            PENDING_CARD_ORDER_KEY,
+            JSON.stringify({
+              fulfillmentLabel: activeZone.label,
+              amountKes: grandTotalKes,
+              phone: phone.trim(),
+            })
+          );
+        } catch {
+          // Ignore storage errors
+        }
+
+        window.location.href = data.authorizationUrl;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Network error';
+        setCheckoutMessage(`Card request failed: ${msg}`);
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
+    // =========================================================================
+    // M-PESA STK PUSH FLOW
+    // =========================================================================
     setIsSubmitting(true);
     try {
       const res = await fetch('/api/checkout/stk-push', {
@@ -895,7 +1066,7 @@ export default function StorefrontPage() {
               whiteSpace: 'nowrap',
             }}
           >
-            M-Pesa &amp; WhatsApp
+            M-Pesa &amp; Card
           </span>
         </header>
 
@@ -940,7 +1111,7 @@ export default function StorefrontPage() {
                   ? `✓ PAYMENT CONFIRMED • ${lastOrder.timestamp}`
                   : lastOrder.paymentStatus === 'payment_failed'
                     ? `PAYMENT NOT COMPLETED • ${lastOrder.timestamp}`
-                    : `M-PESA PROMPT SENT • ${lastOrder.timestamp}`}
+                    : `PAYMENT IN PROGRESS • ${lastOrder.timestamp}`}
               </strong>
               <button
                 onClick={() => setLastOrder(null)}
@@ -1630,7 +1801,7 @@ export default function StorefrontPage() {
         </div>
       )}
 
-      {/* Floating Cart Bar (Tap anywhere on bar or button to open Cart Review & Checkout) */}
+      {/* Floating Cart Bar */}
       {totalItems > 0 && (
         <div
           style={{
@@ -2100,7 +2271,10 @@ export default function StorefrontPage() {
               <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod('MPESA')}
+                  onClick={() => {
+                    setCheckoutMessage('');
+                    setPaymentMethod('MPESA');
+                  }}
                   style={{
                     flex: 1,
                     padding: 10,
@@ -2122,7 +2296,10 @@ export default function StorefrontPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod('CARD')}
+                  onClick={() => {
+                    setCheckoutMessage('');
+                    setPaymentMethod('CARD');
+                  }}
                   style={{
                     flex: 1,
                     padding: 10,
@@ -2140,11 +2317,11 @@ export default function StorefrontPage() {
                     cursor: 'pointer',
                   }}
                 >
-                  Card
+                  Card (Visa / MC)
                 </button>
               </div>
 
-              {paymentMethod === 'MPESA' && (
+              {paymentMethod === 'MPESA' ? (
                 <input
                   type="tel"
                   placeholder="M-Pesa Phone (e.g. 0712345678)"
@@ -2162,6 +2339,41 @@ export default function StorefrontPage() {
                     marginBottom: 12,
                   }}
                 />
+              ) : (
+                <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
+                  <input
+                    type="email"
+                    placeholder="Email for Card Receipt (e.g. you@gmail.com)"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '11px 12px',
+                      borderRadius: 12,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      fontSize: 14.5,
+                      color: INK,
+                    }}
+                  />
+                  <input
+                    type="tel"
+                    placeholder="Delivery Phone (e.g. 0712345678)"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '11px 12px',
+                      borderRadius: 12,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      fontSize: 14.5,
+                      color: INK,
+                    }}
+                  />
+                </div>
               )}
 
               {checkoutMessage && (
@@ -2198,7 +2410,9 @@ export default function StorefrontPage() {
                 }}
               >
                 {isSubmitting
-                  ? 'Sending STK Push...'
+                  ? paymentMethod === 'CARD'
+                    ? 'Opening Secure Card Checkout...'
+                    : 'Sending STK Push...'
                   : `Pay KES ${grandTotalKes.toLocaleString()}`}
               </button>
 
