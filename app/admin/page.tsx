@@ -49,13 +49,28 @@ export default function AdminDashboardPage() {
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
 
   const [products, setProducts] = useState<ProductRecord[]>([]);
+
+  // New Product State
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('Power Protection');
   const [newPrice, setNewPrice] = useState('');
   const [newShortDesc, setNewShortDesc] = useState('');
+  const [newFullDetails, setNewFullDetails] = useState('');
   const [newSpecsText, setNewSpecsText] = useState('');
   const [newImageUrl, setNewImageUrl] = useState('');
   const [isSavingProduct, setIsSavingProduct] = useState(false);
+
+  // Edit Existing Product State
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editShortDesc, setEditShortDesc] = useState('');
+  const [editFullDetails, setEditFullDetails] = useState('');
+  const [editSpecsText, setEditSpecsText] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState('');
+  const [editInStock, setEditInStock] = useState(true);
+  const [isUpdatingProduct, setIsUpdatingProduct] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -164,6 +179,7 @@ export default function AdminDashboardPage() {
           category: newCategory,
           priceKes: Number(newPrice),
           shortDescription: newShortDesc,
+          fullDetails: newFullDetails || newShortDesc,
           specs,
           imageUrl: newImageUrl,
           inStock: true,
@@ -185,6 +201,7 @@ export default function AdminDashboardPage() {
       setNewName('');
       setNewPrice('');
       setNewShortDesc('');
+      setNewFullDetails('');
       setNewSpecsText('');
       setNewImageUrl('');
       showToast('Product added to live store!');
@@ -192,6 +209,98 @@ export default function AdminDashboardPage() {
       setErrorMsg('Failed to save product.');
     } finally {
       setIsSavingProduct(false);
+    }
+  };
+
+  const startEditingProduct = (prod: ProductRecord) => {
+    setEditingId(prod.id);
+    setEditName(prod.name);
+    setEditCategory(prod.category);
+    setEditPrice(String(prod.price_kes));
+    setEditShortDesc(prod.short_description || '');
+    setEditFullDetails(prod.full_details || prod.short_description || '');
+    setEditSpecsText(Array.isArray(prod.specs) ? prod.specs.join('\n') : '');
+    setEditImageUrl(prod.image_url || '');
+    setEditInStock(prod.in_stock);
+  };
+
+  const handleSaveEditProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId || !editName.trim() || !editPrice) return;
+    setIsUpdatingProduct(true);
+    setErrorMsg('');
+
+    try {
+      const specs = editSpecsText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const res = await fetch('/api/admin/products', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-password': password,
+        },
+        body: JSON.stringify({
+          id: editingId,
+          name: editName,
+          category: editCategory,
+          priceKes: Number(editPrice),
+          shortDescription: editShortDesc,
+          fullDetails: editFullDetails,
+          specs,
+          imageUrl: editImageUrl,
+          inStock: editInStock,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Could not update product.');
+        return;
+      }
+
+      if (data.product) {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === editingId ? data.product : p))
+        );
+      } else {
+        void fetchAllData(password);
+      }
+
+      setEditingId(null);
+      showToast('Product details updated!');
+    } catch {
+      setErrorMsg('Failed to update product.');
+    } finally {
+      setIsUpdatingProduct(false);
+    }
+  };
+
+  const handleDeleteProduct = async (prod: ProductRecord) => {
+    const confirmed = window.confirm(
+      `Delete "${prod.name}" permanently from your storefront?`
+    );
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(
+        `/api/admin/products?id=${encodeURIComponent(prod.id)}`,
+        {
+          method: 'DELETE',
+          headers: { 'x-admin-password': password },
+        }
+      );
+      if (!res.ok) {
+        setErrorMsg('Could not delete product.');
+        return;
+      }
+      setProducts((prev) => prev.filter((p) => p.id !== prod.id));
+      if (editingId === prod.id) setEditingId(null);
+      showToast(`Deleted "${prod.name}"`);
+    } catch {
+      setErrorMsg('Network error deleting product.');
     }
   };
 
@@ -214,35 +323,6 @@ export default function AdminDashboardPage() {
       }
     } catch {
       setErrorMsg('Could not update stock.');
-    }
-  };
-
-  const updateProductPrice = async (prod: ProductRecord) => {
-    const input = window.prompt(
-      `New price in KES for ${prod.name}:`,
-      String(prod.price_kes)
-    );
-    if (!input) return;
-    const parsed = Math.round(Number(input));
-    if (!parsed || parsed < 1) return;
-
-    try {
-      const res = await fetch('/api/admin/products', {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-password': password,
-        },
-        body: JSON.stringify({ id: prod.id, priceKes: parsed }),
-      });
-      if (res.ok) {
-        setProducts((prev) =>
-          prev.map((p) => (p.id === prod.id ? { ...p, price_kes: parsed } : p))
-        );
-        showToast(`Price updated to KES ${parsed.toLocaleString()}`);
-      }
-    } catch {
-      setErrorMsg('Could not update price.');
     }
   };
 
@@ -396,7 +476,6 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* Top Switcher: Orders vs Products */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
           <button
             onClick={() => setActiveTab('ORDERS')}
@@ -625,6 +704,14 @@ export default function AdminDashboardPage() {
                 style={inputStyle}
               />
 
+              <textarea
+                placeholder="Full product description (shown when buyer taps Specs)"
+                value={newFullDetails}
+                onChange={(e) => setNewFullDetails(e.target.value)}
+                rows={2}
+                style={{ ...inputStyle, fontFamily: 'inherit', resize: 'vertical' }}
+              />
+
               <input
                 type="text"
                 placeholder="Image URL or /images/prod-7.jpg (optional)"
@@ -660,76 +747,272 @@ export default function AdminDashboardPage() {
               </button>
             </form>
 
-            {/* Existing Products List */}
+            {/* Existing Products List with Full Edit & Delete */}
             <div style={{ display: 'grid', gap: 10 }}>
-              {products.map((prod) => (
-                <div
-                  key={prod.id}
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 12,
-                    padding: 14,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
+              {products.map((prod) => {
+                const isEditingThis = editingId === prod.id;
+
+                if (isEditingThis) {
+                  return (
+                    <form
+                      key={prod.id}
+                      onSubmit={handleSaveEditProduct}
+                      style={{
+                        background: '#ffffff',
+                        border: '1.5px solid #0f172a',
+                        borderRadius: 14,
+                        padding: 16,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: 10,
+                        }}
+                      >
+                        <strong style={{ fontSize: 13.5, color: '#0f172a' }}>
+                          Editing: {prod.name}
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#64748b',
+                            fontSize: 13,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Cancel ✕
+                        </button>
+                      </div>
+
+                      <input
+                        type="text"
+                        placeholder="Product Name"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        required
+                        style={inputStyle}
+                      />
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <input
+                          type="text"
+                          placeholder="Category"
+                          value={editCategory}
+                          onChange={(e) => setEditCategory(e.target.value)}
+                          style={inputStyle}
+                        />
+                        <input
+                          type="number"
+                          placeholder="Price (KES)"
+                          value={editPrice}
+                          onChange={(e) => setEditPrice(e.target.value)}
+                          required
+                          style={inputStyle}
+                        />
+                      </div>
+
+                      <input
+                        type="text"
+                        placeholder="Short summary"
+                        value={editShortDesc}
+                        onChange={(e) => setEditShortDesc(e.target.value)}
+                        style={inputStyle}
+                      />
+
+                      <textarea
+                        placeholder="Full details"
+                        value={editFullDetails}
+                        onChange={(e) => setEditFullDetails(e.target.value)}
+                        rows={3}
+                        style={{ ...inputStyle, fontFamily: 'inherit', resize: 'vertical' }}
+                      />
+
+                      <input
+                        type="text"
+                        placeholder="Image URL"
+                        value={editImageUrl}
+                        onChange={(e) => setEditImageUrl(e.target.value)}
+                        style={inputStyle}
+                      />
+
+                      <textarea
+                        placeholder="Key specs (one per line)"
+                        value={editSpecsText}
+                        onChange={(e) => setEditSpecsText(e.target.value)}
+                        rows={3}
+                        style={{ ...inputStyle, fontFamily: 'inherit', resize: 'vertical' }}
+                      />
+
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          fontSize: 13.5,
+                          fontWeight: 600,
+                          marginBottom: 12,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={editInStock}
+                          onChange={(e) => setEditInStock(e.target.checked)}
+                        />
+                        Available In Stock
+                      </label>
+
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="submit"
+                          disabled={isUpdatingProduct}
+                          style={{
+                            flex: 1,
+                            background: '#059669',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: 10,
+                            padding: 10,
+                            fontSize: 13.5,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {isUpdatingProduct ? 'Saving...' : 'Save Changes'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteProduct(prod)}
+                          style={{
+                            background: '#fef2f2',
+                            border: '1px solid #fecaca',
+                            color: '#b91c1c',
+                            borderRadius: 10,
+                            padding: '10px 14px',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </form>
+                  );
+                }
+
+                return (
+                  <div
+                    key={prod.id}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 12,
+                      padding: 14,
+                    }}
+                  >
                     <div
                       style={{
-                        fontSize: 11,
-                        color: '#64748b',
-                        textTransform: 'uppercase',
-                        fontWeight: 600,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        gap: 10,
+                        marginBottom: 10,
                       }}
                     >
-                      {prod.category}
-                    </div>
-                    <div style={{ fontSize: 14.5, fontWeight: 700, color: '#0f172a' }}>
-                      {prod.name}
-                    </div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#059669' }}>
-                      KES {Number(prod.price_kes).toLocaleString()}
-                    </div>
-                  </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            color: '#64748b',
+                            textTransform: 'uppercase',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {prod.category}
+                        </div>
+                        <div style={{ fontSize: 14.5, fontWeight: 700, color: '#0f172a' }}>
+                          {prod.name}
+                        </div>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: '#059669' }}>
+                          KES {Number(prod.price_kes).toLocaleString()}
+                        </div>
+                        {prod.short_description && (
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: '#64748b',
+                              marginTop: 3,
+                              lineHeight: 1.35,
+                            }}
+                          >
+                            {prod.short_description}
+                          </div>
+                        )}
+                      </div>
 
-                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                    <button
-                      onClick={() => void updateProductPrice(prod)}
-                      style={{
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: 8,
-                        padding: '6px 10px',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Edit Price
-                    </button>
-                    <button
-                      onClick={() => void toggleProductStock(prod)}
-                      style={{
-                        background: prod.in_stock ? '#ecfdf5' : '#fef2f2',
-                        border: prod.in_stock
-                          ? '1px solid #a7f3d0'
-                          : '1px solid #fecaca',
-                        color: prod.in_stock ? '#065f46' : '#991b1b',
-                        borderRadius: 8,
-                        padding: '6px 10px',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {prod.in_stock ? 'In Stock' : 'Out of Stock'}
-                    </button>
+                      <button
+                        onClick={() => void toggleProductStock(prod)}
+                        style={{
+                          background: prod.in_stock ? '#ecfdf5' : '#fef2f2',
+                          border: prod.in_stock
+                            ? '1px solid #a7f3d0'
+                            : '1px solid #fecaca',
+                          color: prod.in_stock ? '#065f46' : '#991b1b',
+                          borderRadius: 999,
+                          padding: '4px 10px',
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {prod.in_stock ? 'In Stock' : 'Out of Stock'}
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        onClick={() => startEditingProduct(prod)}
+                        style={{
+                          flex: 1,
+                          background: '#0f172a',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '7px 12px',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Edit Details
+                      </button>
+                      <button
+                        onClick={() => void handleDeleteProduct(prod)}
+                        style={{
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          color: '#b91c1c',
+                          borderRadius: 8,
+                          padding: '7px 12px',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
