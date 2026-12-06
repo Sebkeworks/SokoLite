@@ -65,6 +65,48 @@ const ORDER_STATUSES = [
   { value: 'underpaid_flagged', label: 'Underpaid' },
 ];
 
+function buildCustomerWhatsAppUrl(order: {
+  order_ref: string;
+  mpesa_receipt?: string | null;
+  customer_phone?: string | null;
+  status: string;
+  total_kes: number;
+  delivery_zone?: string;
+}): string | null {
+  if (!order.customer_phone) return null;
+  const digits = order.customer_phone.replace(/\D/g, '');
+  if (!digits) return null;
+
+  let waPhone: string | null = null;
+  if (digits.startsWith('254') && digits.length === 12) {
+    waPhone = digits;
+  } else if ((digits.startsWith('07') || digits.startsWith('01')) && digits.length === 10) {
+    waPhone = `254${digits.slice(1)}`;
+  } else if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
+    waPhone = `254${digits}`;
+  }
+
+  if (!waPhone) return null;
+
+  const ref = order.mpesa_receipt || order.order_ref;
+  const trackUrl = `https://soko-lite-ten.vercel.app/?track=${encodeURIComponent(ref)}`;
+  const amount = `KES ${Number(order.total_kes || 0).toLocaleString()}`;
+  const zone = order.delivery_zone || 'delivery';
+
+  let text = `Hi! Update on your SokoLite order (${ref}) for ${amount}: `;
+  if (order.status === 'paid') {
+    text = `SokoLite: Payment received (${amount})! Ref: ${ref}. We are packing your order for ${zone}. Track live: ${trackUrl}`;
+  } else if (order.status === 'dispatched') {
+    text = `SokoLite: Good news! Your order (${ref}) has been dispatched to ${zone}. Track progress: ${trackUrl}`;
+  } else if (order.status === 'delivered') {
+    text = `SokoLite: Your order (${ref}) has been delivered. Thank you for shopping with us!`;
+  } else {
+    text = `SokoLite: Hi! Your order (${ref}) totaling ${amount} is awaiting payment confirmation. Track status: ${trackUrl}`;
+  }
+
+  return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
+}
+
 async function compressImageToDataUrl(
   file: File,
   maxDim = 900,
@@ -705,6 +747,7 @@ export default function AdminDashboardPage() {
                 const itemsList: OrderItem[] = Array.isArray(order.items)
                   ? order.items
                   : [];
+                const waUrl = buildCustomerWhatsAppUrl(order);
 
                 return (
                   <div
@@ -756,6 +799,7 @@ export default function AdminDashboardPage() {
                         style={{
                           display: 'flex',
                           alignItems: 'center',
+                          flexWrap: 'wrap',
                           gap: 8,
                         }}
                       >
@@ -804,6 +848,29 @@ export default function AdminDashboardPage() {
                           >
                             Notify
                           </button>
+                        )}
+
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Message customer on WhatsApp with pre-filled update"
+                            style={{
+                              background: SIGNAL,
+                              color: '#ffffff',
+                              textDecoration: 'none',
+                              borderRadius: 999,
+                              padding: '7px 12px',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            WhatsApp ↗
+                          </a>
                         )}
                       </div>
                     </div>
