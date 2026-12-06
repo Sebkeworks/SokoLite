@@ -137,12 +137,23 @@ export async function PATCH(req: NextRequest) {
     }
     if (typeof body.name === 'string' && body.name.trim()) {
       updates.name = body.name.trim();
+      const nextSlug = makeSlug(body.name.trim());
+      if (nextSlug) updates.slug = nextSlug;
+    }
+    if (typeof body.category === 'string' && body.category.trim()) {
+      updates.category = body.category.trim();
     }
     if (typeof body.shortDescription === 'string') {
       updates.short_description = body.shortDescription.trim();
     }
+    if (typeof body.fullDetails === 'string') {
+      updates.full_details = body.fullDetails.trim();
+    }
     if (typeof body.imageUrl === 'string') {
       updates.image_url = body.imageUrl.trim() || null;
+    }
+    if (Array.isArray(body.specs)) {
+      updates.specs = body.specs.map((s: unknown) => String(s).trim()).filter(Boolean);
     }
 
     const endpoint = `${SUPABASE_URL.replace(
@@ -156,7 +167,7 @@ export async function PATCH(req: NextRequest) {
         'Content-Type': 'application/json',
         apikey: SUPABASE_SERVICE_ROLE_KEY,
         Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-        Prefer: 'return=minimal',
+        Prefer: 'return=representation',
       },
       body: JSON.stringify(updates),
     });
@@ -165,7 +176,8 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Failed to update product' }, { status: 502 });
     }
 
-    return NextResponse.json({ ok: true });
+    const updated = await res.json();
+    return NextResponse.json({ ok: true, product: updated?.[0] || null });
   } catch {
     return NextResponse.json({ error: 'Server error' }, { status: 500 });
   }
