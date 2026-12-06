@@ -1,16 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const MPESA_CONSUMER_KEY = process.env.MPESA_CONSUMER_KEY || '';
-const MPESA_CONSUMER_SECRET = process.env.MPESA_CONSUMER_SECRET || '';
-const MPESA_SHORTCODE = process.env.MPESA_SHORTCODE || '';
-const MPESA_PASSKEY = process.env.MPESA_PASSKEY || '';
-const MPESA_ENV = process.env.MPESA_ENV || 'sandbox'; // 'sandbox' | 'production'
+const DARAJA_CONSUMER_KEY =
+  process.env.DARAJA_CONSUMER_KEY || process.env.MPESA_CONSUMER_KEY || '';
+const DARAJA_CONSUMER_SECRET =
+  process.env.DARAJA_CONSUMER_SECRET || process.env.MPESA_CONSUMER_SECRET || '';
+const DARAJA_SHORTCODE =
+  process.env.DARAJA_SHORTCODE ||
+  process.env.DARAJA_BUSINESS_SHORTCODE ||
+  process.env.MPESA_SHORTCODE ||
+  '';
+const DARAJA_PASSKEY =
+  process.env.DARAJA_PASSKEY || process.env.MPESA_PASSKEY || '';
+const DARAJA_ENV =
+  process.env.DARAJA_ENV || process.env.MPESA_ENV || 'sandbox';
 const MPESA_WEBHOOK_SECRET = process.env.MPESA_WEBHOOK_SECRET || '';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 const DARAJA_BASE_URL =
-  MPESA_ENV === 'production'
+  DARAJA_ENV === 'production'
     ? 'https://api.safaricom.co.ke'
     : 'https://sandbox.safaricom.co.ke';
 
@@ -51,13 +59,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (
-      !MPESA_CONSUMER_KEY ||
-      !MPESA_CONSUMER_SECRET ||
-      !MPESA_SHORTCODE ||
-      !MPESA_PASSKEY
+      !DARAJA_CONSUMER_KEY ||
+      !DARAJA_CONSUMER_SECRET ||
+      !DARAJA_SHORTCODE ||
+      !DARAJA_PASSKEY
     ) {
       return NextResponse.json(
-        { ok: false, error: 'M-Pesa server credentials are not configured yet.' },
+        { ok: false, error: 'Daraja server credentials are missing.' },
         { status: 500 }
       );
     }
@@ -69,7 +77,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 1. Build the secured CallBackURL with your secret token
     const origin =
       process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') ||
       req.nextUrl.origin;
@@ -77,9 +84,8 @@ export async function POST(req: NextRequest) {
       MPESA_WEBHOOK_SECRET
     )}`;
 
-    // 2. Get Daraja OAuth Access Token
     const auth = Buffer.from(
-      `${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`
+      `${DARAJA_CONSUMER_KEY}:${DARAJA_CONSUMER_SECRET}`
     ).toString('base64');
 
     const tokenRes = await fetch(
@@ -105,13 +111,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Initiate STK Push
     const timestamp = new Date()
       .toISOString()
       .replace(/[^0-9]/g, '')
       .slice(0, 14);
     const password = Buffer.from(
-      `${MPESA_SHORTCODE}${MPESA_PASSKEY}${timestamp}`
+      `${DARAJA_SHORTCODE}${DARAJA_PASSKEY}${timestamp}`
     ).toString('base64');
 
     const stkRes = await fetch(
@@ -123,13 +128,13 @@ export async function POST(req: NextRequest) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          BusinessShortCode: MPESA_SHORTCODE,
+          BusinessShortCode: DARAJA_SHORTCODE,
           Password: password,
           Timestamp: timestamp,
           TransactionType: 'CustomerPayBillOnline',
           Amount: amountKes,
           PartyA: formattedPhone,
-          PartyB: MPESA_SHORTCODE,
+          PartyB: DARAJA_SHORTCODE,
           PhoneNumber: formattedPhone,
           CallBackURL: callbackUrl,
           AccountReference: 'SokoLite',
@@ -159,7 +164,6 @@ export async function POST(req: NextRequest) {
 
     const checkoutRequestId = stkData.CheckoutRequestID;
 
-    // 4. Record pending order securely on the server so the callback can match CheckoutRequestID
     if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
       const subtotalKes = Math.max(0, amountKes - deliveryFeeKes);
       await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/orders`, {
@@ -176,12 +180,17 @@ export async function POST(req: NextRequest) {
           delivery_zone: deliveryZone,
           delivery_address: deliveryAddress,
           delivery_fee_kes: deliveryFeeKes,
-          items: items.map((i: { product?: { id?: string; name?: string; priceKes?: number }; quantity?: number }) => ({
-            id: i.product?.id || '',
-            name: i.product?.name || '',
-            quantity: Number(i.quantity || 1),
-            priceKes: Number(i.product?.priceKes || 0),
-          })),
+          items: items.map(
+            (i: {
+              product?: { id?: string; name?: string; priceKes?: number };
+              quantity?: number;
+            }) => ({
+              id: i.product?.id || '',
+              name: i.product?.name || '',
+              quantity: Number(i.quantity || 1),
+              priceKes: Number(i.product?.priceKes || 0),
+            })
+          ),
           subtotal_kes: subtotalKes,
           total_kes: amountKes,
           payment_method: 'MPESA',
