@@ -40,6 +40,47 @@ interface ProductRecord {
 
 const ADMIN_PASS_STORAGE = 'sokolite_admin_pass_v1';
 
+/**
+ * Compresses an image selected from phone camera/gallery to a crisp 640px JPEG
+ * so it uploads instantly and loads fast on customer phones.
+ */
+async function compressImageFile(file: File, maxDim = 640, quality = 0.82): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function AdminDashboardPage() {
   const [password, setPassword] = useState('');
   const [isUnlocked, setIsUnlocked] = useState(false);
@@ -58,6 +99,7 @@ export default function AdminDashboardPage() {
   const [newFullDetails, setNewFullDetails] = useState('');
   const [newSpecsText, setNewSpecsText] = useState('');
   const [newImageUrl, setNewImageUrl] = useState('');
+  const [isProcessingNewImg, setIsProcessingNewImg] = useState(false);
   const [isSavingProduct, setIsSavingProduct] = useState(false);
 
   // Edit Existing Product State
@@ -70,6 +112,7 @@ export default function AdminDashboardPage() {
   const [editSpecsText, setEditSpecsText] = useState('');
   const [editImageUrl, setEditImageUrl] = useState('');
   const [editInStock, setEditInStock] = useState(true);
+  const [isProcessingEditImg, setIsProcessingEditImg] = useState(false);
   const [isUpdatingProduct, setIsUpdatingProduct] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -156,6 +199,38 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleNewPhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsProcessingNewImg(true);
+    setErrorMsg('');
+    try {
+      const compressedDataUrl = await compressImageFile(file);
+      setNewImageUrl(compressedDataUrl);
+      showToast('Photo ready!');
+    } catch {
+      setErrorMsg('Could not process selected photo.');
+    } finally {
+      setIsProcessingNewImg(false);
+    }
+  };
+
+  const handleEditPhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsProcessingEditImg(true);
+    setErrorMsg('');
+    try {
+      const compressedDataUrl = await compressImageFile(file);
+      setEditImageUrl(compressedDataUrl);
+      showToast('New photo attached!');
+    } catch {
+      setErrorMsg('Could not process selected photo.');
+    } finally {
+      setIsProcessingEditImg(false);
+    }
+  };
+
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newPrice) return;
@@ -204,7 +279,7 @@ export default function AdminDashboardPage() {
       setNewFullDetails('');
       setNewSpecsText('');
       setNewImageUrl('');
-      showToast('Product added to live store!');
+      showToast('Product published to live store!');
     } catch {
       setErrorMsg('Failed to save product.');
     } finally {
@@ -270,7 +345,7 @@ export default function AdminDashboardPage() {
       }
 
       setEditingId(null);
-      showToast('Product details updated!');
+      showToast('Product updated!');
     } catch {
       setErrorMsg('Failed to update product.');
     } finally {
@@ -339,7 +414,7 @@ export default function AdminDashboardPage() {
       <div
         style={{
           minHeight: '100vh',
-          background: '#f8fafc',
+          background: '#faf8f5',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -353,7 +428,7 @@ export default function AdminDashboardPage() {
             width: '100%',
             maxWidth: 380,
             background: '#ffffff',
-            border: '1px solid #e2e8f0',
+            border: '1px solid #e7e5e4',
             borderRadius: 16,
             padding: 24,
           }}
@@ -361,7 +436,7 @@ export default function AdminDashboardPage() {
           <div style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>
             Soko<span style={{ color: '#059669' }}>Lite</span> Admin
           </div>
-          <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 16px' }}>
+          <p style={{ fontSize: 13, color: '#57534e', margin: '0 0 16px' }}>
             Enter your admin password to manage orders &amp; products.
           </p>
 
@@ -387,10 +462,10 @@ export default function AdminDashboardPage() {
               background: '#0f172a',
               color: '#ffffff',
               border: 'none',
-              borderRadius: 10,
+              borderRadius: 999,
               padding: 12,
               fontSize: 14,
-              fontWeight: 600,
+              fontWeight: 700,
               cursor: 'pointer',
             }}
           >
@@ -405,7 +480,7 @@ export default function AdminDashboardPage() {
     <div
       style={{
         minHeight: '100vh',
-        background: '#f8fafc',
+        background: '#faf8f5',
         color: '#0f172a',
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       }}
@@ -423,7 +498,7 @@ export default function AdminDashboardPage() {
             <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>
               Soko<span style={{ color: '#059669' }}>Lite</span> Admin
             </h1>
-            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748b' }}>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#57534e' }}>
               Verified Revenue: <strong>KES {paidRevenue.toLocaleString()}</strong>
             </p>
           </div>
@@ -431,11 +506,11 @@ export default function AdminDashboardPage() {
             onClick={() => void fetchAllData(password)}
             style={{
               background: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: 8,
-              padding: '7px 12px',
-              fontSize: 12.5,
-              fontWeight: 600,
+              border: '1px solid #e7e5e4',
+              borderRadius: 999,
+              padding: '7px 14px',
+              fontSize: 12,
+              fontWeight: 700,
               cursor: 'pointer',
             }}
           >
@@ -450,7 +525,7 @@ export default function AdminDashboardPage() {
               border: '1px solid #a7f3d0',
               color: '#065f46',
               padding: '9px 12px',
-              borderRadius: 10,
+              borderRadius: 12,
               fontSize: 13,
               fontWeight: 600,
               marginBottom: 12,
@@ -467,7 +542,7 @@ export default function AdminDashboardPage() {
               border: '1px solid #fecaca',
               color: '#991b1b',
               padding: '9px 12px',
-              borderRadius: 10,
+              borderRadius: 12,
               fontSize: 13,
               marginBottom: 12,
             }}
@@ -482,11 +557,11 @@ export default function AdminDashboardPage() {
             style={{
               flex: 1,
               padding: 10,
-              borderRadius: 10,
-              border: activeTab === 'ORDERS' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+              borderRadius: 999,
+              border: activeTab === 'ORDERS' ? '1.5px solid #0f172a' : '1px solid #e7e5e4',
               background: activeTab === 'ORDERS' ? '#0f172a' : '#ffffff',
-              color: activeTab === 'ORDERS' ? '#ffffff' : '#475569',
-              fontSize: 13.5,
+              color: activeTab === 'ORDERS' ? '#ffffff' : '#57534e',
+              fontSize: 13,
               fontWeight: 700,
               cursor: 'pointer',
             }}
@@ -498,12 +573,12 @@ export default function AdminDashboardPage() {
             style={{
               flex: 1,
               padding: 10,
-              borderRadius: 10,
+              borderRadius: 999,
               border:
-                activeTab === 'PRODUCTS' ? '1.5px solid #059669' : '1px solid #e2e8f0',
+                activeTab === 'PRODUCTS' ? '1.5px solid #059669' : '1px solid #e7e5e4',
               background: activeTab === 'PRODUCTS' ? '#059669' : '#ffffff',
-              color: activeTab === 'PRODUCTS' ? '#ffffff' : '#475569',
-              fontSize: 13.5,
+              color: activeTab === 'PRODUCTS' ? '#ffffff' : '#57534e',
+              fontSize: 13,
               fontWeight: 700,
               cursor: 'pointer',
             }}
@@ -524,9 +599,9 @@ export default function AdminDashboardPage() {
                       padding: '6px 12px',
                       borderRadius: 999,
                       border:
-                        filterStatus === st ? '1px solid #0f172a' : '1px solid #e2e8f0',
+                        filterStatus === st ? '1px solid #0f172a' : '1px solid #e7e5e4',
                       background: filterStatus === st ? '#0f172a' : '#ffffff',
-                      color: filterStatus === st ? '#ffffff' : '#475569',
+                      color: filterStatus === st ? '#ffffff' : '#57534e',
                       fontSize: 12,
                       fontWeight: 600,
                       whiteSpace: 'nowrap',
@@ -547,8 +622,8 @@ export default function AdminDashboardPage() {
                     key={order.id}
                     style={{
                       background: '#ffffff',
-                      border: isPaid ? '1.5px solid #10b981' : '1px solid #e2e8f0',
-                      borderRadius: 14,
+                      border: isPaid ? '1.5px solid #059669' : '1px solid #e7e5e4',
+                      borderRadius: 16,
                       padding: 14,
                     }}
                   >
@@ -566,14 +641,14 @@ export default function AdminDashboardPage() {
                           fontWeight: 700,
                           padding: '3px 9px',
                           borderRadius: 999,
-                          background: isPaid ? '#ecfdf5' : '#f1f5f9',
-                          color: isPaid ? '#065f46' : '#475569',
+                          background: isPaid ? '#ecfdf5' : '#faf8f5',
+                          color: isPaid ? '#065f46' : '#57534e',
                           textTransform: 'uppercase',
                         }}
                       >
                         {order.status} {order.mpesa_receipt ? `• ${order.mpesa_receipt}` : ''}
                       </span>
-                      <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                      <span style={{ fontSize: 11.5, color: '#57534e' }}>
                         {new Date(order.created_at).toLocaleString()}
                       </span>
                     </div>
@@ -582,14 +657,14 @@ export default function AdminDashboardPage() {
                       KES {Number(order.total_kes).toLocaleString()} •{' '}
                       {order.customer_phone || 'No phone'}
                     </div>
-                    <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 8 }}>
+                    <div style={{ fontSize: 12.5, color: '#57534e', marginBottom: 8 }}>
                       📍 {order.delivery_zone} — {order.delivery_address}
                     </div>
 
                     <div
                       style={{
-                        background: '#f8fafc',
-                        borderRadius: 8,
+                        background: '#faf8f5',
+                        borderRadius: 10,
                         padding: '8px 10px',
                         fontSize: 12.5,
                         marginBottom: 10,
@@ -612,8 +687,8 @@ export default function AdminDashboardPage() {
                             background: '#0f172a',
                             color: '#ffffff',
                             border: 'none',
-                            borderRadius: 8,
-                            padding: '7px 12px',
+                            borderRadius: 999,
+                            padding: '7px 14px',
                             fontSize: 12,
                             fontWeight: 600,
                             cursor: 'pointer',
@@ -629,8 +704,8 @@ export default function AdminDashboardPage() {
                             background: '#059669',
                             color: '#ffffff',
                             border: 'none',
-                            borderRadius: 8,
-                            padding: '7px 12px',
+                            borderRadius: 999,
+                            padding: '7px 14px',
                             fontSize: 12,
                             fontWeight: 600,
                             cursor: 'pointer',
@@ -647,13 +722,13 @@ export default function AdminDashboardPage() {
           </>
         ) : (
           <div>
-            {/* Add New Product Form */}
+            {/* Add New Product Form with Camera / Gallery Upload */}
             <form
               onSubmit={handleAddProduct}
               style={{
                 background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 14,
+                border: '1px solid #e7e5e4',
+                borderRadius: 16,
                 padding: 16,
                 marginBottom: 18,
               }}
@@ -661,12 +736,90 @@ export default function AdminDashboardPage() {
               <div
                 style={{
                   fontSize: 14,
-                  fontWeight: 700,
+                  fontWeight: 800,
                   color: '#0f172a',
                   marginBottom: 12,
                 }}
               >
                 + Add New Product
+              </div>
+
+              {/* Photo Picker & Preview */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  background: '#faf8f5',
+                  border: '1px dashed #cbd5e1',
+                  borderRadius: 12,
+                  padding: 10,
+                  marginBottom: 10,
+                }}
+              >
+                {newImageUrl ? (
+                  <img
+                    src={newImageUrl}
+                    alt="Preview"
+                    style={{
+                      width: 64,
+                      height: 64,
+                      objectFit: 'cover',
+                      borderRadius: 10,
+                      border: '1px solid #e7e5e4',
+                      flexShrink: 0,
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: 64,
+                      height: 64,
+                      borderRadius: 10,
+                      background: '#ffffff',
+                      border: '1px solid #e7e5e4',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 22,
+                      flexShrink: 0,
+                    }}
+                  >
+                    📷
+                  </div>
+                )}
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <label
+                    style={{
+                      display: 'inline-block',
+                      background: '#0f172a',
+                      color: '#ffffff',
+                      padding: '7px 12px',
+                      borderRadius: 999,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isProcessingNewImg
+                      ? 'Optimizing Photo...'
+                      : newImageUrl
+                        ? 'Change Photo'
+                        : 'Upload / Snap Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleNewPhotoSelect}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                  <div style={{ fontSize: 11, color: '#57534e', marginTop: 4 }}>
+                    {newImageUrl
+                      ? 'Photo compressed & ready for storefront'
+                      : 'Pick from phone gallery or take a photo'}
+                  </div>
+                </div>
               </div>
 
               <input
@@ -712,14 +865,6 @@ export default function AdminDashboardPage() {
                 style={{ ...inputStyle, fontFamily: 'inherit', resize: 'vertical' }}
               />
 
-              <input
-                type="text"
-                placeholder="Image URL or /images/prod-7.jpg (optional)"
-                value={newImageUrl}
-                onChange={(e) => setNewImageUrl(e.target.value)}
-                style={inputStyle}
-              />
-
               <textarea
                 placeholder={'Key specs (one per line, optional)\ne.g. Output: 230V AC 50Hz'}
                 value={newSpecsText}
@@ -730,24 +875,24 @@ export default function AdminDashboardPage() {
 
               <button
                 type="submit"
-                disabled={isSavingProduct}
+                disabled={isSavingProduct || isProcessingNewImg}
                 style={{
                   width: '100%',
                   background: '#059669',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: 10,
-                  padding: 11,
-                  fontSize: 14,
-                  fontWeight: 600,
+                  borderRadius: 999,
+                  padding: 12,
+                  fontSize: 13.5,
+                  fontWeight: 700,
                   cursor: 'pointer',
                 }}
               >
-                {isSavingProduct ? 'Saving...' : 'Publish to Storefront'}
+                {isSavingProduct ? 'Publishing...' : 'Publish to Storefront'}
               </button>
             </form>
 
-            {/* Existing Products List with Full Edit & Delete */}
+            {/* Existing Products List with Photo Upload, Full Edit & Delete */}
             <div style={{ display: 'grid', gap: 10 }}>
               {products.map((prod) => {
                 const isEditingThis = editingId === prod.id;
@@ -760,7 +905,7 @@ export default function AdminDashboardPage() {
                       style={{
                         background: '#ffffff',
                         border: '1.5px solid #0f172a',
-                        borderRadius: 14,
+                        borderRadius: 16,
                         padding: 16,
                       }}
                     >
@@ -781,13 +926,101 @@ export default function AdminDashboardPage() {
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: '#64748b',
+                            color: '#57534e',
                             fontSize: 13,
                             cursor: 'pointer',
                           }}
                         >
                           Cancel ✕
                         </button>
+                      </div>
+
+                      {/* Edit Photo Picker & Preview */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          background: '#faf8f5',
+                          border: '1px dashed #cbd5e1',
+                          borderRadius: 12,
+                          padding: 10,
+                          marginBottom: 10,
+                        }}
+                      >
+                        {editImageUrl ? (
+                          <img
+                            src={editImageUrl}
+                            alt="Preview"
+                            style={{
+                              width: 64,
+                              height: 64,
+                              objectFit: 'cover',
+                              borderRadius: 10,
+                              border: '1px solid #e7e5e4',
+                              flexShrink: 0,
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: 64,
+                              height: 64,
+                              borderRadius: 10,
+                              background: '#ffffff',
+                              border: '1px solid #e7e5e4',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: 22,
+                              flexShrink: 0,
+                            }}
+                          >
+                            📷
+                          </div>
+                        )}
+
+                        <div style={{ flex: 1 }}>
+                          <label
+                            style={{
+                              display: 'inline-block',
+                              background: '#0f172a',
+                              color: '#ffffff',
+                              padding: '7px 12px',
+                              borderRadius: 999,
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {isProcessingEditImg
+                              ? 'Optimizing...'
+                              : 'Replace Photo'}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleEditPhotoSelect}
+                              style={{ display: 'none' }}
+                            />
+                          </label>
+                          {editImageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setEditImageUrl('')}
+                              style={{
+                                marginLeft: 8,
+                                background: 'none',
+                                border: 'none',
+                                color: '#b91c1c',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <input
@@ -833,14 +1066,6 @@ export default function AdminDashboardPage() {
                         style={{ ...inputStyle, fontFamily: 'inherit', resize: 'vertical' }}
                       />
 
-                      <input
-                        type="text"
-                        placeholder="Image URL"
-                        value={editImageUrl}
-                        onChange={(e) => setEditImageUrl(e.target.value)}
-                        style={inputStyle}
-                      />
-
                       <textarea
                         placeholder="Key specs (one per line)"
                         value={editSpecsText}
@@ -871,16 +1096,16 @@ export default function AdminDashboardPage() {
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button
                           type="submit"
-                          disabled={isUpdatingProduct}
+                          disabled={isUpdatingProduct || isProcessingEditImg}
                           style={{
                             flex: 1,
                             background: '#059669',
                             color: '#ffffff',
                             border: 'none',
-                            borderRadius: 10,
-                            padding: 10,
+                            borderRadius: 999,
+                            padding: 11,
                             fontSize: 13.5,
-                            fontWeight: 600,
+                            fontWeight: 700,
                             cursor: 'pointer',
                           }}
                         >
@@ -893,10 +1118,10 @@ export default function AdminDashboardPage() {
                             background: '#fef2f2',
                             border: '1px solid #fecaca',
                             color: '#b91c1c',
-                            borderRadius: 10,
-                            padding: '10px 14px',
+                            borderRadius: 999,
+                            padding: '11px 16px',
                             fontSize: 13,
-                            fontWeight: 600,
+                            fontWeight: 700,
                             cursor: 'pointer',
                           }}
                         >
@@ -912,8 +1137,8 @@ export default function AdminDashboardPage() {
                     key={prod.id}
                     style={{
                       background: '#ffffff',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: 12,
+                      border: '1px solid #e7e5e4',
+                      borderRadius: 14,
                       padding: 14,
                     }}
                   >
@@ -926,35 +1151,39 @@ export default function AdminDashboardPage() {
                         marginBottom: 10,
                       }}
                     >
-                      <div style={{ minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontSize: 11,
-                            color: '#64748b',
-                            textTransform: 'uppercase',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {prod.category}
-                        </div>
-                        <div style={{ fontSize: 14.5, fontWeight: 700, color: '#0f172a' }}>
-                          {prod.name}
-                        </div>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#059669' }}>
-                          KES {Number(prod.price_kes).toLocaleString()}
-                        </div>
-                        {prod.short_description && (
+                      <div style={{ display: 'flex', gap: 10, minWidth: 0 }}>
+                        {prod.image_url && (
+                          <img
+                            src={prod.image_url}
+                            alt={prod.name}
+                            style={{
+                              width: 54,
+                              height: 54,
+                              objectFit: 'cover',
+                              borderRadius: 10,
+                              border: '1px solid #e7e5e4',
+                              flexShrink: 0,
+                            }}
+                          />
+                        )}
+                        <div style={{ minWidth: 0 }}>
                           <div
                             style={{
-                              fontSize: 12,
-                              color: '#64748b',
-                              marginTop: 3,
-                              lineHeight: 1.35,
+                              fontSize: 10.5,
+                              color: '#57534e',
+                              textTransform: 'uppercase',
+                              fontWeight: 700,
                             }}
                           >
-                            {prod.short_description}
+                            {prod.category}
                           </div>
-                        )}
+                          <div style={{ fontSize: 14.5, fontWeight: 700, color: '#0f172a' }}>
+                            {prod.name}
+                          </div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#059669' }}>
+                            KES {Number(prod.price_kes).toLocaleString()}
+                          </div>
+                        </div>
                       </div>
 
                       <button
@@ -968,7 +1197,7 @@ export default function AdminDashboardPage() {
                           borderRadius: 999,
                           padding: '4px 10px',
                           fontSize: 11.5,
-                          fontWeight: 600,
+                          fontWeight: 700,
                           whiteSpace: 'nowrap',
                           cursor: 'pointer',
                         }}
@@ -985,14 +1214,14 @@ export default function AdminDashboardPage() {
                           background: '#0f172a',
                           color: '#ffffff',
                           border: 'none',
-                          borderRadius: 8,
-                          padding: '7px 12px',
+                          borderRadius: 999,
+                          padding: '8px 12px',
                           fontSize: 12.5,
-                          fontWeight: 600,
+                          fontWeight: 700,
                           cursor: 'pointer',
                         }}
                       >
-                        Edit Details
+                        Edit Details &amp; Photo
                       </button>
                       <button
                         onClick={() => void handleDeleteProduct(prod)}
@@ -1000,10 +1229,10 @@ export default function AdminDashboardPage() {
                           background: '#fef2f2',
                           border: '1px solid #fecaca',
                           color: '#b91c1c',
-                          borderRadius: 8,
-                          padding: '7px 12px',
+                          borderRadius: 999,
+                          padding: '8px 14px',
                           fontSize: 12.5,
-                          fontWeight: 600,
+                          fontWeight: 700,
                           cursor: 'pointer',
                         }}
                       >
@@ -1025,8 +1254,8 @@ const inputStyle: React.CSSProperties = {
   width: '100%',
   boxSizing: 'border-box',
   padding: '10px 12px',
-  borderRadius: 10,
-  border: '1px solid #e2e8f0',
+  borderRadius: 12,
+  border: '1px solid #e7e5e4',
   fontSize: 14,
   color: '#0f172a',
   marginBottom: 10,
