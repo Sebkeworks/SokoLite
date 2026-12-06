@@ -1,10 +1,110 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { notifyCustomerOrderUpdate } from '@/lib/notifications';
 
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+const AT_API_KEY = process.env.AT_API_KEY || '';
+const AT_USERNAME = process.env.AT_USERNAME || 'sandbox';
+const AT_SENDER_ID = process.env.AT_SENDER_ID || '';
+
+const WHATSAPP_ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN || '';
+const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
+
+const STORE_BASE_URL = 'https://soko-lite-ten.vercel.app';
+
+function normalizeKenyanPhone(rawPhone: string | null | undefined): string | null {
+  if (!rawPhone) return null;
+  const digits = rawPhone.replace(/\D/g, '');
+  if (!digits) return null;
+
+  if (digits.startsWith('254') && digits.length === 12) {
+    return `+${digits}`;
+  }
+  if ((digits.startsWith('07') || digits.startsWith('01')) && digits.length === 10) {
+    return `+254${digits.slice(1)}`;
+  }
+  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
+    return `+254${digits}`;
+  }
+  return null;
+}
+
+async function sendPaidNotifications(params: {
+  phone: string | null | undefined;
+  orderRef: string;
+  receipt: string;
+  totalKes: number;
+  deliveryZone?: string;
+}) {
+  const normalizedPhone = normalizeKenyanPhone(params.phone);
+  if (!normalizedPhone) return;
+
+  const trackUrl = `${STORE_BASE_URL}/?track=${encodeURIComponent(params.receipt)}`;
+  const message = `SokoLite: Payment received (KES ${Number(
+    params.totalKes
+  ).toLocaleString()})! Ref: ${params.receipt}. Packing your order for ${
+    params.deliveryZone || 'delivery'
+  }. Track live: ${trackUrl}`;
+
+  const tasks: Promise<unknown>[] = [];
+
+  if (AT_API_KEY && AT_USERNAME) {
+    const isSandbox = AT_USERNAME.toLowerCase() === 'sandbox';
+    const endpoint = isSandbox
+      ? 'https://api.sandbox.africastalking.com/version1/messaging'
+      : 'https://api.africastalking.com/version1/messaging';
+
+    const body = new URLSearchParams({
+      username: AT_USERNAME,
+      to: normalizedPhone,
+      message,
+    });
+    if (AT_SENDER_ID && !isSandbox) {
+      body.set('from', AT_SENDER_ID);
+    }
+
+    tasks.push(
+      fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          apiKey: AT_API_KEY,
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        },
+        body: body.toString(),
+      }).catch(() => null)
+    );
+  }
+
+  if (WHATSAPP_ACCESS_TOKEN && WHATSAPP_PHONE_NUMBER_ID) {
+    const recipientDigits = normalizedPhone.replace(/^\+/, '');
+    const waEndpoint = `https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`;
+
+    tasks.push(
+      fetch(waEndpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${WHATSAPP_ACCESS_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: recipientDigits,
+          type: 'text',
+          text: {
+            preview_url: true,
+            body: message,
+          },
+        }),
+      }).catch(() => null)
+    );
+  }
+
+  await Promise.all(tasks);
+}
 
 function isValidPaystackSignature(rawBody: string, signature: string | null): boolean {
   if (!PAYSTACK_SECRET_KEY || !signature) return false;
@@ -115,9 +215,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (nextStatus === 'paid') {
-      await notifyCustomerOrderUpdate({
+      await sendPaidNotifications({
         phone: existingOrder.customer_phone,
-        event: 'paid',
         orderRef: reference,
         receipt: receiptRef,
         totalKes: paidAmountKes,
