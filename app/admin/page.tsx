@@ -1,4 +1,6 @@
- 'use client';
+'use client';
+
+/* eslint-disable @next/next/no-img-element */
 
 import React, { useState, useEffect, useCallback } from 'react';
 
@@ -16,6 +18,13 @@ interface ProductRow {
   sort_order?: number;
 }
 
+interface OrderItem {
+  id?: string;
+  name: string;
+  quantity: number;
+  priceKes: number;
+}
+
 interface OrderRow {
   id: string;
   order_ref: string;
@@ -24,7 +33,7 @@ interface OrderRow {
   delivery_zone: string;
   delivery_address: string | null;
   delivery_fee_kes: number;
-  items: Array<{ id?: string; name: string; quantity: number; priceKes: number }>;
+  items: OrderItem[] | null;
   subtotal_kes: number;
   total_kes: number;
   payment_method: string;
@@ -35,7 +44,8 @@ interface OrderRow {
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 const ADMIN_PIN_STORAGE_KEY = 'sokolite_admin_unlocked_v1';
-const DEFAULT_ADMIN_PASSCODE = process.env.NEXT_PUBLIC_ADMIN_PASSCODE || 'sokolite2026';
+const DEFAULT_ADMIN_PASSCODE =
+  process.env.NEXT_PUBLIC_ADMIN_PASSCODE || 'sokolite2026';
 
 const SIGNAL = '#059669';
 const PAPER = '#faf8f5';
@@ -55,7 +65,11 @@ const ORDER_STATUSES = [
   { value: 'underpaid_flagged', label: 'Underpaid' },
 ];
 
-async function compressImageToDataUrl(file: File, maxDim = 900, quality = 0.82): Promise<string> {
+async function compressImageToDataUrl(
+  file: File,
+  maxDim = 900,
+  quality = 0.82
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -136,23 +150,29 @@ export default function AdminDashboardPage() {
 
     try {
       const [ordersRes, productsRes] = await Promise.all([
-        fetch(`${base}/rest/v1/orders?select=*&order=created_at.desc&limit=100`, {
-          headers,
-          cache: 'no-store',
-        }),
-        fetch(`${base}/rest/v1/products?select=*&order=sort_order.asc,created_at.asc`, {
-          headers,
-          cache: 'no-store',
-        }),
+        fetch(
+          `${base}/rest/v1/orders?select=*&order=created_at.desc&limit=100`,
+          {
+            headers,
+            cache: 'no-store',
+          }
+        ),
+        fetch(
+          `${base}/rest/v1/products?select=*&order=sort_order.asc,created_at.asc`,
+          {
+            headers,
+            cache: 'no-store',
+          }
+        ),
       ]);
 
       if (ordersRes.ok) {
-        const orderData = await ordersRes.json();
-        if (Array.isArray(orderData)) setOrders(orderData);
+        const orderData: unknown = await ordersRes.json();
+        if (Array.isArray(orderData)) setOrders(orderData as OrderRow[]);
       }
       if (productsRes.ok) {
-        const prodData = await productsRes.json();
-        if (Array.isArray(prodData)) setProducts(prodData);
+        const prodData: unknown = await productsRes.json();
+        if (Array.isArray(prodData)) setProducts(prodData as ProductRow[]);
       }
     } catch {
       setBannerMessage('Network error loading dashboard data.');
@@ -230,7 +250,10 @@ export default function AdminDashboardPage() {
       );
 
       if (['paid', 'dispatched', 'delivered'].includes(newStatus)) {
-        const notifyResult = await triggerCustomerNotification(order.id, newStatus);
+        const notifyResult = await triggerCustomerNotification(
+          order.id,
+          newStatus
+        );
         if (notifyResult?.sent) {
           const channels = [
             notifyResult.smsSent ? 'SMS' : null,
@@ -244,7 +267,8 @@ export default function AdminDashboardPage() {
         } else {
           setBannerMessage(
             `Order ${order.order_ref} marked ${newStatus.toUpperCase()} (${
-              notifyResult?.reason || 'no SMS/WhatsApp credentials or phone on file'
+              notifyResult?.reason ||
+              'no SMS/WhatsApp credentials or phone on file'
             }).`
           );
         }
@@ -260,7 +284,9 @@ export default function AdminDashboardPage() {
 
   const handleManualResendAlert = async (order: OrderRow) => {
     if (!['paid', 'dispatched', 'delivered'].includes(order.status)) {
-      setBannerMessage('Set status to Paid, Dispatched, or Delivered first to send an alert.');
+      setBannerMessage(
+        'Set status to Paid, Dispatched, or Delivered first to send an alert.'
+      );
       return;
     }
     setUpdatingOrderId(order.id);
@@ -274,10 +300,14 @@ export default function AdminDashboardPage() {
       ]
         .filter(Boolean)
         .join(' & ');
-      setBannerMessage(`Re-sent ${order.status.toUpperCase()} alert via ${channels}.`);
+      setBannerMessage(
+        `Re-sent ${order.status.toUpperCase()} alert via ${channels}.`
+      );
     } else {
       setBannerMessage(
-        `Could not send alert: ${res?.reason || 'check AT_API_KEY / WHATSAPP_ACCESS_TOKEN in Vercel'}.`
+        `Could not send alert: ${
+          res?.reason || 'check AT_API_KEY / WHATSAPP_ACCESS_TOKEN in Vercel'
+        }.`
       );
     }
   };
@@ -310,7 +340,9 @@ export default function AdminDashboardPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleImageFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileSelect = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -378,7 +410,9 @@ export default function AdminDashboardPage() {
       }
 
       setBannerMessage(
-        editingProductId ? 'Product updated successfully.' : 'New product added to catalog.'
+        editingProductId
+          ? 'Product updated successfully.'
+          : 'New product added to catalog.'
       );
       resetProductForm();
       await fetchAllData();
@@ -405,7 +439,9 @@ export default function AdminDashboardPage() {
       });
       if (res.ok) {
         setProducts((prev) =>
-          prev.map((p) => (p.id === prod.id ? { ...p, in_stock: !p.in_stock } : p))
+          prev.map((p) =>
+            p.id === prod.id ? { ...p, in_stock: !p.in_stock } : p
+          )
         );
       }
     } catch {
@@ -423,7 +459,8 @@ export default function AdminDashboardPage() {
           alignItems: 'center',
           justifyContent: 'center',
           padding: 16,
-          fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          fontFamily:
+            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         }}
       >
         <form
@@ -437,7 +474,14 @@ export default function AdminDashboardPage() {
             maxWidth: 360,
           }}
         >
-          <div style={{ fontSize: 20, fontWeight: 800, color: INK, marginBottom: 4 }}>
+          <div
+            style={{
+              fontSize: 20,
+              fontWeight: 800,
+              color: INK,
+              marginBottom: 4,
+            }}
+          >
             Soko<span style={{ color: SIGNAL }}>Lite</span> Admin
           </div>
           <p style={{ fontSize: 13, color: INK_MUTED, margin: '0 0 16px' }}>
@@ -459,7 +503,9 @@ export default function AdminDashboardPage() {
             }}
           />
           {pinError && (
-            <p style={{ color: '#dc2626', fontSize: 12.5, margin: '0 0 10px' }}>{pinError}</p>
+            <p style={{ color: '#dc2626', fontSize: 12.5, margin: '0 0 10px' }}>
+              {pinError}
+            </p>
           )}
           <button
             type="submit"
@@ -490,7 +536,8 @@ export default function AdminDashboardPage() {
         minHeight: '100vh',
         background: PAPER,
         color: INK,
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        fontFamily:
+          '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       }}
     >
       <div style={{ maxWidth: 820, margin: '0 auto', padding: '20px 16px 80px' }}>
@@ -506,7 +553,13 @@ export default function AdminDashboardPage() {
           }}
         >
           <div>
-            <div style={{ fontSize: 21, fontWeight: 800, letterSpacing: '-0.03em' }}>
+            <div
+              style={{
+                fontSize: 21,
+                fontWeight: 800,
+                letterSpacing: '-0.03em',
+              }}
+            >
               Soko<span style={{ color: SIGNAL }}>Lite</span> Admin
             </div>
             <div style={{ fontSize: 12, color: INK_MUTED }}>
@@ -590,7 +643,10 @@ export default function AdminDashboardPage() {
             style={{
               padding: '9px 18px',
               borderRadius: 999,
-              border: activeTab === 'orders' ? `1px solid ${INK}` : `1px solid ${HAIRLINE}`,
+              border:
+                activeTab === 'orders'
+                  ? `1px solid ${INK}`
+                  : `1px solid ${HAIRLINE}`,
               background: activeTab === 'orders' ? INK : SURFACE,
               color: activeTab === 'orders' ? SURFACE : INK_MUTED,
               fontSize: 12,
@@ -608,7 +664,10 @@ export default function AdminDashboardPage() {
             style={{
               padding: '9px 18px',
               borderRadius: 999,
-              border: activeTab === 'catalog' ? `1px solid ${INK}` : `1px solid ${HAIRLINE}`,
+              border:
+                activeTab === 'catalog'
+                  ? `1px solid ${INK}`
+                  : `1px solid ${HAIRLINE}`,
               background: activeTab === 'catalog' ? INK : SURFACE,
               color: activeTab === 'catalog' ? SURFACE : INK_MUTED,
               fontSize: 12,
@@ -643,6 +702,10 @@ export default function AdminDashboardPage() {
                 const isPaidOrBeyond = ['paid', 'dispatched', 'delivered'].includes(
                   order.status
                 );
+                const itemsList: OrderItem[] = Array.isArray(order.items)
+                  ? order.items
+                  : [];
+
                 return (
                   <div
                     key={order.id}
@@ -673,15 +736,29 @@ export default function AdminDashboardPage() {
                           }}
                         >
                           {order.order_ref}
-                          {order.mpesa_receipt ? ` • ${order.mpesa_receipt}` : ''}
+                          {order.mpesa_receipt
+                            ? ` • ${order.mpesa_receipt}`
+                            : ''}
                         </div>
-                        <div style={{ fontSize: 12, color: INK_MUTED, marginTop: 2 }}>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: INK_MUTED,
+                            marginTop: 2,
+                          }}
+                        >
                           {new Date(order.created_at).toLocaleString()} •{' '}
                           <strong>{order.payment_method}</strong>
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
                         <select
                           value={order.status}
                           disabled={updatingOrderId === order.id}
@@ -765,7 +842,7 @@ export default function AdminDashboardPage() {
                         fontSize: 12.5,
                       }}
                     >
-                      {(order.items || []).map((item, idx) => (
+                      {itemsList.map((item, idx) => (
                         <div
                           key={idx}
                           style={{
@@ -778,7 +855,8 @@ export default function AdminDashboardPage() {
                             {item.quantity}× {item.name}
                           </span>
                           <strong>
-                            KES {(item.priceKes * item.quantity).toLocaleString()}
+                            KES{' '}
+                            {(item.priceKes * item.quantity).toLocaleString()}
                           </strong>
                         </div>
                       ))}
@@ -794,7 +872,9 @@ export default function AdminDashboardPage() {
                         }}
                       >
                         <span>Total</span>
-                        <span>KES {Number(order.total_kes || 0).toLocaleString()}</span>
+                        <span>
+                          KES {Number(order.total_kes || 0).toLocaleString()}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -847,7 +927,13 @@ export default function AdminDashboardPage() {
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '2fr 1fr',
+                  gap: 8,
+                }}
+              >
                 <input
                   type="text"
                   placeholder="Product Name *"
@@ -866,7 +952,13 @@ export default function AdminDashboardPage() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 8,
+                }}
+              >
                 <input
                   type="text"
                   placeholder="Category (e.g. Power Protection)"
@@ -908,7 +1000,14 @@ export default function AdminDashboardPage() {
                 style={{ ...inputStyle, fontFamily: 'inherit' }}
               />
 
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                }}
+              >
                 <input
                   type="text"
                   placeholder="Image URL or upload photo ->"
@@ -994,7 +1093,9 @@ export default function AdminDashboardPage() {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>{prod.name}</div>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>
+                      {prod.name}
+                    </div>
                     <div style={{ fontSize: 12, color: INK_MUTED }}>
                       {prod.category} • KES {prod.price_kes.toLocaleString()}
                     </div>
