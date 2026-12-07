@@ -108,118 +108,6 @@ const DELIVERY_ZONES: DeliveryZone[] = [
   },
 ];
 
-function SokoLiteLogo() {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <svg
-        width="38"
-        height="38"
-        viewBox="0 0 64 64"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        style={{ flexShrink: 0 }}
-      >
-        <rect
-          x="1"
-          y="1"
-          width="62"
-          height="62"
-          rx="14"
-          fill={SURFACE}
-          stroke={HAIRLINE}
-          strokeWidth="2"
-        />
-        <path
-          d="M11 19H16.5L22.5 34.5"
-          stroke={INK}
-          strokeWidth="4.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M36.5 18.5H28.5C25.2 18.5 23 20.4 23 23.1C23 25.8 25.2 27.6 28.5 27.6H33.5"
-          stroke={INK}
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M33.5 27.6H26.5C22.4 27.6 19.5 30.2 19.5 33.8C19.5 37.4 22.4 40 26.5 40H43"
-          stroke={SIGNAL}
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M35 33.5L49 19.5"
-          stroke={SIGNAL}
-          strokeWidth="4.4"
-          strokeLinecap="round"
-        />
-        <path
-          d="M40.5 18.5H50V28"
-          stroke={SIGNAL}
-          strokeWidth="4.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="25.5" cy="47.5" r="3.4" fill={INK} />
-        <circle cx="40.5" cy="47.5" r="3.4" fill={INK} />
-      </svg>
-
-      <div>
-        <div
-          style={{
-            fontFamily: HEAD,
-            fontSize: 26,
-            fontWeight: 700,
-            lineHeight: 1.08,
-            letterSpacing: '-0.02em',
-          }}
-        >
-          <span style={{ color: INK }}>Soko</span>
-          <span style={{ color: AMBER }}>Lite</span>
-        </div>
-        <div
-          style={{
-            fontSize: 12.5,
-            color: INK_MUTED,
-            marginTop: 2,
-          }}
-        >
-          Electrical &amp; Solar · Nairobi
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function VoltageGuardGraphic({ size = 'compact' }: { size?: 'compact' | 'hero' }) {
-  const isHero = size === 'hero';
-  return (
-    <svg
-      width={isHero ? 168 : 96}
-      height={isHero ? 204 : 116}
-      viewBox="0 0 120 144"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      style={{ flexShrink: 0 }}
-    >
-      <rect x="8" y="6" width="104" height="132" rx="18" fill="#f3efe4" />
-      <rect x="24" y="24" width="72" height="54" rx="8" fill="#0f1b2d" />
-      {isHero && (
-        <>
-          <rect x="33" y="34" width="28" height="7" rx="3.5" fill={SIGNAL} />
-          <rect x="33" y="47" width="44" height="16" rx="4" fill={AMBER} />
-        </>
-      )}
-      <circle cx="34" cy="103" r="6.5" fill="#16a34a" />
-      <circle cx="60" cy="103" r="6.5" fill={AMBER} />
-      <circle cx="86" cy="103" r="6.5" fill="#ef4444" />
-    </svg>
-  );
-}
-
 function getSpecPills(product: Product): string[] {
   if (Array.isArray(product.specs) && product.specs.length > 0) {
     return product.specs.map((s) => String(s)).slice(0, 4);
@@ -271,6 +159,14 @@ export default function MarketplaceClient({
 
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const featuredGuardProduct = useMemo(() => {
+    return (
+      products.find((p) => /avs30|voltage guard/i.test(p.name)) ||
+      products[0] ||
+      null
+    );
+  }, [products]);
 
   const activeProduct = activeProductId ? productMap.get(activeProductId) || null : null;
 
@@ -415,13 +311,9 @@ export default function MarketplaceClient({
   };
 
   const handleShopVoltageGuardsClick = () => {
-    setActiveProductId(null);
-    setIsCheckoutOpen(false);
-    setSelectedShopId('all');
-    const guardCat =
-      categories.find((c) => /protect|guard|surge|power/i.test(c)) || 'All';
-    setSelectedCategory(guardCat);
-    setSearchQuery('voltage');
+    if (featuredGuardProduct) {
+      setActiveProductId(featuredGuardProduct.id);
+    }
   };
 
   const activeZone =
@@ -589,7 +481,7 @@ export default function MarketplaceClient({
   const primaryShopSlug = shops[0]?.slug || 'sokolite-demo';
 
   /* =========================================================================
-     1. PRODUCT DETAIL SCREEN (matches inspo 3)
+     1. PRODUCT DETAIL SCREEN
      ========================================================================= */
   if (activeProduct) {
     const seller = activeProduct.shop_id ? shopMap.get(activeProduct.shop_id) : null;
@@ -607,12 +499,12 @@ export default function MarketplaceClient({
           boxSizing: 'border-box',
         }}
       >
-        {/* Top Navy Hero Stage */}
+        {/* Top Navy Hero Stage with Product Image */}
         <div
           style={{
             position: 'relative',
             background: INK,
-            minHeight: 330,
+            minHeight: 310,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -645,29 +537,25 @@ export default function MarketplaceClient({
             ‹
           </button>
 
-          {activeProduct.image_url ? (
-            <div
-              style={{
-                width: 196,
-                height: 196,
-                borderRadius: 24,
-                overflow: 'hidden',
-                background: '#f3efe4',
-              }}
-            >
-              <ProductImage
-                id={activeProduct.id}
-                name={activeProduct.name}
-                imageUrl={activeProduct.image_url}
-                fullWidth
-                height={196}
-                fit="cover"
-                rounded={0}
-              />
-            </div>
-          ) : (
-            <VoltageGuardGraphic size="hero" />
-          )}
+          <div
+            style={{
+              width: 210,
+              height: 210,
+              borderRadius: 24,
+              overflow: 'hidden',
+              background: '#f3efe4',
+            }}
+          >
+            <ProductImage
+              id={activeProduct.id}
+              name={activeProduct.name}
+              imageUrl={activeProduct.image_url}
+              fullWidth
+              height={210}
+              fit="cover"
+              rounded={0}
+            />
+          </div>
         </div>
 
         {/* Product Info Body */}
@@ -741,7 +629,6 @@ export default function MarketplaceClient({
               'Reliable protection for home and commercial electrical equipment.'}
           </p>
 
-          {/* Spec Pills */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {specPills.map((pill, idx) => (
               <span
@@ -761,7 +648,6 @@ export default function MarketplaceClient({
             ))}
           </div>
 
-          {/* Verified Shop Card */}
           {seller && (
             <a
               href={`/s/${seller.slug}`}
@@ -943,9 +829,7 @@ export default function MarketplaceClient({
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  addToCart(activeProduct);
-                }}
+                onClick={() => addToCart(activeProduct)}
                 style={{
                   background: SIGNAL,
                   color: SURFACE,
@@ -963,14 +847,13 @@ export default function MarketplaceClient({
           </div>
         </div>
 
-        {/* Allow opening bag modal directly from detail screen */}
         {isCheckoutOpen && renderBagScreen()}
       </div>
     );
   }
 
   /* =========================================================================
-     2. "YOUR BAG" CHECKOUT SCREEN (matches inspo 1 & 4)
+     2. "YOUR BAG" CHECKOUT SCREEN
      ========================================================================= */
   function renderBagScreen() {
     const bagZones = DELIVERY_ZONES.slice(0, 3);
@@ -1000,7 +883,6 @@ export default function MarketplaceClient({
             gap: 18,
           }}
         >
-          {/* Back + "Your bag" Header */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <button
               type="button"
@@ -1037,7 +919,6 @@ export default function MarketplaceClient({
             </h2>
           </div>
 
-          {/* Bag Items Card */}
           <div
             style={{
               background: SURFACE,
@@ -1094,7 +975,6 @@ export default function MarketplaceClient({
                     </div>
                   </div>
 
-                  {/* Stepper: outlined minus, count, solid green plus */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                     <button
                       type="button"
@@ -1148,7 +1028,6 @@ export default function MarketplaceClient({
             })}
           </div>
 
-          {/* Delivery Options */}
           <div>
             <div
               style={{
@@ -1216,7 +1095,6 @@ export default function MarketplaceClient({
             )}
           </div>
 
-          {/* Pay with Pills */}
           <div>
             <div
               style={{
@@ -1273,7 +1151,6 @@ export default function MarketplaceClient({
             </div>
           </div>
 
-          {/* Payment Contact Input */}
           <form id="bag-checkout-form" onSubmit={handleCheckoutSubmit} style={{ display: 'grid', gap: 10 }}>
             {paymentMethod === 'card' ? (
               <input
@@ -1339,7 +1216,6 @@ export default function MarketplaceClient({
           </form>
         </div>
 
-        {/* Bottom Dark Navy Summary Dock */}
         <div
           style={{
             background: INK,
@@ -1396,7 +1272,7 @@ export default function MarketplaceClient({
   }
 
   /* =========================================================================
-     3. HOME BROWSE SCREEN (matches inspo 2 + SokoLite Logo)
+     3. HOME BROWSE SCREEN
      ========================================================================= */
   const displayedShops = showAllShops ? shops : shops.slice(0, 2);
 
@@ -1406,7 +1282,7 @@ export default function MarketplaceClient({
         minHeight: '100vh',
         background: PAPER,
         color: INK,
-        padding: '18px 16px 96px',
+        padding: '14px 16px 96px',
         width: '100%',
         maxWidth: '100%',
         minWidth: 0,
@@ -1418,21 +1294,18 @@ export default function MarketplaceClient({
           maxWidth: 640,
           margin: '0 auto',
           display: 'grid',
-          gap: 16,
+          gap: 14,
           minWidth: 0,
         }}
       >
-        {/* Top Header: SokoLite Logo + Track order Pill */}
-        <header
+        {/* Top Action Row: Track order Pill */}
+        <div
           style={{
             display: 'flex',
-            justifyContent: 'space-between',
+            justifyContent: 'flex-end',
             alignItems: 'center',
-            gap: 12,
           }}
         >
-          <SokoLiteLogo />
-
           <button
             type="button"
             onClick={() => {
@@ -1453,9 +1326,9 @@ export default function MarketplaceClient({
           >
             {isTrackOpen ? 'Close track' : 'Track order'}
           </button>
-        </header>
+        </div>
 
-        {/* Expandable Order Tracker (opens only after clicking "Track order") */}
+        {/* Expandable Order Tracker */}
         {isTrackOpen && (
           <section
             id="track-order"
@@ -1709,7 +1582,7 @@ export default function MarketplaceClient({
           )}
         </div>
 
-        {/* Navy Spotlight Banner */}
+        {/* Navy Spotlight Ad Banner with Actual Featured Component Photo */}
         <section
           style={{
             background: INK,
@@ -1767,7 +1640,49 @@ export default function MarketplaceClient({
             </button>
           </div>
 
-          <VoltageGuardGraphic size="compact" />
+          <div
+            onClick={handleShopVoltageGuardsClick}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleShopVoltageGuardsClick();
+              }
+            }}
+            style={{
+              width: 112,
+              height: 128,
+              borderRadius: 18,
+              overflow: 'hidden',
+              background: '#f3efe4',
+              flexShrink: 0,
+              cursor: 'pointer',
+            }}
+          >
+            {featuredGuardProduct?.image_url ? (
+              <img
+                src={featuredGuardProduct.image_url}
+                alt={featuredGuardProduct.name}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  display: 'block',
+                }}
+              />
+            ) : (
+              <ProductImage
+                id={featuredGuardProduct?.id || 'featured-guard'}
+                name={featuredGuardProduct?.name || 'AVS30 Voltage Guard'}
+                imageUrl={null}
+                fullWidth
+                height={128}
+                fit="cover"
+                rounded={0}
+              />
+            )}
+          </div>
         </section>
 
         {/* Category Pills */}
