@@ -188,6 +188,15 @@ export default function MarketplaceClient({
 
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
 
+  const productCountByShop = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      if (!p.shop_id) continue;
+      counts.set(p.shop_id, (counts.get(p.shop_id) || 0) + 1);
+    }
+    return counts;
+  }, [products]);
+
   const categories = useMemo(() => {
     const cats = products
       .map((p) => p.category)
@@ -595,78 +604,173 @@ export default function MarketplaceClient({
         }}
       />
 
-      {/* Verified Shops Filter */}
-      <div style={{ minWidth: 0, maxWidth: '100%' }}>
-        <div
-          style={{
-            fontSize: 10,
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.12em',
-            color: INK_MUTED,
-            marginBottom: 8,
-          }}
-        >
-          Verified Shops ({shops.length})
-        </div>
+      {/* Verified Shops Showcase */}
+      <section style={{ minWidth: 0, maxWidth: '100%' }}>
         <div
           style={{
             display: 'flex',
-            gap: 6,
-            overflowX: 'auto',
-            maxWidth: '100%',
-            paddingBottom: 4,
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            marginBottom: 10,
           }}
         >
+          <span
+            style={{
+              fontSize: 10.5,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.12em',
+              color: INK_MUTED,
+            }}
+          >
+            Verified Electrical &amp; Solar Shops ({shops.length})
+          </span>
+
           <button
             type="button"
             onClick={() => setSelectedShopId('all')}
             style={{
-              flexShrink: 0,
-              padding: '7px 14px',
-              fontSize: 11,
+              padding: '4px 10px',
+              fontSize: 10.5,
               fontWeight: 700,
-              letterSpacing: '0.06em',
-              textTransform: 'uppercase',
               borderRadius: 999,
               border: selectedShopId === 'all' ? `1px solid ${INK}` : `1px solid ${HAIRLINE}`,
               background: selectedShopId === 'all' ? INK : SURFACE,
               color: selectedShopId === 'all' ? SURFACE : INK_MUTED,
-              whiteSpace: 'nowrap',
               cursor: 'pointer',
             }}
           >
-            All Shops ({products.length})
+            All ({products.length})
           </button>
+        </div>
 
+        <div
+          style={{
+            display: 'flex',
+            gap: 10,
+            overflowX: 'auto',
+            maxWidth: '100%',
+            paddingBottom: 6,
+          }}
+        >
           {shops.map((shop) => {
-            const active = selectedShopId === shop.id;
+            const isSelected = selectedShopId === shop.id;
+            const itemCount = productCountByShop.get(shop.id) || 0;
+
             return (
-              <button
+              <div
                 key={shop.id}
-                type="button"
-                onClick={() => setSelectedShopId(shop.id)}
                 style={{
                   flexShrink: 0,
-                  padding: '7px 14px',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                  borderRadius: 999,
-                  border: active ? `1px solid ${INK}` : `1px solid ${HAIRLINE}`,
-                  background: active ? INK : SURFACE,
-                  color: active ? SURFACE : INK_MUTED,
-                  whiteSpace: 'nowrap',
-                  cursor: 'pointer',
+                  width: 224,
+                  background: isSelected ? '#f4fbf8' : SURFACE,
+                  border: isSelected ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                  borderRadius: 14,
+                  padding: '12px 13px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: 10,
                 }}
               >
-                {shop.name}
-              </button>
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 6,
+                      marginBottom: 5,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 800,
+                        letterSpacing: '0.06em',
+                        textTransform: 'uppercase',
+                        color: SIGNAL,
+                      }}
+                    >
+                      ✓ Verified Shop
+                    </span>
+                    <span style={{ fontSize: 10.5, fontWeight: 600, color: INK_MUTED }}>
+                      {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 800,
+                      color: INK,
+                      lineHeight: 1.25,
+                      marginBottom: 3,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {shop.name}
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: INK_MUTED,
+                      lineHeight: 1.35,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {shop.pickup_location}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedShopId(isSelected ? 'all' : shop.id)
+                    }
+                    style={{
+                      flex: 1,
+                      padding: '6px 10px',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      borderRadius: 999,
+                      border: isSelected ? `1px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                      background: isSelected ? SIGNAL : PAPER,
+                      color: isSelected ? '#ffffff' : INK,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isSelected ? 'Showing Shop' : 'Filter Items'}
+                  </button>
+
+                  <a
+                    href={`/s/${shop.slug}`}
+                    style={{
+                      padding: '6px 10px',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      borderRadius: 999,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      color: INK_MUTED,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Shop ↗
+                  </a>
+                </div>
+              </div>
             );
           })}
         </div>
-      </div>
+      </section>
 
       {/* Category Pills */}
       <div
@@ -868,7 +972,7 @@ export default function MarketplaceClient({
                           href={shopHref}
                           style={{ color: '#047857', textDecoration: 'none' }}
                         >
-                          {seller.name} • {seller.pickup_location}
+                          ✓ {seller.name} • {seller.pickup_location}
                         </a>
                       </div>
                     )}
