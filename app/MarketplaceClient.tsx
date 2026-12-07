@@ -276,7 +276,6 @@ export default function MarketplaceClient({
     });
   }, [products, selectedShopId, selectedCategory, searchQuery]);
 
-  // Keep bag scoped to a single shop at a time for clean shop payouts & fulfillment
   const activeBagShopId = cart[0]?.product.shop_id || null;
   const activeBagShop = activeBagShopId
     ? shopMap.get(activeBagShopId) || shops[0] || null
@@ -408,7 +407,6 @@ export default function MarketplaceClient({
       return;
     }
 
-    // M-Pesa flow
     if (!customerPhone.trim()) {
       setCheckoutError('Enter an M-Pesa phone number to continue.');
       return;
@@ -494,7 +492,7 @@ export default function MarketplaceClient({
     <div
       style={{
         display: 'grid',
-        gap: 18,
+        gap: 16,
         width: '100%',
         maxWidth: '100%',
         minWidth: 0,
@@ -502,6 +500,155 @@ export default function MarketplaceClient({
         paddingBottom: totalItems > 0 ? 84 : 24,
       }}
     >
+      {/* Top Order Tracker Bar — immediately visible without scrolling */}
+      <section
+        id="track-order"
+        style={{
+          background: SURFACE,
+          border: `1px solid ${HAIRLINE}`,
+          borderRadius: 14,
+          padding: '11px 13px',
+          display: 'grid',
+          gap: 8,
+          minWidth: 0,
+        }}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void lookupOrderByRef(trackRefInput);
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 800,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: SIGNAL,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Track Order
+          </span>
+          <input
+            type="text"
+            placeholder="Order ref or M-Pesa code (e.g. SL_DEMO_...)"
+            value={trackRefInput}
+            onChange={(e) => setTrackRefInput(e.target.value)}
+            style={{
+              flex: 1,
+              minWidth: 160,
+              padding: '8px 11px',
+              borderRadius: 10,
+              border: `1px solid ${HAIRLINE}`,
+              background: PAPER,
+              fontSize: 12.5,
+              color: INK,
+            }}
+          />
+          <button
+            type="submit"
+            disabled={trackingLoading}
+            style={{
+              background: INK,
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: 999,
+              padding: '8px 14px',
+              fontSize: 11,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {trackingLoading ? 'Checking...' : 'Track'}
+          </button>
+          {trackedOrder && (
+            <button
+              type="button"
+              onClick={() => setTrackedOrder(null)}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: INK_MUTED,
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Hide
+            </button>
+          )}
+        </form>
+
+        {trackingError && (
+          <p style={{ margin: 0, fontSize: 12, color: '#b91c1c' }}>{trackingError}</p>
+        )}
+
+        {trackedOrder && (
+          <div
+            style={{
+              background: PAPER,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 10,
+              padding: 10,
+              display: 'grid',
+              gap: 4,
+              fontSize: 12,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <strong style={{ fontFamily: 'monospace', color: INK }}>
+                {trackedOrder.mpesa_receipt || trackedOrder.order_ref}
+              </strong>
+              <span
+                style={{
+                  background: '#ecfdf5',
+                  color: '#047857',
+                  fontWeight: 700,
+                  fontSize: 10.5,
+                  padding: '2px 9px',
+                  borderRadius: 999,
+                  textTransform: 'uppercase',
+                }}
+              >
+                {trackedOrder.status}
+              </span>
+            </div>
+            {trackedOrder.shop_name && (
+              <div style={{ color: INK_MUTED }}>
+                Shop: <strong style={{ color: INK }}>{trackedOrder.shop_name}</strong>
+              </div>
+            )}
+            {trackedOrder.delivery_zone && (
+              <div style={{ color: INK_MUTED }}>
+                Fulfillment: <strong style={{ color: INK }}>{trackedOrder.delivery_zone}</strong>
+                {trackedOrder.delivery_address ? ` (${trackedOrder.delivery_address})` : ''}
+              </div>
+            )}
+            <div style={{ fontWeight: 800, color: INK }}>
+              Total: KES {Number(trackedOrder.total_kes || 0).toLocaleString()}
+            </div>
+          </div>
+        )}
+      </section>
+
       {confirmedOrder && (
         <div
           style={{
@@ -1071,131 +1218,6 @@ export default function MarketplaceClient({
           })}
         </div>
       )}
-
-      {/* Order Tracker Box */}
-      <section
-        id="track-order"
-        style={{
-          background: SURFACE,
-          border: `1px solid ${HAIRLINE}`,
-          borderRadius: 16,
-          padding: 16,
-          display: 'grid',
-          gap: 10,
-          minWidth: 0,
-        }}
-      >
-        <div>
-          <div
-            style={{
-              fontSize: 10,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.12em',
-              color: INK_MUTED,
-            }}
-          >
-            Order Tracking
-          </div>
-          <h2 style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 800, color: INK }}>
-            Track Your Order
-          </h2>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void lookupOrderByRef(trackRefInput);
-          }}
-          style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
-        >
-          <input
-            type="text"
-            placeholder="Enter order ref (e.g. SL_DEMO_123456 or M-Pesa code)"
-            value={trackRefInput}
-            onChange={(e) => setTrackRefInput(e.target.value)}
-            style={{
-              flex: 1,
-              minWidth: 180,
-              padding: '10px 12px',
-              borderRadius: 12,
-              border: `1px solid ${HAIRLINE}`,
-              background: PAPER,
-              fontSize: 13,
-              color: INK,
-            }}
-          />
-          <button
-            type="submit"
-            disabled={trackingLoading}
-            style={{
-              background: INK,
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: 999,
-              padding: '10px 18px',
-              fontSize: 12,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              cursor: 'pointer',
-            }}
-          >
-            {trackingLoading ? 'Checking...' : 'Track Order'}
-          </button>
-        </form>
-
-        {trackingError && (
-          <p style={{ margin: 0, fontSize: 12.5, color: '#b91c1c' }}>{trackingError}</p>
-        )}
-
-        {trackedOrder && (
-          <div
-            style={{
-              background: PAPER,
-              border: `1px solid ${HAIRLINE}`,
-              borderRadius: 12,
-              padding: 12,
-              display: 'grid',
-              gap: 6,
-              fontSize: 12.5,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <strong style={{ fontFamily: 'monospace', color: INK }}>
-                {trackedOrder.mpesa_receipt || trackedOrder.order_ref}
-              </strong>
-              <span
-                style={{
-                  background: '#ecfdf5',
-                  color: '#047857',
-                  fontWeight: 700,
-                  fontSize: 11,
-                  padding: '3px 10px',
-                  borderRadius: 999,
-                  textTransform: 'uppercase',
-                }}
-              >
-                {trackedOrder.status}
-              </span>
-            </div>
-            {trackedOrder.shop_name && (
-              <div style={{ color: INK_MUTED }}>
-                Shop: <strong style={{ color: INK }}>{trackedOrder.shop_name}</strong>
-              </div>
-            )}
-            {trackedOrder.delivery_zone && (
-              <div style={{ color: INK_MUTED }}>
-                Fulfillment: <strong style={{ color: INK }}>{trackedOrder.delivery_zone}</strong>
-                {trackedOrder.delivery_address ? ` (${trackedOrder.delivery_address})` : ''}
-              </div>
-            )}
-            <div style={{ fontWeight: 800, color: INK }}>
-              Total: KES {Number(trackedOrder.total_kes || 0).toLocaleString()}
-            </div>
-          </div>
-        )}
-      </section>
 
       {/* Floating Bag Bar */}
       {totalItems > 0 && (
