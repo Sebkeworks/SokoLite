@@ -54,6 +54,28 @@ interface DeliveryZone {
   feeKes: number;
 }
 
+interface TrackedOrder {
+  order_ref: string;
+  mpesa_receipt?: string | null;
+  status: string;
+  payment_method?: string | null;
+  delivery_zone?: string | null;
+  delivery_address?: string | null;
+  subtotal_kes?: number | null;
+  delivery_fee_kes?: number | null;
+  total_kes: number;
+  created_at?: string | null;
+  shop_name?: string | null;
+  shop_slug?: string | null;
+  items?: Array<{
+    name?: string;
+    quantity?: number;
+    qty?: number;
+    priceKes?: number;
+    price_kes?: number;
+  }> | null;
+}
+
 const DELIVERY_ZONES: DeliveryZone[] = [
   { id: 'pickup', label: 'Store Pickup', areas: 'Ready for pickup', feeKes: 0 },
   { id: 'cbd', label: 'Nairobi CBD', areas: 'Town center & CBD stages', feeKes: 100 },
@@ -145,7 +167,9 @@ export default function MarketplaceClient({
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedZoneId, setSelectedZoneId] = useState('cbd');
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'card'>('mpesa');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<{
@@ -153,7 +177,14 @@ export default function MarketplaceClient({
     shopName: string;
     shopSlug: string;
     totalKes: number;
+    methodLabel: string;
   } | null>(null);
+
+  // Order Tracker state
+  const [trackRefInput, setTrackRefInput] = useState('');
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [trackingError, setTrackingError] = useState('');
+  const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
 
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
 
@@ -164,6 +195,32 @@ export default function MarketplaceClient({
     return ['All', ...Array.from(new Set(cats))];
   }, [products]);
 
+  const lookupOrderByRef = async (rawRef: string) => {
+    const cleaned = rawRef.trim();
+    if (!cleaned) return;
+    setTrackingLoading(true);
+    setTrackingError('');
+    setTrackedOrder(null);
+
+    try {
+      const res = await fetch(
+        `/api/orders/track?ref=${encodeURIComponent(cleaned)}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.order) {
+        setTrackingError(data.error || 'No order found for that reference.');
+        setTrackingLoading(false);
+        return;
+      }
+      setTrackedOrder(data.order as TrackedOrder);
+    } catch {
+      setTrackingError('Could not check order status right now.');
+    } finally {
+      setTrackingLoading(false);
+    }
+  };
+
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(CART_STORAGE_KEY);
@@ -171,8 +228,15 @@ export default function MarketplaceClient({
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) setCart(parsed);
       }
+
+      const params = new URLSearchParams(window.location.search);
+      const trackParam = params.get('track') || params.get('card_ref');
+      if (trackParam) {
+        setTrackRefInput(trackParam);
+        void lookupOrderByRef(trackParam);
+      }
     } catch {
-      // Ignore storage read errors
+      // Ignore storage/URL read errors
     } finally {
       setIsHydrated(true);
     }
@@ -263,16 +327,12 @@ export default function MarketplaceClient({
   );
   const grandTotalKes = subtotalKes + (totalItems > 0 ? activeZone.feeKes : 0);
 
-  async function handleDemoCheckout(e: React.FormEvent) {
+  async function handleCheckoutSubmit(e: React.FormEvent) {
     e.preventDefault();
     setCheckoutError('');
 
     if (cart.length === 0) {
       setCheckoutError('Your bag is empty.');
-      return;
-    }
-    if (!customerPhone.trim()) {
-      setCheckoutError('Enter an M-Pesa phone number to continue.');
       return;
     }
 
@@ -282,11 +342,74 @@ export default function MarketplaceClient({
       return;
     }
 
+    const formattedItems = cart.map((c) => ({
+      id: c.product.id,
+      name: c.product.name,
+      quantity: c.quantity,
+      qty: c.quantity,
+      priceKes: Number(c.product.price_kes),
+      price_kes: Number(c.product.price_kes),
+    }));
+
+    const finalAddress =
+      activeZone.id === 'pickup'
+        ? targetShop.pickup_location
+        : deliveryAddress.trim() || activeZone.label;
+
+    if (paymentMethod === 'card') {
+      if (!customerEmail.trim() || !customerEmail.includes('@')) {
+        setCheckoutError('Please enter a valid email address for card checkout.');
+        return;
+      }
+
+      setLoading(true);
+      const cardRef = `SL_CARD_${Date.now().toString().slice(-6)}`;
+
+      try {
+        const res = await fetch('/api/checkout/card', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amountKes: grandTotalKes,
+            subtotalKes,
+            deliveryFeeKes: activeZone.feeKes,
+            email: customerEmail.trim(),
+            phone: customerPhone.trim(),
+            orderRef: cardRef,
+            shopId: targetShop.id,
+            deliveryZone: activeZone.label,
+            deliveryAddress: finalAddress,
+            items: formattedItems,
+          }),
+        });
+
+        const data = await res.json();
+        setLoading(false);
+
+        if (!res.ok || !data.authorizationUrl) {
+          setCheckoutError(data.error || 'Could not start card payment.');
+          return;
+        }
+
+        window.location.href = data.authorizationUrl;
+      } catch {
+        setLoading(false);
+        setCheckoutError('Network error starting card checkout.');
+      }
+      return;
+    }
+
+    // M-Pesa flow
+    if (!customerPhone.trim()) {
+      setCheckoutError('Enter an M-Pesa phone number to continue.');
+      return;
+    }
+
     setLoading(true);
     const ref = `SL_DEMO_${Date.now().toString().slice(-6)}`;
-    const commissionPct = Number(targetShop.commission_percent ?? 2.5);
-    const platformFee = Number(((subtotalKes * commissionPct) / 100).toFixed(2));
-    const merchantPayout = Number((grandTotalKes - platformFee).toFixed(2));
+    const commissionPct = Number(targetShop.commission_percent ?? 4.0);
+    const platformFee = Math.round((subtotalKes * commissionPct) / 100);
+    const merchantPayout = Math.max(0, Math.round(grandTotalKes) - platformFee);
 
     const { error } = await supabase.from('orders').insert({
       shop_id: targetShop.id,
@@ -295,17 +418,9 @@ export default function MarketplaceClient({
       customer_phone: customerPhone.trim(),
       fulfillment_type: activeZone.id === 'pickup' ? 'pickup' : 'delivery',
       delivery_zone: activeZone.label,
-      delivery_address:
-        activeZone.id === 'pickup'
-          ? targetShop.pickup_location
-          : deliveryAddress.trim() || activeZone.label,
+      delivery_address: finalAddress,
       delivery_fee_kes: activeZone.feeKes,
-      items: cart.map((c) => ({
-        id: c.product.id,
-        name: c.product.name,
-        qty: c.quantity,
-        price_kes: c.product.price_kes,
-      })),
+      items: formattedItems,
       subtotal_kes: subtotalKes,
       total_kes: grandTotalKes,
       platform_fee_kes: platformFee,
@@ -326,7 +441,9 @@ export default function MarketplaceClient({
       shopName: targetShop.name,
       shopSlug: targetShop.slug,
       totalKes: grandTotalKes,
+      methodLabel: 'M-Pesa',
     });
+    setTrackRefInput(ref);
     setCustomerPhone('');
     setDeliveryAddress('');
     clearCart();
@@ -391,7 +508,7 @@ export default function MarketplaceClient({
                 color: SIGNAL,
               }}
             >
-              ✓ DEMO ORDER CONFIRMED • {confirmedOrder.ref}
+              ✓ {confirmedOrder.methodLabel} ORDER CONFIRMED • {confirmedOrder.ref}
             </strong>
             <button
               type="button"
@@ -412,6 +529,22 @@ export default function MarketplaceClient({
             {confirmedOrder.totalKes.toLocaleString()}.
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => void lookupOrderByRef(confirmedOrder.ref)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 999,
+                background: INK,
+                color: '#ffffff',
+                border: 'none',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Track Order Status
+            </button>
             <a
               href={`/s/${confirmedOrder.shopSlug}/orders`}
               style={{
@@ -425,21 +558,6 @@ export default function MarketplaceClient({
               }}
             >
               Open {confirmedOrder.shopName} Orders →
-            </a>
-            <a
-              href={`/s/${confirmedOrder.shopSlug}`}
-              style={{
-                padding: '6px 12px',
-                borderRadius: 999,
-                background: PAPER,
-                border: `1px solid ${HAIRLINE}`,
-                color: INK,
-                fontSize: 11.5,
-                fontWeight: 700,
-                textDecoration: 'none',
-              }}
-            >
-              Visit Storefront
             </a>
           </div>
         </div>
@@ -813,6 +931,130 @@ export default function MarketplaceClient({
         </div>
       )}
 
+      {/* Order Tracker Box */}
+      <section
+        id="track-order"
+        style={{
+          background: SURFACE,
+          border: `1px solid ${HAIRLINE}`,
+          borderRadius: 16,
+          padding: 16,
+          display: 'grid',
+          gap: 10,
+        }}
+      >
+        <div>
+          <div
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.12em',
+              color: INK_MUTED,
+            }}
+          >
+            Order Tracking
+          </div>
+          <h2 style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 800, color: INK }}>
+            Track Your Order
+          </h2>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void lookupOrderByRef(trackRefInput);
+          }}
+          style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+        >
+          <input
+            type="text"
+            placeholder="Enter order ref (e.g. SL_DEMO_123456 or M-Pesa code)"
+            value={trackRefInput}
+            onChange={(e) => setTrackRefInput(e.target.value)}
+            style={{
+              flex: 1,
+              minWidth: 200,
+              padding: '10px 12px',
+              borderRadius: 12,
+              border: `1px solid ${HAIRLINE}`,
+              background: PAPER,
+              fontSize: 13,
+              color: INK,
+            }}
+          />
+          <button
+            type="submit"
+            disabled={trackingLoading}
+            style={{
+              background: INK,
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: 999,
+              padding: '10px 18px',
+              fontSize: 12,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              cursor: 'pointer',
+            }}
+          >
+            {trackingLoading ? 'Checking...' : 'Track Order'}
+          </button>
+        </form>
+
+        {trackingError && (
+          <p style={{ margin: 0, fontSize: 12.5, color: '#b91c1c' }}>{trackingError}</p>
+        )}
+
+        {trackedOrder && (
+          <div
+            style={{
+              background: PAPER,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 12,
+              padding: 12,
+              display: 'grid',
+              gap: 6,
+              fontSize: 12.5,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <strong style={{ fontFamily: 'monospace', color: INK }}>
+                {trackedOrder.mpesa_receipt || trackedOrder.order_ref}
+              </strong>
+              <span
+                style={{
+                  background: '#ecfdf5',
+                  color: '#047857',
+                  fontWeight: 700,
+                  fontSize: 11,
+                  padding: '3px 10px',
+                  borderRadius: 999,
+                  textTransform: 'uppercase',
+                }}
+              >
+                {trackedOrder.status}
+              </span>
+            </div>
+            {trackedOrder.shop_name && (
+              <div style={{ color: INK_MUTED }}>
+                Shop: <strong style={{ color: INK }}>{trackedOrder.shop_name}</strong>
+              </div>
+            )}
+            {trackedOrder.delivery_zone && (
+              <div style={{ color: INK_MUTED }}>
+                Fulfillment: <strong style={{ color: INK }}>{trackedOrder.delivery_zone}</strong>
+                {trackedOrder.delivery_address ? ` (${trackedOrder.delivery_address})` : ''}
+              </div>
+            )}
+            <div style={{ fontWeight: 800, color: INK }}>
+              Total: KES {Number(trackedOrder.total_kes || 0).toLocaleString()}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Floating Bag Bar */}
       {totalItems > 0 && (
         <div
@@ -1068,23 +1310,101 @@ export default function MarketplaceClient({
               />
             )}
 
-            <form onSubmit={handleDemoCheckout} style={{ display: 'grid', gap: 10 }}>
-              <input
-                type="tel"
-                required
-                placeholder="M-Pesa Phone (e.g. 0712345678)"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '11px 12px',
-                  borderRadius: 12,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: SURFACE,
-                  fontSize: 14,
+            {/* Payment Method Selector: M-Pesa vs Card */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod('mpesa');
+                  setCheckoutError('');
                 }}
-              />
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 12,
+                  border: paymentMethod === 'mpesa' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                  background: paymentMethod === 'mpesa' ? '#ecfdf5' : SURFACE,
+                  color: paymentMethod === 'mpesa' ? '#065f46' : INK,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                M-Pesa
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod('card');
+                  setCheckoutError('');
+                }}
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 12,
+                  border: paymentMethod === 'card' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                  background: paymentMethod === 'card' ? '#ecfdf5' : SURFACE,
+                  color: paymentMethod === 'card' ? '#065f46' : INK,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Card (Paystack)
+              </button>
+            </div>
+
+            <form onSubmit={handleCheckoutSubmit} style={{ display: 'grid', gap: 10 }}>
+              {paymentMethod === 'card' ? (
+                <>
+                  <input
+                    type="email"
+                    required
+                    placeholder="Email for card receipt (e.g. buyer@example.com)"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '11px 12px',
+                      borderRadius: 12,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      fontSize: 14,
+                    }}
+                  />
+                  <input
+                    type="tel"
+                    placeholder="Phone number (optional)"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      fontSize: 13.5,
+                    }}
+                  />
+                </>
+              ) : (
+                <input
+                  type="tel"
+                  required
+                  placeholder="M-Pesa Phone (e.g. 0712345678)"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '11px 12px',
+                    borderRadius: 12,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: SURFACE,
+                    fontSize: 14,
+                  }}
+                />
+              )}
 
               {checkoutError && (
                 <p style={{ margin: 0, fontSize: 12.5, color: '#b91c1c' }}>{checkoutError}</p>
@@ -1109,7 +1429,9 @@ export default function MarketplaceClient({
               >
                 {loading
                   ? 'Processing...'
-                  : `Demo Instant Pay — KES ${grandTotalKes.toLocaleString()}`}
+                  : paymentMethod === 'card'
+                    ? `Pay by Card — KES ${grandTotalKes.toLocaleString()}`
+                    : `Demo Instant Pay — KES ${grandTotalKes.toLocaleString()}`}
               </button>
 
               <button
