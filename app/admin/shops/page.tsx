@@ -16,6 +16,7 @@ interface Shop {
   pickup_location: string;
   commission_percent: number;
   is_active: boolean;
+  owner_email?: string | null;
 }
 
 function slugify(input: string) {
@@ -35,9 +36,19 @@ export default function AdminShopsPage() {
   const [phone, setPhone] = useState("");
   const [pickupLocation, setPickupLocation] = useState("");
   const [commission, setCommission] = useState("2.5");
+  const [vendorEmail, setVendorEmail] = useState("");
+  const [vendorPassword, setVendorPassword] = useState("");
   const [creatingShop, setCreatingShop] = useState(false);
   const [createdShop, setCreatedShop] = useState<Shop | null>(null);
+  const [createdLoginNote, setCreatedLoginNote] = useState<string | null>(null);
   const [shopError, setShopError] = useState<string | null>(null);
+
+  // Existing Shop Login Provisioning State
+  const [assignShopId, setAssignShopId] = useState<string | null>(null);
+  const [assignEmail, setAssignEmail] = useState("");
+  const [assignPassword, setAssignPassword] = useState("");
+  const [assigningLogin, setAssigningLogin] = useState(false);
+  const [assignMsg, setAssignMsg] = useState<string | null>(null);
 
   // Add Product Form State
   const [selectedShopId, setSelectedShopId] = useState("");
@@ -55,7 +66,9 @@ export default function AdminShopsPage() {
     setLoadingShops(true);
     const { data } = await supabase
       .from("shops")
-      .select("id, slug, name, phone, pickup_location, commission_percent, is_active")
+      .select(
+        "id, slug, name, phone, pickup_location, commission_percent, is_active, owner_email"
+      )
       .order("created_at", { ascending: false });
 
     const list = (data as Shop[]) || [];
@@ -74,10 +87,16 @@ export default function AdminShopsPage() {
     e.preventDefault();
     setShopError(null);
     setCreatedShop(null);
+    setCreatedLoginNote(null);
 
     const baseSlug = slugify(shopName);
     if (!baseSlug) {
       setShopError("Please enter a valid shop name.");
+      return;
+    }
+
+    if (vendorEmail.trim() && vendorPassword.trim().length < 6) {
+      setShopError("Vendor password must be at least 6 characters.");
       return;
     }
 
@@ -97,19 +116,78 @@ export default function AdminShopsPage() {
       .select()
       .single();
 
-    setCreatingShop(false);
-
     if (error) {
+      setCreatingShop(false);
       setShopError(error.message);
       return;
     }
 
     const newShop = data as Shop;
+
+    if (vendorEmail.trim() && vendorPassword.trim()) {
+      const loginRes = await fetch("/api/admin/create-vendor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shopId: newShop.id,
+          shopName: newShop.name,
+          email: vendorEmail.trim(),
+          password: vendorPassword.trim(),
+        }),
+      });
+      const loginJson = await loginRes.json();
+      if (!loginRes.ok) {
+        setCreatedLoginNote(
+          `Shop created, but login setup failed: ${loginJson.error || "Unknown error"}`
+        );
+      } else {
+        setCreatedLoginNote(
+          `Vendor login ready: ${vendorEmail.trim()} (sign in at /vendor/login)`
+        );
+      }
+    }
+
+    setCreatingShop(false);
     setCreatedShop(newShop);
     setSelectedShopId(newShop.id);
     setShopName("");
     setPhone("");
     setPickupLocation("");
+    setVendorEmail("");
+    setVendorPassword("");
+    loadShops();
+  }
+
+  async function handleAssignExistingShopLogin(e: React.FormEvent, shop: Shop) {
+    e.preventDefault();
+    setAssignMsg(null);
+    if (!assignEmail.trim() || assignPassword.trim().length < 6) {
+      setAssignMsg("Enter a valid email and a password of at least 6 characters.");
+      return;
+    }
+    setAssigningLogin(true);
+    const res = await fetch("/api/admin/create-vendor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shopId: shop.id,
+        shopName: shop.name,
+        email: assignEmail.trim(),
+        password: assignPassword.trim(),
+      }),
+    });
+    const json = await res.json();
+    setAssigningLogin(false);
+
+    if (!res.ok) {
+      setAssignMsg("Error: " + (json.error || "Could not create vendor login"));
+      return;
+    }
+
+    setAssignMsg(`Login created for ${shop.name}: ${assignEmail.trim()}`);
+    setAssignShopId(null);
+    setAssignEmail("");
+    setAssignPassword("");
     loadShops();
   }
 
@@ -199,17 +277,31 @@ export default function AdminShopsPage() {
           }}
         >
           <div>
-            <a
-              href="/"
-              style={{ fontSize: "12px", fontWeight: 700, color: "#047857", textDecoration: "none" }}
-            >
-              ← Back to Marketplace
-            </a>
-            <h1 style={{ fontSize: "22px", fontWeight: 800, margin: "4px 0 2px" }}>
+            <div style={{ display: "flex", gap: "14px", alignItems: "center" }}>
+              <a
+                href="/"
+                style={{ fontSize: "12px", fontWeight: 700, color: "#047857", textDecoration: "none" }}
+              >
+                ← Marketplace
+              </a>
+              <a
+                href="/admin"
+                style={{ fontSize: "12px", fontWeight: 700, color: "#0f172a", textDecoration: "none" }}
+              >
+                Super Admin →
+              </a>
+              <a
+                href="/vendor/login"
+                style={{ fontSize: "12px", fontWeight: 700, color: "#475569", textDecoration: "none" }}
+              >
+                Vendor Portal ↗
+              </a>
+            </div>
+            <h1 style={{ fontSize: "22px", fontWeight: 800, margin: "6px 0 2px" }}>
               Merchant Onboarding &amp; Catalog
             </h1>
             <p style={{ fontSize: "13px", color: "#475569", margin: 0 }}>
-              Create a shop storefront and list electrical products in seconds.
+              Create a shop storefront, set vendor login credentials, and list products.
             </p>
           </div>
         </div>
@@ -258,7 +350,7 @@ export default function AdminShopsPage() {
             </div>
 
             <div>
-              <label style={labelStyle}>Platform Commission (%)</label>
+              <label style={labelStyle}>Platform Commission (%) — Admin Only</label>
               <input
                 type="number"
                 step="0.1"
@@ -269,6 +361,40 @@ export default function AdminShopsPage() {
                 onChange={(e) => setCommission(e.target.value)}
                 style={inputStyle}
               />
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                gap: "12px",
+                padding: "12px",
+                borderRadius: "10px",
+                backgroundColor: "#f8fafc",
+                border: "1px solid #e2e8f0",
+              }}
+            >
+              <div>
+                <label style={labelStyle}>Vendor Dashboard Email</label>
+                <input
+                  type="email"
+                  placeholder="merchant@example.com"
+                  value={vendorEmail}
+                  onChange={(e) => setVendorEmail(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Temporary Password (min 6 chars)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. ShopPass2026"
+                  value={vendorPassword}
+                  onChange={(e) => setVendorPassword(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
             </div>
 
             {shopError && (
@@ -306,6 +432,9 @@ export default function AdminShopsPage() {
               }}
             >
               <strong>Storefront Created:</strong> {createdShop.name}
+              {createdLoginNote && (
+                <div style={{ marginTop: "4px", fontWeight: 600 }}>{createdLoginNote}</div>
+              )}
               <div style={{ marginTop: "6px", display: "flex", gap: "12px", flexWrap: "wrap" }}>
                 <a
                   href={`/s/${createdShop.slug}`}
@@ -314,10 +443,10 @@ export default function AdminShopsPage() {
                   Open /s/{createdShop.slug} →
                 </a>
                 <a
-                  href={`/s/${createdShop.slug}/orders`}
+                  href="/vendor/login"
                   style={{ fontWeight: 700, color: "#047857" }}
                 >
-                  Open Counter Queue →
+                  Open /vendor/login →
                 </a>
               </div>
             </div>
@@ -463,6 +592,12 @@ export default function AdminShopsPage() {
             Active Shops ({shops.length})
           </h2>
 
+          {assignMsg && (
+            <p style={{ fontSize: "13px", color: "#047857", fontWeight: 600, margin: "0 0 10px" }}>
+              {assignMsg}
+            </p>
+          )}
+
           {loadingShops ? (
             <p style={{ fontSize: "13px", color: "#64748b" }}>Loading shops...</p>
           ) : (
@@ -474,51 +609,130 @@ export default function AdminShopsPage() {
                     padding: "12px",
                     borderRadius: "10px",
                     border: "1px solid #e2e8f0",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
+                    display: "grid",
                     gap: "10px",
                   }}
                 >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: "14px" }}>{shop.name}</div>
-                    <div style={{ fontSize: "12px", color: "#475569" }}>
-                      {shop.pickup_location} • {shop.phone} • {shop.commission_percent}% fee
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "10px",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: "14px" }}>{shop.name}</div>
+                      <div style={{ fontSize: "12px", color: "#475569" }}>
+                        {shop.pickup_location} • {shop.phone} • {shop.commission_percent}% fee
+                      </div>
+                      <div style={{ fontSize: "11.5px", color: "#047857", marginTop: "2px" }}>
+                        {shop.owner_email
+                          ? `Vendor Login: ${shop.owner_email}`
+                          : "No vendor login assigned yet"}
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAssignShopId(assignShopId === shop.id ? null : shop.id);
+                          setAssignEmail(shop.owner_email || "");
+                          setAssignPassword("");
+                          setAssignMsg(null);
+                        }}
+                        style={{
+                          padding: "6px 10px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          borderRadius: "6px",
+                          border: "1px solid #059669",
+                          backgroundColor: "#ecfdf5",
+                          color: "#065f46",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {shop.owner_email ? "New Login" : "+ Assign Login"}
+                      </button>
+                      <a
+                        href={`/s/${shop.slug}`}
+                        style={{
+                          padding: "6px 10px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          borderRadius: "6px",
+                          backgroundColor: "#0f172a",
+                          color: "#ffffff",
+                          textDecoration: "none",
+                        }}
+                      >
+                        Storefront
+                      </a>
+                      <a
+                        href={`/s/${shop.slug}/orders`}
+                        style={{
+                          padding: "6px 10px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          borderRadius: "6px",
+                          border: "1px solid #cbd5e1",
+                          backgroundColor: "#ffffff",
+                          color: "#0f172a",
+                          textDecoration: "none",
+                        }}
+                      >
+                        Orders
+                      </a>
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <a
-                      href={`/s/${shop.slug}`}
+                  {assignShopId === shop.id && (
+                    <form
+                      onSubmit={(e) => handleAssignExistingShopLogin(e, shop)}
                       style={{
-                        padding: "6px 10px",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        borderRadius: "6px",
-                        backgroundColor: "#0f172a",
-                        color: "#ffffff",
-                        textDecoration: "none",
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr auto",
+                        gap: "8px",
+                        paddingTop: "8px",
+                        borderTop: "1px solid #f1f5f9",
                       }}
                     >
-                      Storefront
-                    </a>
-                    <a
-                      href={`/s/${shop.slug}/orders`}
-                      style={{
-                        padding: "6px 10px",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        borderRadius: "6px",
-                        border: "1px solid #cbd5e1",
-                        backgroundColor: "#ffffff",
-                        color: "#0f172a",
-                        textDecoration: "none",
-                      }}
-                    >
-                      Orders
-                    </a>
-                  </div>
+                      <input
+                        type="email"
+                        required
+                        placeholder="Vendor email"
+                        value={assignEmail}
+                        onChange={(e) => setAssignEmail(e.target.value)}
+                        style={inputStyle}
+                      />
+                      <input
+                        type="text"
+                        required
+                        placeholder="Password (6+ chars)"
+                        value={assignPassword}
+                        onChange={(e) => setAssignPassword(e.target.value)}
+                        style={inputStyle}
+                      />
+                      <button
+                        type="submit"
+                        disabled={assigningLogin}
+                        style={{
+                          padding: "0 14px",
+                          borderRadius: "8px",
+                          border: "none",
+                          backgroundColor: "#059669",
+                          color: "#ffffff",
+                          fontWeight: 700,
+                          fontSize: "12px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {assigningLogin ? "..." : "Save"}
+                      </button>
+                    </form>
+                  )}
                 </div>
               ))}
             </div>
