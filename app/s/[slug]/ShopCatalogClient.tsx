@@ -11,10 +11,12 @@ const supabase = createClient(
 interface Product {
   id: string;
   name: string;
-  description: string | null;
+  slug: string;
+  short_description: string | null;
   price_kes: number;
+  category: string | null;
+  in_stock: boolean;
   image_url: string | null;
-  stock_qty: number;
 }
 
 interface Shop {
@@ -23,6 +25,7 @@ interface Shop {
   name: string;
   phone: string;
   pickup_location: string;
+  commission_percent: number;
 }
 
 export default function ShopCatalogClient({
@@ -33,9 +36,10 @@ export default function ShopCatalogClient({
   products: Product[];
 }) {
   const [cart, setCart] = useState<Record<string, number>>({});
-  const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [deliveryZone, setDeliveryZone] = useState("Nairobi CBD");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [orderRef, setOrderRef] = useState<string | null>(null);
 
@@ -53,34 +57,47 @@ export default function ShopCatalogClient({
   const cartItems = products
     .filter((p) => cart[p.id] > 0)
     .map((p) => ({
-      product_id: p.id,
+      id: p.id,
       name: p.name,
       qty: cart[p.id],
-      unit_price_kes: p.price_kes,
+      price_kes: p.price_kes,
     }));
 
-  const totalKes = cartItems.reduce(
-    (sum, item) => sum + item.qty * item.unit_price_kes,
+  const subtotalKes = cartItems.reduce(
+    (sum, item) => sum + item.qty * item.price_kes,
     0
   );
+  const deliveryFeeKes = fulfillment === "delivery" && subtotalKes > 0 ? 250 : 0;
+  const totalKes = subtotalKes + deliveryFeeKes;
 
-  // Demo checkout so you can pitch shopkeepers before Flutterwave goes live
   async function handleDemoCheckout(e: React.FormEvent) {
     e.preventDefault();
-    if (!cartItems.length || !customerName || !customerPhone) return;
+    if (!cartItems.length || !customerPhone) return;
 
     setLoading(true);
-    const txRef = `DEMO-${Date.now().toString().slice(-6)}`;
+    const ref = `SL_DEMO_${Date.now().toString().slice(-6)}`;
+    const platformFee = Number(
+      ((subtotalKes * Number(shop.commission_percent || 2.5)) / 100).toFixed(2)
+    );
+    const merchantPayout = Number((totalKes - platformFee).toFixed(2));
 
     const { error } = await supabase.from("orders").insert({
       shop_id: shop.id,
-      flw_tx_ref: txRef,
-      customer_name: customerName,
+      order_ref: ref,
+      tx_ref: ref,
       customer_phone: customerPhone,
-      items: cartItems,
-      total_amount: totalKes,
       fulfillment_type: fulfillment,
-      status: "paid", // Simulates confirmed M-Pesa payment for live demos
+      delivery_zone: fulfillment === "delivery" ? deliveryZone : "Shop Pickup",
+      delivery_address:
+        fulfillment === "delivery" ? deliveryAddress : shop.pickup_location,
+      delivery_fee_kes: deliveryFeeKes,
+      items: cartItems,
+      subtotal_kes: subtotalKes,
+      total_kes: totalKes,
+      platform_fee_kes: platformFee,
+      merchant_payout_kes: merchantPayout,
+      payment_method: "demo_mpesa",
+      status: "paid",
     });
 
     setLoading(false);
@@ -91,7 +108,7 @@ export default function ShopCatalogClient({
     }
 
     setCart({});
-    setOrderRef(txRef);
+    setOrderRef(ref);
   }
 
   return (
@@ -109,13 +126,28 @@ export default function ShopCatalogClient({
             className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between"
           >
             <div>
-              <h2 className="font-semibold text-slate-900">{product.name}</h2>
-              {product.description && (
+              <div className="flex items-center justify-between gap-2">
+                {product.category && (
+                  <span className="text-[11px] font-medium text-slate-500 uppercase">
+                    {product.category}
+                  </span>
+                )}
+                <span
+                  className={`text-[11px] font-semibold ${
+                    product.in_stock ? "text-emerald-700" : "text-rose-600"
+                  }`}
+                >
+                  {product.in_stock ? "In Stock" : "Out of Stock"}
+                </span>
+              </div>
+              <h2 className="font-semibold text-slate-900 mt-1">{product.name}</h2>
+              {product.short_description && (
                 <p className="text-xs text-slate-500 mt-1">
-                  {product.description}
+                  {product.short_description}
                 </p>
               )}
             </div>
+
             <div className="mt-4 flex items-center justify-between">
               <span className="font-bold text-slate-900">
                 KES {Number(product.price_kes).toLocaleString()}
@@ -135,8 +167,9 @@ export default function ShopCatalogClient({
                 ) : null}
                 <button
                   type="button"
+                  disabled={!product.in_stock}
                   onClick={() => addItem(product.id)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-900 text-white hover:bg-slate-800"
+                  className="px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40"
                 >
                   + Add
                 </button>
@@ -156,7 +189,7 @@ export default function ShopCatalogClient({
           <div className="mt-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">
             <p className="font-bold">Payment Confirmed ({orderRef})</p>
             <p className="mt-1 text-xs">
-              Order sent to {shop.name}&apos;s counter dashboard.
+              Order logged to {shop.name}&apos;s counter queue.
             </p>
             <button
               type="button"
@@ -175,21 +208,33 @@ export default function ShopCatalogClient({
             ) : (
               <ul className="space-y-1 text-xs text-slate-700 border-b border-slate-100 pb-2">
                 {cartItems.map((item) => (
-                  <li key={item.product_id} className="flex justify-between">
+                  <li key={item.id} className="flex justify-between">
                     <span>
                       {item.qty}x {item.name}
                     </span>
                     <span>
-                      KES {(item.qty * item.unit_price_kes).toLocaleString()}
+                      KES {(item.qty * item.price_kes).toLocaleString()}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
 
-            <div className="flex justify-between font-bold text-sm">
-              <span>Total</span>
-              <span>KES {totalKes.toLocaleString()}</span>
+            <div className="space-y-1 text-xs text-slate-600">
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>KES {subtotalKes.toLocaleString()}</span>
+              </div>
+              {fulfillment === "delivery" && (
+                <div className="flex justify-between">
+                  <span>Nairobi Rider Fee</span>
+                  <span>KES {deliveryFeeKes.toLocaleString()}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold text-sm text-slate-900 pt-1">
+                <span>Total</span>
+                <span>KES {totalKes.toLocaleString()}</span>
+              </div>
             </div>
 
             <div className="flex gap-2 text-xs">
@@ -217,14 +262,31 @@ export default function ShopCatalogClient({
               </button>
             </div>
 
-            <input
-              type="text"
-              required
-              placeholder="Your Name"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-            />
+            {fulfillment === "delivery" && (
+              <>
+                <select
+                  value={deliveryZone}
+                  onChange={(e) => setDeliveryZone(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="Nairobi CBD">Nairobi CBD</option>
+                  <option value="Westlands / Parklands">Westlands / Parklands</option>
+                  <option value="Industrial Area / Mombasa Rd">
+                    Industrial Area / Mombasa Rd
+                  </option>
+                  <option value="Thika Rd / Roysambu">Thika Rd / Roysambu</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Building / Street / Landmark"
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </>
+            )}
+
             <input
               type="tel"
               required
