@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useEffect, useState, use, useCallback } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -9,15 +9,18 @@ const supabase = createClient(
 );
 
 interface OrderItem {
-  id: string;
+  id?: string;
   name: string;
-  qty: number;
-  price_kes: number;
+  qty?: number;
+  quantity?: number;
+  price_kes?: number;
+  priceKes?: number;
 }
 
 interface Order {
   id: string;
   order_ref: string;
+  mpesa_receipt?: string | null;
   customer_phone: string;
   fulfillment_type: string;
   delivery_zone: string;
@@ -29,17 +32,30 @@ interface Order {
   created_at: string;
 }
 
+const ORDER_STATUS_OPTIONS = [
+  { value: "stk_sent", label: "Awaiting Payment" },
+  { value: "card_initiated", label: "Card Initiated" },
+  { value: "whatsapp_initiated", label: "WhatsApp Order" },
+  { value: "paid", label: "Paid (Ready to Pack)" },
+  { value: "dispatched", label: "Dispatched / Disbursed" },
+  { value: "delivered", label: "Delivered / Handed Over" },
+  { value: "completed", label: "Completed" },
+];
+
 export default function ShopOrdersQueuePage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = use(params);
+  const [shopId, setShopId] = useState<string | null>(null);
   const [shopName, setShopName] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState("");
 
-  async function loadOrders() {
+  const loadOrders = useCallback(async () => {
     setLoading(true);
     const { data: shop } = await supabase
       .from("shops")
@@ -52,6 +68,7 @@ export default function ShopOrdersQueuePage({
       return;
     }
 
+    setShopId(shop.id);
     setShopName(shop.name);
 
     const { data } = await supabase
@@ -59,22 +76,66 @@ export default function ShopOrdersQueuePage({
       .select("*")
       .eq("shop_id", shop.id)
       .order("created_at", { ascending: false })
-      .limit(25);
+      .limit(50);
 
     setOrders((data as Order[]) || []);
     setLoading(false);
-  }
-
-  useEffect(() => {
-    loadOrders();
   }, [slug]);
 
-  async function markCompleted(orderId: string) {
-    await supabase
+  useEffect(() => {
+    void loadOrders();
+  }, [loadOrders]);
+
+  async function updateOrderStatus(order: Order, nextStatus: string) {
+    if (!shopId) return;
+    setUpdatingId(order.id);
+    setStatusNotice("");
+
+    const { error } = await supabase
       .from("orders")
-      .update({ status: "completed" })
-      .eq("id", orderId);
-    loadOrders();
+      .update({ status: nextStatus })
+      .eq("id", order.id)
+      .eq("shop_id", shopId);
+
+    if (error) {
+      setUpdatingId(null);
+      setStatusNotice("Could not update status: " + error.message);
+      return;
+    }
+
+    setOrders((prev) =>
+      prev.map((o) => (o.id === order.id ? { ...o, status: nextStatus } : o))
+    );
+
+    if (["paid", "dispatched", "delivered"].includes(nextStatus)) {
+      try {
+        await fetch("/api/orders/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: order.id, event: nextStatus }),
+        });
+      } catch {
+        // Ignore notification errors so UI remains responsive
+      }
+    }
+
+    setUpdatingId(null);
+    setStatusNotice(
+      `Order ${order.order_ref} updated to ${nextStatus.toUpperCase()}.`
+    );
+  }
+
+  function getNextStepAction(order: Order): { label: string; nextStatus: string } | null {
+    if (["stk_sent", "card_initiated", "whatsapp_initiated", "pending"].includes(order.status)) {
+      return { label: "Confirm Paid", nextStatus: "paid" };
+    }
+    if (order.status === "paid") {
+      return { label: "Mark Disbursed", nextStatus: "dispatched" };
+    }
+    if (order.status === "dispatched") {
+      return { label: "Confirm Delivered", nextStatus: "delivered" };
+    }
+    return null;
   }
 
   return (
@@ -99,19 +160,27 @@ export default function ShopOrdersQueuePage({
           }}
         >
           <div>
-            <a
-              href={`/s/${slug}`}
-              style={{ fontSize: "13px", color: "#047857", textDecoration: "none", fontWeight: 600 }}
-            >
-              ← Back to Storefront
-            </a>
+            <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+              <a
+                href={`/s/${slug}`}
+                style={{ fontSize: "13px", color: "#047857", textDecoration: "none", fontWeight: 600 }}
+              >
+                ← Back to Storefront
+              </a>
+              <a
+                href="/#track-order"
+                style={{ fontSize: "13px", color: "#475569", textDecoration: "none", fontWeight: 600 }}
+              >
+                Track Order ↗
+              </a>
+            </div>
             <h1 style={{ fontSize: "20px", fontWeight: 700, margin: "4px 0 0" }}>
               {shopName || "Shop"} — Counter Orders
             </h1>
           </div>
           <button
             type="button"
-            onClick={loadOrders}
+            onClick={() => void loadOrders()}
             style={{
               padding: "8px 12px",
               fontSize: "13px",
@@ -125,6 +194,39 @@ export default function ShopOrdersQueuePage({
             Refresh
           </button>
         </div>
+
+        {statusNotice && (
+          <div
+            style={{
+              backgroundColor: "#ecfdf5",
+              border: "1px solid #059669",
+              color: "#065f46",
+              borderRadius: "10px",
+              padding: "10px 12px",
+              fontSize: "13px",
+              fontWeight: 600,
+              marginBottom: "12px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <span>{statusNotice}</span>
+            <button
+              type="button"
+              onClick={() => setStatusNotice("")}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#065f46",
+                fontWeight: 800,
+                cursor: "pointer",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <p style={{ fontSize: "14px", color: "#64748b" }}>Loading orders...</p>
@@ -144,106 +246,132 @@ export default function ShopOrdersQueuePage({
           </div>
         ) : (
           <div style={{ display: "grid", gap: "12px" }}>
-            {orders.map((order) => (
-              <div
-                key={order.id}
-                style={{
-                  backgroundColor: "#ffffff",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "12px",
-                  padding: "16px",
-                }}
-              >
+            {orders.map((order) => {
+              const nextStep = getNextStepAction(order);
+              const isConfirmedStage = ["paid", "dispatched", "delivered", "completed"].includes(
+                order.status
+              );
+
+              return (
                 <div
+                  key={order.id}
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "8px",
+                    backgroundColor: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "12px",
+                    padding: "16px",
                   }}
                 >
-                  <span style={{ fontWeight: 700, fontSize: "14px" }}>
-                    {order.order_ref}
-                  </span>
-                  <span
+                  <div
                     style={{
-                      fontSize: "11px",
-                      fontWeight: 700,
-                      textTransform: "uppercase",
-                      padding: "3px 8px",
-                      borderRadius: "999px",
-                      backgroundColor:
-                        order.status === "completed" ? "#e2e8f0" : "#ecfdf5",
-                      color:
-                        order.status === "completed" ? "#334155" : "#047857",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "8px",
+                      marginBottom: "8px",
                     }}
                   >
-                    {order.status}
-                  </span>
-                </div>
+                    <span style={{ fontWeight: 700, fontSize: "14px", fontFamily: "monospace" }}>
+                      {order.order_ref}
+                      {order.mpesa_receipt ? ` • ${order.mpesa_receipt}` : ""}
+                    </span>
 
-                <p style={{ fontSize: "13px", color: "#475569", margin: "0 0 8px" }}>
-                  Buyer: <strong>{order.customer_phone}</strong> •{" "}
-                  {order.fulfillment_type === "delivery"
-                    ? `Delivery (${order.delivery_zone}: ${order.delivery_address})`
-                    : "In-Shop Pickup"}
-                </p>
-
-                <ul
-                  style={{
-                    margin: "0 0 10px",
-                    paddingLeft: "18px",
-                    fontSize: "13px",
-                    color: "#0f172a",
-                  }}
-                >
-                  {Array.isArray(order.items) &&
-                    order.items.map((item, idx) => (
-                      <li key={idx}>
-                        {item.qty}x {item.name} — KES{" "}
-                        {(item.qty * item.price_kes).toLocaleString()}
-                      </li>
-                    ))}
-                </ul>
-
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    paddingTop: "10px",
-                    borderTop: "1px solid #f1f5f9",
-                    fontSize: "13px",
-                  }}
-                >
-                  <div>
-                    <span style={{ color: "#64748b" }}>Shop Payout: </span>
-                    <strong style={{ color: "#047857", fontSize: "15px" }}>
-                      KES {Number(order.merchant_payout_kes || order.total_kes).toLocaleString()}
-                    </strong>
-                  </div>
-
-                  {order.status !== "completed" && (
-                    <button
-                      type="button"
-                      onClick={() => markCompleted(order.id)}
+                    <select
+                      value={order.status}
+                      disabled={updatingId === order.id}
+                      onChange={(e) => void updateOrderStatus(order, e.target.value)}
                       style={{
-                        padding: "7px 12px",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: "#0f172a",
-                        color: "#ffffff",
+                        padding: "6px 10px",
+                        borderRadius: "999px",
+                        border: isConfirmedStage
+                          ? "1.5px solid #059669"
+                          : "1px solid #cbd5e1",
+                        backgroundColor: isConfirmedStage ? "#ecfdf5" : "#f8fafc",
+                        color: isConfirmedStage ? "#065f46" : "#0f172a",
+                        fontSize: "11.5px",
+                        fontWeight: 700,
                         cursor: "pointer",
                       }}
                     >
-                      Mark Handed Over
-                    </button>
-                  )}
+                      {ORDER_STATUS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <p style={{ fontSize: "13px", color: "#475569", margin: "0 0 8px" }}>
+                    Buyer: <strong>{order.customer_phone}</strong> •{" "}
+                    {order.fulfillment_type === "delivery"
+                      ? `Delivery (${order.delivery_zone}: ${order.delivery_address})`
+                      : "In-Shop Pickup"}
+                  </p>
+
+                  <ul
+                    style={{
+                      margin: "0 0 10px",
+                      paddingLeft: "18px",
+                      fontSize: "13px",
+                      color: "#0f172a",
+                    }}
+                  >
+                    {Array.isArray(order.items) &&
+                      order.items.map((item, idx) => {
+                        const qty = Number(item.qty ?? item.quantity ?? 1);
+                        const price = Number(item.price_kes ?? item.priceKes ?? 0);
+                        return (
+                          <li key={idx}>
+                            {qty}x {item.name} — KES {(qty * price).toLocaleString()}
+                          </li>
+                        );
+                      })}
+                  </ul>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "8px",
+                      paddingTop: "10px",
+                      borderTop: "1px solid #f1f5f9",
+                      fontSize: "13px",
+                    }}
+                  >
+                    <div>
+                      <span style={{ color: "#64748b" }}>Shop Payout: </span>
+                      <strong style={{ color: "#047857", fontSize: "15px" }}>
+                        KES {Number(order.merchant_payout_kes || order.total_kes).toLocaleString()}
+                      </strong>
+                    </div>
+
+                    {nextStep && (
+                      <button
+                        type="button"
+                        disabled={updatingId === order.id}
+                        onClick={() => void updateOrderStatus(order, nextStep.nextStatus)}
+                        style={{
+                          padding: "7px 14px",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          borderRadius: "8px",
+                          border: "none",
+                          backgroundColor:
+                            nextStep.nextStatus === "paid" ? "#059669" : "#0f172a",
+                          color: "#ffffff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {updatingId === order.id ? "Updating..." : nextStep.label}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
