@@ -6,6 +6,7 @@ interface Shop {
   id: string;
   slug: string;
   name: string;
+  phone: string;
   pickup_location: string;
 }
 
@@ -14,10 +15,58 @@ interface Product {
   name: string;
   slug: string;
   short_description: string | null;
+  full_details: string | null;
+  specs: string[] | Record<string, string> | null;
   price_kes: number;
   category: string | null;
   in_stock: boolean;
+  image_url: string | null;
   shop_id: string | null;
+}
+
+function renderSpecsList(specs: Product["specs"]) {
+  if (!specs) return null;
+  if (Array.isArray(specs) && specs.length > 0) {
+    return (
+      <ul
+        style={{
+          margin: "8px 0 0",
+          paddingLeft: "16px",
+          fontSize: "12px",
+          color: "#334155",
+          display: "grid",
+          gap: "2px",
+        }}
+      >
+        {specs.map((item, idx) => (
+          <li key={idx}>{String(item)}</li>
+        ))}
+      </ul>
+    );
+  }
+  if (typeof specs === "object") {
+    const entries = Object.entries(specs);
+    if (entries.length === 0) return null;
+    return (
+      <ul
+        style={{
+          margin: "8px 0 0",
+          paddingLeft: "16px",
+          fontSize: "12px",
+          color: "#334155",
+          display: "grid",
+          gap: "2px",
+        }}
+      >
+        {entries.map(([k, v]) => (
+          <li key={k}>
+            <strong>{k}:</strong> {String(v)}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return null;
 }
 
 export default function MarketplaceClient({
@@ -29,12 +78,12 @@ export default function MarketplaceClient({
 }) {
   const [selectedShopId, setSelectedShopId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const shopMap = new Map(shops.map((s) => [s.id, s]));
 
   const visibleProducts = products.filter((p) => {
-    const matchesShop =
-      selectedShopId === "all" || p.shop_id === selectedShopId;
+    const matchesShop = selectedShopId === "all" || p.shop_id === selectedShopId;
     const q = searchQuery.toLowerCase().trim();
     const matchesQuery =
       !q ||
@@ -63,7 +112,7 @@ export default function MarketplaceClient({
         }}
       />
 
-      {/* Verified Shops Filter Bar */}
+      {/* Verified Shops Filter */}
       <div>
         <div
           style={{
@@ -75,7 +124,7 @@ export default function MarketplaceClient({
             marginBottom: "8px",
           }}
         >
-          Browse by Verified Shop ({shops.length})
+          Verified Shops ({shops.length})
         </div>
 
         <div style={{ display: "flex", gap: "8px", overflowX: "auto", paddingBottom: "4px" }}>
@@ -120,7 +169,7 @@ export default function MarketplaceClient({
         </div>
       </div>
 
-      {/* Product Feed Across Shops */}
+      {/* Product Cards */}
       {visibleProducts.length === 0 ? (
         <div
           style={{
@@ -140,12 +189,13 @@ export default function MarketplaceClient({
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-            gap: "14px",
+            gap: "16px",
           }}
         >
           {visibleProducts.map((product) => {
             const seller = product.shop_id ? shopMap.get(product.shop_id) : null;
             const shopHref = seller ? `/s/${seller.slug}` : "/s/sokolite-demo";
+            const isExpanded = expandedId === product.id;
 
             return (
               <div
@@ -154,78 +204,154 @@ export default function MarketplaceClient({
                   backgroundColor: "#ffffff",
                   border: "1px solid #e2e8f0",
                   borderRadius: "12px",
-                  padding: "16px",
+                  overflow: "hidden",
                   display: "flex",
                   flexDirection: "column",
                   justifyContent: "space-between",
-                  gap: "12px",
                 }}
               >
                 <div>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "8px",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    <span
+                  {/* Product Image */}
+                  {product.image_url ? (
+                    <img
+                      src={product.image_url}
+                      alt={product.name}
                       style={{
-                        fontSize: "11px",
-                        fontWeight: 600,
+                        width: "100%",
+                        height: "170px",
+                        objectFit: "cover",
+                        display: "block",
+                        backgroundColor: "#f1f5f9",
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: "100%",
+                        height: "130px",
+                        backgroundColor: "#f1f5f9",
                         color: "#64748b",
-                        textTransform: "uppercase",
-                      }}
-                    >
-                      {product.category || "Electrical"}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "11px",
-                        fontWeight: 600,
-                        padding: "2px 8px",
-                        borderRadius: "999px",
-                        backgroundColor: product.in_stock ? "#ecfdf5" : "#fef2f2",
-                        color: product.in_stock ? "#047857" : "#b91c1c",
-                      }}
-                    >
-                      {product.in_stock ? "In Stock" : "Out of Stock"}
-                    </span>
-                  </div>
-
-                  <h2 style={{ fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>
-                    {product.name}
-                  </h2>
-
-                  {product.short_description && (
-                    <p
-                      style={{
-                        fontSize: "13px",
-                        color: "#475569",
-                        margin: "0 0 10px",
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      {product.short_description}
-                    </p>
-                  )}
-
-                  {seller && (
-                    <a
-                      href={shopHref}
-                      style={{
-                        display: "inline-block",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
                         fontSize: "12px",
                         fontWeight: 600,
-                        color: "#047857",
-                        textDecoration: "none",
                       }}
                     >
-                      Sold by {seller.name} ({seller.pickup_location})
-                    </a>
+                      {product.category || "SokoLite Electrical"}
+                    </div>
                   )}
+
+                  <div style={{ padding: "14px 16px 0" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "8px",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 600,
+                          color: "#64748b",
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        {product.category || "Electrical"}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 600,
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          backgroundColor: product.in_stock ? "#ecfdf5" : "#fef2f2",
+                          color: product.in_stock ? "#047857" : "#b91c1c",
+                        }}
+                      >
+                        {product.in_stock ? "In Stock" : "Out of Stock"}
+                      </span>
+                    </div>
+
+                    <h2 style={{ fontSize: "16px", fontWeight: 700, margin: "0 0 6px" }}>
+                      {product.name}
+                    </h2>
+
+                    {product.short_description && (
+                      <p
+                        style={{
+                          fontSize: "13px",
+                          color: "#475569",
+                          margin: "0 0 8px",
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        {product.short_description}
+                      </p>
+                    )}
+
+                    {(product.full_details || product.specs) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedId(isExpanded ? null : product.id)
+                        }
+                        style={{
+                          background: "none",
+                          border: "none",
+                          padding: 0,
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          color: "#0f172a",
+                          textDecoration: "underline",
+                          cursor: "pointer",
+                          marginBottom: "6px",
+                        }}
+                      >
+                        {isExpanded ? "Hide specs & details" : "Specs & details"}
+                      </button>
+                    )}
+
+                    {isExpanded && (
+                      <div
+                        style={{
+                          backgroundColor: "#f8fafc",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "8px",
+                          padding: "10px",
+                          marginBottom: "8px",
+                        }}
+                      >
+                        {product.full_details && (
+                          <p
+                            style={{
+                              fontSize: "12px",
+                              color: "#334155",
+                              margin: 0,
+                              lineHeight: 1.45,
+                            }}
+                          >
+                            {product.full_details}
+                          </p>
+                        )}
+                        {renderSpecsList(product.specs)}
+                      </div>
+                    )}
+
+                    {seller && (
+                      <div style={{ marginTop: "6px", fontSize: "12px", color: "#047857", fontWeight: 600 }}>
+                        <a
+                          href={shopHref}
+                          style={{ color: "#047857", textDecoration: "none" }}
+                        >
+                          {seller.name} • {seller.pickup_location}
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div
@@ -233,7 +359,8 @@ export default function MarketplaceClient({
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    paddingTop: "10px",
+                    padding: "12px 16px 16px",
+                    marginTop: "10px",
                     borderTop: "1px solid #f1f5f9",
                   }}
                 >
@@ -264,4 +391,3 @@ export default function MarketplaceClient({
     </div>
   );
 }
-
