@@ -12,12 +12,16 @@ const supabase = createClient(
 const CART_STORAGE_KEY = 'sokolite_marketplace_cart_v1';
 const WHATSAPP_NUMBER = '254712743498';
 
-const SIGNAL = '#059669';
-const PAPER = '#faf8f5';
+const SIGNAL = '#0b7a4b';
+const AMBER = '#ffb020';
+const PAPER = '#faf7f0';
 const SURFACE = '#ffffff';
-const INK = '#0f172a';
-const INK_MUTED = '#57534e';
-const HAIRLINE = '#e7e5e4';
+const INK = '#0f1b2d';
+const INK_MUTED = '#55607a';
+const HAIRLINE = '#e4dfd2';
+const SHADOW = '0 1px 2px rgba(15,27,45,0.06), 0 8px 24px rgba(15,27,45,0.06)';
+// Add Space Grotesk in app/layout.tsx (next/font/google) and expose it as --font-head
+const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
 
 interface Shop {
   id: string;
@@ -495,12 +499,12 @@ export default function MarketplaceClient({
     <div
       style={{
         display: 'grid',
-        gap: 16,
+        gap: 20,
         width: '100%',
         maxWidth: '100%',
         minWidth: 0,
         boxSizing: 'border-box',
-        paddingBottom: totalItems > 0 ? 84 : 24,
+        paddingBottom: totalItems > 0 ? 104 : 28,
       }}
     >
       {/* Top-Right Collapsible "Track Order" Trigger */}
@@ -736,7 +740,7 @@ export default function MarketplaceClient({
       {/* Search Bar */}
       <input
         type="search"
-        placeholder="Search voltage guards, MPPT controllers, surge extensions, UPS..."
+        placeholder="Search voltage guards, MPPT, UPS…"
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
         style={{
@@ -744,9 +748,11 @@ export default function MarketplaceClient({
           maxWidth: '100%',
           minWidth: 0,
           boxSizing: 'border-box',
-          padding: '11px 14px',
-          fontSize: 13.5,
-          borderRadius: 12,
+          height: 52,
+          padding: '0 20px',
+          fontSize: 15,
+          borderRadius: 26,
+          boxShadow: SHADOW,
           border: `1px solid ${HAIRLINE}`,
           background: SURFACE,
           color: INK,
@@ -816,8 +822,9 @@ export default function MarketplaceClient({
                   width: 224,
                   background: isSelected ? '#f4fbf8' : SURFACE,
                   border: isSelected ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
-                  borderRadius: 14,
-                  padding: '12px 13px',
+                  borderRadius: 20,
+                  padding: '16px',
+                  boxShadow: isSelected ? 'none' : SHADOW,
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
@@ -887,8 +894,9 @@ export default function MarketplaceClient({
                     }
                     style={{
                       flex: 1,
-                      padding: '6px 10px',
-                      fontSize: 11,
+                      minHeight: 40,
+                      padding: '8px 12px',
+                      fontSize: 12.5,
                       fontWeight: 700,
                       borderRadius: 999,
                       border: isSelected ? `1px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
@@ -903,8 +911,11 @@ export default function MarketplaceClient({
                   <a
                     href={`/s/${shop.slug}`}
                     style={{
-                      padding: '6px 10px',
-                      fontSize: 11,
+                      minHeight: 40,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      padding: '8px 14px',
+                      fontSize: 12.5,
                       fontWeight: 700,
                       borderRadius: 999,
                       border: `1px solid ${HAIRLINE}`,
@@ -926,7 +937,7 @@ export default function MarketplaceClient({
       <div
         style={{
           display: 'flex',
-          gap: 6,
+          gap: 8,
           overflowX: 'auto',
           maxWidth: '100%',
           paddingBottom: 4,
@@ -941,15 +952,14 @@ export default function MarketplaceClient({
               onClick={() => setSelectedCategory(cat)}
               style={{
                 flexShrink: 0,
-                padding: '6px 12px',
-                fontSize: 10.5,
-                fontWeight: 700,
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase',
+                minHeight: 44,
+                padding: '0 18px',
+                fontSize: 14,
+                fontWeight: 600,
                 borderRadius: 999,
                 border: active ? `1px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
-                background: active ? '#ecfdf5' : SURFACE,
-                color: active ? '#047857' : INK_MUTED,
+                background: active ? SIGNAL : SURFACE,
+                color: active ? '#ffffff' : INK_MUTED,
                 whiteSpace: 'nowrap',
                 cursor: 'pointer',
               }}
@@ -997,7 +1007,8 @@ export default function MarketplaceClient({
                 style={{
                   background: SURFACE,
                   border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 16,
+                  borderRadius: 24,
+                  boxShadow: SHADOW,
                   overflow: 'hidden',
                   minWidth: 0,
                   maxWidth: '100%',
@@ -1012,7 +1023,7 @@ export default function MarketplaceClient({
                     name={product.name}
                     imageUrl={product.image_url}
                     fullWidth
-                    height={170}
+                    height={200}
                     fit="cover"
                     rounded={0}
                   />
@@ -1053,7 +1064,16 @@ export default function MarketplaceClient({
                       </span>
                     </div>
 
-                    <h2 style={{ fontSize: 15.5, fontWeight: 800, margin: '0 0 4px', color: INK }}>
+                    <h2
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 18,
+                        fontWeight: 700,
+                        margin: '0 0 6px',
+                        color: INK,
+                        lineHeight: 1.2,
+                      }}
+                    >
                       {product.name}
                     </h2>
 
@@ -1140,7 +1160,7 @@ export default function MarketplaceClient({
                     borderTop: `1px solid ${HAIRLINE}`,
                   }}
                 >
-                  <span style={{ fontSize: 15, fontWeight: 800, color: INK }}>
+                  <span style={{ fontFamily: HEAD, fontSize: 19, fontWeight: 700, color: INK }}>
                     KES {Number(product.price_kes).toLocaleString()}
                   </span>
 
@@ -1164,8 +1184,8 @@ export default function MarketplaceClient({
                         type="button"
                         onClick={() => updateQuantity(product.id, -1)}
                         style={{
-                          width: 24,
-                          height: 24,
+                          width: 36,
+                          height: 36,
                           borderRadius: 999,
                           border: `1px solid ${HAIRLINE}`,
                           background: SURFACE,
@@ -1175,15 +1195,22 @@ export default function MarketplaceClient({
                       >
                         −
                       </button>
-                      <span style={{ fontSize: 12.5, fontWeight: 800, minWidth: 16, textAlign: 'center' }}>
+                      <span
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 800,
+                          minWidth: 16,
+                          textAlign: 'center',
+                        }}
+                      >
                         {inCart.quantity}
                       </span>
                       <button
                         type="button"
                         onClick={() => updateQuantity(product.id, 1)}
                         style={{
-                          width: 24,
-                          height: 24,
+                          width: 36,
+                          height: 36,
                           borderRadius: 999,
                           border: 'none',
                           background: SIGNAL,
@@ -1200,11 +1227,10 @@ export default function MarketplaceClient({
                       type="button"
                       onClick={() => addToCart(product)}
                       style={{
-                        padding: '8px 14px',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        letterSpacing: '0.04em',
-                        textTransform: 'uppercase',
+                        minHeight: 44,
+                        padding: '0 20px',
+                        fontSize: 14,
+                        fontWeight: 600,
                         borderRadius: 999,
                         border: 'none',
                         background: SIGNAL,
@@ -1227,13 +1253,16 @@ export default function MarketplaceClient({
         <div
           style={{
             position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
+            bottom: 12,
+            left: 12,
+            right: 12,
+            maxWidth: 936,
+            margin: '0 auto',
             background: INK,
             color: SURFACE,
-            borderTop: '1px solid #1e293b',
-            padding: '12px 16px',
+            borderRadius: 24,
+            boxShadow: '0 12px 32px rgba(15,27,45,0.35)',
+            padding: '12px 14px 12px 20px',
             zIndex: 35,
           }}
         >
@@ -1284,15 +1313,14 @@ export default function MarketplaceClient({
               onClick={() => setIsCheckoutOpen(true)}
               style={{
                 flexShrink: 0,
-                background: SIGNAL,
-                color: '#ffffff',
+                background: AMBER,
+                color: INK,
                 border: 'none',
                 borderRadius: 999,
-                padding: '10px 18px',
-                fontSize: 12,
+                minHeight: 44,
+                padding: '0 20px',
+                fontSize: 14,
                 fontWeight: 700,
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase',
                 cursor: 'pointer',
               }}
             >
@@ -1409,7 +1437,14 @@ export default function MarketplaceClient({
                     >
                       −
                     </button>
-                    <span style={{ fontSize: 12.5, fontWeight: 800, minWidth: 16, textAlign: 'center' }}>
+                    <span
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 800,
+                        minWidth: 16,
+                        textAlign: 'center',
+                      }}
+                    >
                       {item.quantity}
                     </span>
                     <button
