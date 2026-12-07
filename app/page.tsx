@@ -74,18 +74,33 @@ export default async function HomePage() {
               Demo Counter
             </a>
             <a
-              href="/admin/shops"
+              href="/vendor/login"
               style={{
                 padding: '8px 12px',
                 fontSize: '12px',
                 fontWeight: 600,
                 borderRadius: '8px',
-                backgroundColor: '#0f172a',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                textDecoration: 'none',
+              }}
+            >
+              Seller Login
+            </a>
+            <a
+              href="/vendor/signup"
+              style={{
+                padding: '8px 12px',
+                fontSize: '12px',
+                fontWeight: 600,
+                borderRadius: '8px',
+                backgroundColor: '#059669',
                 color: '#ffffff',
                 textDecoration: 'none',
               }}
             >
-              + Add Shop
+              + Open a Shop
             </a>
           </div>
         </div>
