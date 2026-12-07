@@ -13,6 +13,8 @@ interface Product {
   name: string;
   slug: string;
   short_description: string | null;
+  full_details: string | null;
+  specs: string[] | Record<string, string> | null;
   price_kes: number;
   category: string | null;
   in_stock: boolean;
@@ -28,6 +30,51 @@ interface Shop {
   commission_percent: number;
 }
 
+function renderSpecsList(specs: Product["specs"]) {
+  if (!specs) return null;
+  if (Array.isArray(specs) && specs.length > 0) {
+    return (
+      <ul
+        style={{
+          margin: "8px 0 0",
+          paddingLeft: "16px",
+          fontSize: "12px",
+          color: "#334155",
+          display: "grid",
+          gap: "2px",
+        }}
+      >
+        {specs.map((item, idx) => (
+          <li key={idx}>{String(item)}</li>
+        ))}
+      </ul>
+    );
+  }
+  if (typeof specs === "object") {
+    const entries = Object.entries(specs);
+    if (entries.length === 0) return null;
+    return (
+      <ul
+        style={{
+          margin: "8px 0 0",
+          paddingLeft: "16px",
+          fontSize: "12px",
+          color: "#334155",
+          display: "grid",
+          gap: "2px",
+        }}
+      >
+        {entries.map(([k, v]) => (
+          <li key={k}>
+            <strong>{k}:</strong> {String(v)}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return null;
+}
+
 export default function ShopCatalogClient({
   shop,
   products,
@@ -36,6 +83,7 @@ export default function ShopCatalogClient({
   products: Product[];
 }) {
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [customerPhone, setCustomerPhone] = useState("");
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [deliveryZone, setDeliveryZone] = useState("Nairobi CBD");
@@ -120,129 +168,221 @@ export default function ShopCatalogClient({
         alignItems: "start",
       }}
     >
-      {/* Product Cards */}
-      <div style={{ display: "grid", gap: "12px" }}>
+      {/* Product Cards with Images & Specs */}
+      <div style={{ display: "grid", gap: "14px" }}>
         {products.length === 0 && (
           <p style={{ color: "#64748b", fontSize: "14px" }}>
             No items listed in this shop yet.
           </p>
         )}
-        {products.map((product) => (
-          <div
-            key={product.id}
-            style={{
-              backgroundColor: "#ffffff",
-              border: "1px solid #e2e8f0",
-              borderRadius: "12px",
-              padding: "16px",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              gap: "12px",
-            }}
-          >
-            <div>
+        {products.map((product) => {
+          const isExpanded = expandedId === product.id;
+
+          return (
+            <div
+              key={product.id}
+              style={{
+                backgroundColor: "#ffffff",
+                border: "1px solid #e2e8f0",
+                borderRadius: "12px",
+                overflow: "hidden",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div>
+                {product.image_url ? (
+                  <img
+                    src={product.image_url}
+                    alt={product.name}
+                    style={{
+                      width: "100%",
+                      height: "170px",
+                      objectFit: "cover",
+                      display: "block",
+                      backgroundColor: "#f1f5f9",
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: "100%",
+                      height: "120px",
+                      backgroundColor: "#f1f5f9",
+                      color: "#64748b",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {product.category || "SokoLite Electrical"}
+                  </div>
+                )}
+
+                <div style={{ padding: "14px 16px 0" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        color: "#64748b",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.04em",
+                      }}
+                    >
+                      {product.category || "Electrical"}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        padding: "2px 8px",
+                        borderRadius: "999px",
+                        backgroundColor: product.in_stock ? "#ecfdf5" : "#fef2f2",
+                        color: product.in_stock ? "#047857" : "#b91c1c",
+                      }}
+                    >
+                      {product.in_stock ? "In Stock" : "Out of Stock"}
+                    </span>
+                  </div>
+
+                  <h2 style={{ fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>
+                    {product.name}
+                  </h2>
+
+                  {product.short_description && (
+                    <p
+                      style={{
+                        fontSize: "13px",
+                        color: "#475569",
+                        margin: "0 0 8px",
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {product.short_description}
+                    </p>
+                  )}
+
+                  {(product.full_details || product.specs) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedId(isExpanded ? null : product.id)
+                      }
+                      style={{
+                        background: "none",
+                        border: "none",
+                        padding: 0,
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        color: "#0f172a",
+                        textDecoration: "underline",
+                        cursor: "pointer",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      {isExpanded ? "Hide specs & details" : "Specs & details"}
+                    </button>
+                  )}
+
+                  {isExpanded && (
+                    <div
+                      style={{
+                        backgroundColor: "#f8fafc",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "8px",
+                        padding: "10px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      {product.full_details && (
+                        <p
+                          style={{
+                            fontSize: "12px",
+                            color: "#334155",
+                            margin: 0,
+                            lineHeight: 1.45,
+                          }}
+                        >
+                          {product.full_details}
+                        </p>
+                      )}
+                      {renderSpecsList(product.specs)}
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div
                 style={{
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: "8px",
-                  marginBottom: "6px",
+                  padding: "12px 16px 16px",
+                  marginTop: "8px",
+                  borderTop: "1px solid #f1f5f9",
                 }}
               >
-                <span
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 600,
-                    color: "#64748b",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                  }}
-                >
-                  {product.category || "Electrical"}
+                <span style={{ fontSize: "16px", fontWeight: 700 }}>
+                  KES {Number(product.price_kes).toLocaleString()}
                 </span>
-                <span
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 600,
-                    padding: "2px 8px",
-                    borderRadius: "999px",
-                    backgroundColor: product.in_stock ? "#ecfdf5" : "#fef2f2",
-                    color: product.in_stock ? "#047857" : "#b91c1c",
-                  }}
-                >
-                  {product.in_stock ? "In Stock" : "Out of Stock"}
-                </span>
-              </div>
 
-              <h2 style={{ fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>
-                {product.name}
-              </h2>
-              {product.short_description && (
-                <p style={{ fontSize: "13px", color: "#475569", margin: 0, lineHeight: 1.4 }}>
-                  {product.short_description}
-                </p>
-              )}
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                paddingTop: "8px",
-                borderTop: "1px solid #f1f5f9",
-              }}
-            >
-              <span style={{ fontSize: "16px", fontWeight: 700 }}>
-                KES {Number(product.price_kes).toLocaleString()}
-              </span>
-
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                {cart[product.id] ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => removeItem(product.id)}
-                      style={{
-                        width: "30px",
-                        height: "30px",
-                        borderRadius: "6px",
-                        border: "1px solid #cbd5e1",
-                        backgroundColor: "#ffffff",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      -
-                    </button>
-                    <span style={{ fontSize: "14px", fontWeight: 600 }}>
-                      {cart[product.id]}
-                    </span>
-                  </>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={!product.in_stock}
-                  onClick={() => addItem(product.id)}
-                  style={{
-                    padding: "7px 14px",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    borderRadius: "8px",
-                    border: "none",
-                    backgroundColor: product.in_stock ? "#0f172a" : "#94a3b8",
-                    color: "#ffffff",
-                    cursor: product.in_stock ? "pointer" : "not-allowed",
-                  }}
-                >
-                  + Add
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  {cart[product.id] ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(product.id)}
+                        style={{
+                          width: "30px",
+                          height: "30px",
+                          borderRadius: "6px",
+                          border: "1px solid #cbd5e1",
+                          backgroundColor: "#ffffff",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        -
+                      </button>
+                      <span style={{ fontSize: "14px", fontWeight: 600 }}>
+                        {cart[product.id]}
+                      </span>
+                    </>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={!product.in_stock}
+                    onClick={() => addItem(product.id)}
+                    style={{
+                      padding: "7px 14px",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      borderRadius: "8px",
+                      border: "none",
+                      backgroundColor: product.in_stock ? "#0f172a" : "#94a3b8",
+                      color: "#ffffff",
+                      cursor: product.in_stock ? "pointer" : "not-allowed",
+                    }}
+                  >
+                    + Add
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Order Summary & Demo Checkout */}
