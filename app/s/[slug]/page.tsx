@@ -14,10 +14,9 @@ export default async function ShopStorefrontPage({
 }) {
   const { slug } = await params;
 
-  // 1. Fetch active shop by slug
   const { data: shop, error: shopError } = await supabase
     .from("shops")
-    .select("id, slug, name, phone, pickup_location")
+    .select("id, slug, name, phone, pickup_location, commission_percent")
     .eq("slug", slug)
     .eq("is_active", true)
     .single();
@@ -26,16 +25,14 @@ export default async function ShopStorefrontPage({
     notFound();
   }
 
-  // 2. Fetch products belonging only to this shop
   const { data: products } = await supabase
     .from("products")
-    .select("id, name, description, price_kes, image_url, stock_qty")
+    .select("id, name, slug, short_description, price_kes, category, in_stock, image_url")
     .eq("shop_id", shop.id)
-    .order("created_at", { ascending: false });
+    .order("sort_order", { ascending: true });
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Clean Shop Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
         <div className="max-w-4xl mx-auto px-4 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
@@ -56,7 +53,6 @@ export default async function ShopStorefrontPage({
         </div>
       </header>
 
-      {/* Interactive Cart & Demo Checkout */}
       <div className="max-w-4xl mx-auto px-4 py-6">
         <ShopCatalogClient shop={shop} products={products || []} />
       </div>
