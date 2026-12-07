@@ -27,7 +27,9 @@ export default async function ShopStorefrontPage({
 
   const { data: products } = await supabase
     .from("products")
-    .select("id, name, slug, short_description, price_kes, category, in_stock, image_url")
+    .select(
+      "id, name, slug, short_description, full_details, specs, price_kes, category, in_stock, image_url"
+    )
     .eq("shop_id", shop.id)
     .order("sort_order", { ascending: true });
 
@@ -62,21 +64,34 @@ export default async function ShopStorefrontPage({
           }}
         >
           <div>
-            <span
-              style={{
-                fontSize: "11px",
-                fontWeight: 700,
-                textTransform: "uppercase",
-                letterSpacing: "0.06em",
-                color: "#047857",
-                backgroundColor: "#ecfdf5",
-                padding: "3px 8px",
-                borderRadius: "999px",
-              }}
-            >
-              Verified SokoLite Dealer
-            </span>
-            <h1 style={{ fontSize: "20px", fontWeight: 700, margin: "6px 0 2px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+              <a
+                href="/"
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#0f172a",
+                  textDecoration: "none",
+                }}
+              >
+                ← SokoLite
+              </a>
+              <span
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.06em",
+                  color: "#047857",
+                  backgroundColor: "#ecfdf5",
+                  padding: "3px 8px",
+                  borderRadius: "999px",
+                }}
+              >
+                Verified Dealer
+              </span>
+            </div>
+            <h1 style={{ fontSize: "20px", fontWeight: 700, margin: "0 0 2px" }}>
               {shop.name}
             </h1>
             <p style={{ fontSize: "13px", color: "#475569", margin: 0 }}>
