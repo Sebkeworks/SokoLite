@@ -6,20 +6,20 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-export const revalidate = 30; // Refresh catalog every 30 seconds
+export const revalidate = 30;
 
 export default async function HomePage() {
-  // 1. Fetch all active shops
   const { data: shops } = await supabase
     .from("shops")
-    .select("id, slug, name, pickup_location")
+    .select("id, slug, name, phone, pickup_location")
     .eq("is_active", true)
     .order("created_at", { ascending: true });
 
-  // 2. Fetch all products across active shops
   const { data: products } = await supabase
     .from("products")
-    .select("id, name, slug, short_description, price_kes, category, in_stock, shop_id")
+    .select(
+      "id, name, slug, short_description, full_details, specs, price_kes, category, in_stock, image_url, shop_id"
+    )
     .order("sort_order", { ascending: true });
 
   return (
@@ -31,7 +31,6 @@ export default async function HomePage() {
         fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
     >
-      {/* Top Marketplace Header */}
       <header
         style={{
           backgroundColor: "#ffffff",
@@ -53,30 +52,72 @@ export default async function HomePage() {
             gap: "12px",
           }}
         >
-          <div>
-            <h1 style={{ fontSize: "22px", fontWeight: 800, margin: 0, letterSpacing: "-0.02em" }}>
-              SokoLite
-            </h1>
-            <p style={{ fontSize: "13px", color: "#475569", margin: "2px 0 0" }}>
-              Verified Electrical &amp; Solar Dealers in Nairobi
-            </p>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: "34px",
+                height: "34px",
+                borderRadius: "9px",
+                backgroundColor: "#0f172a",
+                color: "#34d399",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontWeight: 800,
+                fontSize: "17px",
+              }}
+            >
+              ⚡
+            </span>
+            <div>
+              <h1
+                style={{
+                  fontSize: "21px",
+                  fontWeight: 800,
+                  margin: 0,
+                  letterSpacing: "-0.02em",
+                }}
+              >
+                SokoLite
+              </h1>
+              <p style={{ fontSize: "12px", color: "#475569", margin: "1px 0 0" }}>
+                Electrical &amp; Solar Marketplace • Nairobi
+              </p>
+            </div>
           </div>
 
-          <a
-            href="/admin/shops"
-            style={{
-              padding: "8px 12px",
-              fontSize: "12px",
-              fontWeight: 600,
-              borderRadius: "8px",
-              border: "1px solid #cbd5e1",
-              backgroundColor: "#ffffff",
-              color: "#0f172a",
-              textDecoration: "none",
-            }}
-          >
-            + List Your Shop
-          </a>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <a
+              href="/s/sokolite-demo"
+              style={{
+                padding: "8px 12px",
+                fontSize: "12px",
+                fontWeight: 600,
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                backgroundColor: "#ffffff",
+                color: "#0f172a",
+                textDecoration: "none",
+              }}
+            >
+              Demo Counter
+            </a>
+            <a
+              href="/admin/shops"
+              style={{
+                padding: "8px 12px",
+                fontSize: "12px",
+                fontWeight: 600,
+                borderRadius: "8px",
+                backgroundColor: "#0f172a",
+                color: "#ffffff",
+                textDecoration: "none",
+              }}
+            >
+              + Add Shop
+            </a>
+          </div>
         </div>
       </header>
 
