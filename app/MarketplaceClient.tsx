@@ -80,14 +80,14 @@ interface TrackedOrder {
 }
 
 const DELIVERY_ZONES: DeliveryZone[] = [
-  { id: 'pickup', label: 'Store Pickup', areas: 'Ready for pickup', feeKes: 0 },
   { id: 'cbd', label: 'Nairobi CBD', areas: 'Town center & CBD stages', feeKes: 100 },
   {
     id: 'inner-nairobi',
-    label: 'Westlands / Kilimani / Upper Hill',
-    areas: 'Parklands, Ngara, Lavington, Kileleshwa',
+    label: 'Westlands / Kilimani',
+    areas: 'Parklands, Ngara, Lavington, Upper Hill',
     feeKes: 150,
   },
+  { id: 'pickup', label: 'Store pickup', areas: 'Ready for pickup', feeKes: 0 },
   {
     id: 'greater-nairobi',
     label: 'Thika Rd / South B & C / Lang’ata',
@@ -193,83 +193,42 @@ function SokoLiteLogo() {
   );
 }
 
-function VoltageGuardGraphic() {
+function VoltageGuardGraphic({ size = 'compact' }: { size?: 'compact' | 'hero' }) {
+  const isHero = size === 'hero';
   return (
     <svg
-      width="104"
-      height="124"
-      viewBox="0 0 104 124"
+      width={isHero ? 168 : 96}
+      height={isHero ? 204 : 116}
+      viewBox="0 0 120 144"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
       style={{ flexShrink: 0 }}
     >
-      <rect
-        x="8"
-        y="6"
-        width="88"
-        height="112"
-        rx="14"
-        fill="#f3efe4"
-      />
-      <rect
-        x="22"
-        y="22"
-        width="60"
-        height="46"
-        rx="6"
-        fill="#0f1b2d"
-      />
-      <circle cx="30" cy="88" r="5" fill="#16a34a" />
-      <circle cx="52" cy="88" r="5" fill="#ffb020" />
-      <circle cx="74" cy="88" r="5" fill="#ef4444" />
+      <rect x="8" y="6" width="104" height="132" rx="18" fill="#f3efe4" />
+      <rect x="24" y="24" width="72" height="54" rx="8" fill="#0f1b2d" />
+      {isHero && (
+        <>
+          <rect x="33" y="34" width="28" height="7" rx="3.5" fill={SIGNAL} />
+          <rect x="33" y="47" width="44" height="16" rx="4" fill={AMBER} />
+        </>
+      )}
+      <circle cx="34" cy="103" r="6.5" fill="#16a34a" />
+      <circle cx="60" cy="103" r="6.5" fill={AMBER} />
+      <circle cx="86" cy="103" r="6.5" fill="#ef4444" />
     </svg>
   );
 }
 
-function renderSpecsList(specs: Product['specs']) {
-  if (!specs) return null;
-  if (Array.isArray(specs) && specs.length > 0) {
-    return (
-      <ul
-        style={{
-          margin: '8px 0 0',
-          paddingLeft: '16px',
-          fontSize: '12px',
-          color: '#334155',
-          display: 'grid',
-          gap: '3px',
-        }}
-      >
-        {specs.map((item, idx) => (
-          <li key={idx}>{String(item)}</li>
-        ))}
-      </ul>
-    );
+function getSpecPills(product: Product): string[] {
+  if (Array.isArray(product.specs) && product.specs.length > 0) {
+    return product.specs.map((s) => String(s)).slice(0, 4);
   }
-  if (typeof specs === 'object') {
-    const entries = Object.entries(specs);
-    if (entries.length === 0) return null;
-    return (
-      <ul
-        style={{
-          margin: '8px 0 0',
-          paddingLeft: '16px',
-          fontSize: '12px',
-          color: '#334155',
-          display: 'grid',
-          gap: '3px',
-        }}
-      >
-        {entries.map(([k, v]) => (
-          <li key={k}>
-            <strong>{k}:</strong> {String(v)}
-          </li>
-        ))}
-      </ul>
-    );
+  if (product.specs && typeof product.specs === 'object') {
+    const vals = Object.values(product.specs).map((v) => String(v)).slice(0, 4);
+    if (vals.length > 0) return vals;
   }
-  return null;
+  return ['30 A', 'Over and under voltage', 'Delay timer'];
 }
 
 export default function MarketplaceClient({
@@ -282,7 +241,8 @@ export default function MarketplaceClient({
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  const [showAllShops, setShowAllShops] = useState(false);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -310,6 +270,9 @@ export default function MarketplaceClient({
   const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
 
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
+  const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const activeProduct = activeProductId ? productMap.get(activeProductId) || null : null;
 
   const productCountByShop = useMemo(() => {
     const counts = new Map<string, number>();
@@ -452,6 +415,8 @@ export default function MarketplaceClient({
   };
 
   const handleShopVoltageGuardsClick = () => {
+    setActiveProductId(null);
+    setIsCheckoutOpen(false);
     setSelectedShopId('all');
     const guardCat =
       categories.find((c) => /protect|guard|surge|power/i.test(c)) || 'All';
@@ -460,7 +425,7 @@ export default function MarketplaceClient({
   };
 
   const activeZone =
-    DELIVERY_ZONES.find((z) => z.id === selectedZoneId) || DELIVERY_ZONES[1];
+    DELIVERY_ZONES.find((z) => z.id === selectedZoneId) || DELIVERY_ZONES[0];
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalKes = cart.reduce(
     (sum, item) => sum + Number(item.product.price_kes) * item.quantity,
@@ -622,6 +587,818 @@ export default function MarketplaceClient({
   }
 
   const primaryShopSlug = shops[0]?.slug || 'sokolite-demo';
+
+  /* =========================================================================
+     1. PRODUCT DETAIL SCREEN (matches inspo 3)
+     ========================================================================= */
+  if (activeProduct) {
+    const seller = activeProduct.shop_id ? shopMap.get(activeProduct.shop_id) : null;
+    const specPills = getSpecPills(activeProduct);
+    const inDetailCart = cart.find((c) => c.product.id === activeProduct.id);
+
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          background: PAPER,
+          color: INK,
+          paddingBottom: 104,
+          width: '100%',
+          boxSizing: 'border-box',
+        }}
+      >
+        {/* Top Navy Hero Stage */}
+        <div
+          style={{
+            position: 'relative',
+            background: INK,
+            minHeight: 330,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '28px 20px',
+          }}
+        >
+          <button
+            type="button"
+            aria-label="Back to products"
+            onClick={() => setActiveProductId(null)}
+            style={{
+              position: 'absolute',
+              top: 18,
+              left: 18,
+              width: 44,
+              height: 44,
+              borderRadius: 999,
+              background: SURFACE,
+              color: INK,
+              border: 'none',
+              fontSize: 20,
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: SHADOW,
+              cursor: 'pointer',
+            }}
+          >
+            ‹
+          </button>
+
+          {activeProduct.image_url ? (
+            <div
+              style={{
+                width: 196,
+                height: 196,
+                borderRadius: 24,
+                overflow: 'hidden',
+                background: '#f3efe4',
+              }}
+            >
+              <ProductImage
+                id={activeProduct.id}
+                name={activeProduct.name}
+                imageUrl={activeProduct.image_url}
+                fullWidth
+                height={196}
+                fit="cover"
+                rounded={0}
+              />
+            </div>
+          ) : (
+            <VoltageGuardGraphic size="hero" />
+          )}
+        </div>
+
+        {/* Product Info Body */}
+        <div
+          style={{
+            maxWidth: 640,
+            margin: '0 auto',
+            padding: '20px 18px 0',
+            display: 'grid',
+            gap: 14,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                color: INK_MUTED,
+              }}
+            >
+              {activeProduct.category || 'POWER PROTECTION'}
+            </span>
+
+            <span
+              style={{
+                fontSize: 12.5,
+                fontWeight: 600,
+                padding: '4px 12px',
+                borderRadius: 999,
+                background: activeProduct.in_stock ? '#e6f4ea' : '#fef2f2',
+                color: activeProduct.in_stock ? SIGNAL : '#b91c1c',
+              }}
+            >
+              {activeProduct.in_stock ? 'In stock' : 'Out of stock'}
+            </span>
+          </div>
+
+          <h1
+            style={{
+              fontFamily: HEAD,
+              fontSize: 28,
+              fontWeight: 700,
+              lineHeight: 1.15,
+              letterSpacing: '-0.02em',
+              margin: 0,
+              color: INK,
+            }}
+          >
+            {activeProduct.name}
+          </h1>
+
+          <p
+            style={{
+              fontSize: 15,
+              lineHeight: 1.48,
+              color: INK_MUTED,
+              margin: 0,
+            }}
+          >
+            {activeProduct.full_details ||
+              activeProduct.short_description ||
+              'Reliable protection for home and commercial electrical equipment.'}
+          </p>
+
+          {/* Spec Pills */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {specPills.map((pill, idx) => (
+              <span
+                key={idx}
+                style={{
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '8px 14px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: INK,
+                }}
+              >
+                {pill}
+              </span>
+            ))}
+          </div>
+
+          {/* Verified Shop Card */}
+          {seller && (
+            <a
+              href={`/s/${seller.slug}`}
+              style={{
+                background: SURFACE,
+                border: `1px solid ${HAIRLINE}`,
+                borderRadius: 20,
+                boxShadow: SHADOW,
+                padding: '14px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 14,
+                textDecoration: 'none',
+                marginTop: 4,
+              }}
+            >
+              <div
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 999,
+                  background: SIGNAL,
+                  color: SURFACE,
+                  fontFamily: HEAD,
+                  fontSize: 18,
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {seller.name.trim().charAt(0).toUpperCase() || 'S'}
+              </div>
+
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    fontFamily: HEAD,
+                    fontSize: 15,
+                    fontWeight: 700,
+                    color: INK,
+                    lineHeight: 1.25,
+                  }}
+                >
+                  {seller.name}
+                </div>
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: INK_MUTED,
+                    marginTop: 2,
+                  }}
+                >
+                  Verified · {seller.pickup_location}
+                </div>
+              </div>
+            </a>
+          )}
+        </div>
+
+        {/* Sticky Bottom Price + Add to bag Bar */}
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            background: SURFACE,
+            borderTop: `1px solid ${HAIRLINE}`,
+            padding: '12px 18px',
+            zIndex: 35,
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 640,
+              margin: '0 auto',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 12, color: INK_MUTED }}>Price</div>
+              <div
+                style={{
+                  fontFamily: HEAD,
+                  fontSize: 20,
+                  fontWeight: 700,
+                  color: INK,
+                  lineHeight: 1.15,
+                }}
+              >
+                KES {Number(activeProduct.price_kes).toLocaleString()}
+              </div>
+            </div>
+
+            {!activeProduct.in_stock ? (
+              <span
+                style={{
+                  padding: '12px 24px',
+                  borderRadius: 999,
+                  background: PAPER,
+                  color: INK_MUTED,
+                  fontSize: 14,
+                  fontWeight: 700,
+                }}
+              >
+                Out of stock
+              </span>
+            ) : inDetailCart ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: PAPER,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 999,
+                    padding: '4px 8px',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => updateQuantity(activeProduct.id, -1)}
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 999,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    −
+                  </button>
+                  <span style={{ fontSize: 14, fontWeight: 700, minWidth: 18, textAlign: 'center' }}>
+                    {inDetailCart.quantity}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateQuantity(activeProduct.id, 1)}
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 999,
+                      border: 'none',
+                      background: SIGNAL,
+                      color: SURFACE,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsCheckoutOpen(true)}
+                  style={{
+                    background: INK,
+                    color: SURFACE,
+                    border: 'none',
+                    borderRadius: 999,
+                    padding: '12px 20px',
+                    fontSize: 14,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Bag ({totalItems})
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  addToCart(activeProduct);
+                }}
+                style={{
+                  background: SIGNAL,
+                  color: SURFACE,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '13px 28px',
+                  fontSize: 15,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Add to bag
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Allow opening bag modal directly from detail screen */}
+        {isCheckoutOpen && renderBagScreen()}
+      </div>
+    );
+  }
+
+  /* =========================================================================
+     2. "YOUR BAG" CHECKOUT SCREEN (matches inspo 1 & 4)
+     ========================================================================= */
+  function renderBagScreen() {
+    const bagZones = DELIVERY_ZONES.slice(0, 3);
+
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          background: PAPER,
+          color: INK,
+          zIndex: 50,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          overflowY: 'auto',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 640,
+            width: '100%',
+            margin: '0 auto',
+            padding: '18px 18px 24px',
+            boxSizing: 'border-box',
+            display: 'grid',
+            gap: 18,
+          }}
+        >
+          {/* Back + "Your bag" Header */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <button
+              type="button"
+              aria-label="Close bag"
+              onClick={() => setIsCheckoutOpen(false)}
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 999,
+                background: SURFACE,
+                border: `1px solid ${HAIRLINE}`,
+                color: INK,
+                fontSize: 18,
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              ‹
+            </button>
+
+            <h2
+              style={{
+                fontFamily: HEAD,
+                fontSize: 22,
+                fontWeight: 700,
+                margin: 0,
+                color: INK,
+              }}
+            >
+              Your bag
+            </h2>
+          </div>
+
+          {/* Bag Items Card */}
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 20,
+              boxShadow: SHADOW,
+              padding: '14px 16px',
+              display: 'grid',
+              gap: 12,
+            }}
+          >
+            {cart.map((item, idx) => {
+              const itemShop = item.product.shop_id
+                ? shopMap.get(item.product.shop_id)
+                : shops[0];
+
+              return (
+                <div
+                  key={item.product.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    paddingBottom: idx < cart.length - 1 ? 12 : 0,
+                    borderBottom:
+                      idx < cart.length - 1 ? `1px solid ${HAIRLINE}` : 'none',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+                    <ProductImage
+                      id={item.product.id}
+                      name={item.product.name}
+                      imageUrl={item.product.image_url}
+                      size={64}
+                      fit="cover"
+                      rounded={14}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontFamily: HEAD,
+                          fontSize: 15,
+                          fontWeight: 700,
+                          color: INK,
+                          lineHeight: 1.25,
+                        }}
+                      >
+                        {item.product.name}
+                      </div>
+                      <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
+                        {itemShop?.name || 'SokoLite Electricals'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Stepper: outlined minus, count, solid green plus */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      aria-label="Decrease quantity"
+                      onClick={() => updateQuantity(item.product.id, -1)}
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 999,
+                        border: `1.5px solid ${HAIRLINE}`,
+                        background: SURFACE,
+                        color: INK,
+                        fontSize: 16,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      −
+                    </button>
+                    <span
+                      style={{
+                        fontSize: 15,
+                        fontWeight: 700,
+                        minWidth: 16,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Increase quantity"
+                      onClick={() => updateQuantity(item.product.id, 1)}
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 999,
+                        border: 'none',
+                        background: SIGNAL,
+                        color: SURFACE,
+                        fontSize: 16,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Delivery Options */}
+          <div>
+            <div
+              style={{
+                fontFamily: HEAD,
+                fontSize: 16,
+                fontWeight: 700,
+                color: INK,
+                marginBottom: 10,
+              }}
+            >
+              Delivery
+            </div>
+
+            <div style={{ display: 'grid', gap: 10 }}>
+              {bagZones.map((zone) => {
+                const selected = zone.id === selectedZoneId;
+                return (
+                  <button
+                    key={zone.id}
+                    type="button"
+                    onClick={() => setSelectedZoneId(zone.id)}
+                    style={{
+                      width: '100%',
+                      background: SURFACE,
+                      border: selected ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                      borderRadius: 16,
+                      padding: '15px 18px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ fontSize: 15, fontWeight: 600, color: INK }}>
+                      {zone.label}
+                    </span>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: INK }}>
+                      {zone.feeKes === 0 ? 'Free' : `KES ${zone.feeKes}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedZoneId !== 'pickup' && (
+              <input
+                type="text"
+                placeholder="Street, building, or stage (optional)"
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  marginTop: 10,
+                  padding: '12px 16px',
+                  borderRadius: 14,
+                  border: `1px solid ${HAIRLINE}`,
+                  background: SURFACE,
+                  fontSize: 14,
+                  color: INK,
+                  outline: 'none',
+                }}
+              />
+            )}
+          </div>
+
+          {/* Pay with Pills */}
+          <div>
+            <div
+              style={{
+                fontFamily: HEAD,
+                fontSize: 16,
+                fontWeight: 700,
+                color: INK,
+                marginBottom: 10,
+              }}
+            >
+              Pay with
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod('mpesa');
+                  setCheckoutError('');
+                }}
+                style={{
+                  background: SURFACE,
+                  border: paymentMethod === 'mpesa' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                  borderRadius: 16,
+                  padding: '15px 16px',
+                  fontSize: 15,
+                  fontWeight: 700,
+                  color: INK,
+                  cursor: 'pointer',
+                }}
+              >
+                M-Pesa
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod('card');
+                  setCheckoutError('');
+                }}
+                style={{
+                  background: SURFACE,
+                  border: paymentMethod === 'card' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                  borderRadius: 16,
+                  padding: '15px 16px',
+                  fontSize: 15,
+                  fontWeight: 700,
+                  color: INK,
+                  cursor: 'pointer',
+                }}
+              >
+                Card
+              </button>
+            </div>
+          </div>
+
+          {/* Payment Contact Input */}
+          <form id="bag-checkout-form" onSubmit={handleCheckoutSubmit} style={{ display: 'grid', gap: 10 }}>
+            {paymentMethod === 'card' ? (
+              <input
+                type="email"
+                required
+                placeholder="Email for card receipt (e.g. buyer@example.com)"
+                value={customerEmail}
+                onChange={(e) => setCustomerEmail(e.target.value)}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '12px 16px',
+                  borderRadius: 14,
+                  border: `1px solid ${HAIRLINE}`,
+                  background: SURFACE,
+                  fontSize: 14,
+                  color: INK,
+                  outline: 'none',
+                }}
+              />
+            ) : (
+              <input
+                type="tel"
+                required
+                placeholder="M-Pesa number (e.g. 0712345678)"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '12px 16px',
+                  borderRadius: 14,
+                  border: `1px solid ${HAIRLINE}`,
+                  background: SURFACE,
+                  fontSize: 14,
+                  color: INK,
+                  outline: 'none',
+                }}
+              />
+            )}
+
+            {checkoutError && (
+              <p style={{ margin: 0, fontSize: 13, color: '#b91c1c' }}>{checkoutError}</p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleWhatsAppOrder}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: '4px 0',
+                fontSize: 13,
+                fontWeight: 600,
+                color: INK_MUTED,
+                textDecoration: 'underline',
+                cursor: 'pointer',
+                justifySelf: 'start',
+              }}
+            >
+              Or send order via WhatsApp
+            </button>
+          </form>
+        </div>
+
+        {/* Bottom Dark Navy Summary Dock */}
+        <div
+          style={{
+            background: INK,
+            color: SURFACE,
+            padding: '18px 18px 22px',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 640,
+              margin: '0 auto',
+              display: 'grid',
+              gap: 14,
+            }}
+          >
+            <div style={{ display: 'grid', gap: 6, fontSize: 14.5 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#cbd5e1' }}>
+                <span>Subtotal</span>
+                <span>KES {subtotalKes.toLocaleString()}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#cbd5e1' }}>
+                <span>Delivery</span>
+                <span>{activeZone.feeKes === 0 ? 'Free' : `KES ${activeZone.feeKes}`}</span>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              form="bag-checkout-form"
+              disabled={loading}
+              style={{
+                width: '100%',
+                background: loading ? '#fcd34d' : AMBER,
+                color: INK,
+                border: 'none',
+                borderRadius: 999,
+                padding: '15px 20px',
+                fontFamily: HEAD,
+                fontSize: 16,
+                fontWeight: 700,
+                cursor: loading ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {loading
+                ? 'Processing...'
+                : paymentMethod === 'card'
+                  ? `Pay with Card · KES ${grandTotalKes.toLocaleString()}`
+                  : `Pay with M-Pesa · KES ${grandTotalKes.toLocaleString()}`}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* =========================================================================
+     3. HOME BROWSE SCREEN (matches inspo 2 + SokoLite Logo)
+     ========================================================================= */
+  const displayedShops = showAllShops ? shops : shops.slice(0, 2);
 
   return (
     <div
@@ -990,7 +1767,7 @@ export default function MarketplaceClient({
             </button>
           </div>
 
-          <VoltageGuardGraphic />
+          <VoltageGuardGraphic size="compact" />
         </section>
 
         {/* Category Pills */}
@@ -1055,7 +1832,10 @@ export default function MarketplaceClient({
 
             <button
               type="button"
-              onClick={() => setSelectedShopId('all')}
+              onClick={() => {
+                setSelectedShopId('all');
+                setShowAllShops((prev) => !prev);
+              }}
               style={{
                 background: 'none',
                 border: 'none',
@@ -1066,7 +1846,7 @@ export default function MarketplaceClient({
                 cursor: 'pointer',
               }}
             >
-              {selectedShopId === 'all' ? 'See all' : `Show all (${shops.length})`}
+              {showAllShops ? 'Show less' : 'See all'}
             </button>
           </div>
 
@@ -1077,7 +1857,7 @@ export default function MarketplaceClient({
               gap: 10,
             }}
           >
-            {shops.slice(0, 2).map((shop) => {
+            {displayedShops.map((shop) => {
               const isSelected = selectedShopId === shop.id;
               const itemCount = productCountByShop.get(shop.id) || 0;
 
@@ -1165,220 +1945,108 @@ export default function MarketplaceClient({
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 10 }}>
-            {visibleProducts.map((product) => {
-              const inCart = cart.find((c) => c.product.id === product.id);
-              const isExpanded = expandedId === product.id;
-
-              return (
+            {visibleProducts.map((product) => (
+              <div
+                key={product.id}
+                onClick={() => setActiveProductId(product.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveProductId(product.id);
+                  }
+                }}
+                style={{
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 18,
+                  boxShadow: SHADOW,
+                  padding: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  cursor: 'pointer',
+                }}
+              >
                 <div
-                  key={product.id}
                   style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 18,
-                    boxShadow: SHADOW,
-                    padding: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    minWidth: 0,
+                    flex: 1,
                   }}
                 >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                    }}
-                  >
+                  <ProductImage
+                    id={product.id}
+                    name={product.name}
+                    imageUrl={product.image_url}
+                    size={72}
+                    fit="cover"
+                    rounded={14}
+                  />
+
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     <div
-                      onClick={() =>
-                        setExpandedId(isExpanded ? null : product.id)
-                      }
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setExpandedId(isExpanded ? null : product.id);
-                        }
-                      }}
                       style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 12,
-                        minWidth: 0,
-                        flex: 1,
-                        cursor: 'pointer',
+                        fontSize: 10,
+                        fontWeight: 700,
+                        letterSpacing: '0.08em',
+                        textTransform: 'uppercase',
+                        color: INK_MUTED,
+                        marginBottom: 2,
                       }}
                     >
-                      <ProductImage
-                        id={product.id}
-                        name={product.name}
-                        imageUrl={product.image_url}
-                        size={72}
-                        fit="cover"
-                        rounded={14}
-                      />
-
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 700,
-                            letterSpacing: '0.08em',
-                            textTransform: 'uppercase',
-                            color: INK_MUTED,
-                            marginBottom: 2,
-                          }}
-                        >
-                          {product.category || 'POWER PROTECTION'}
-                        </div>
-                        <div
-                          style={{
-                            fontFamily: HEAD,
-                            fontSize: 15,
-                            fontWeight: 700,
-                            color: INK,
-                            lineHeight: 1.25,
-                            marginBottom: 2,
-                          }}
-                        >
-                          {product.name}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            color: INK_MUTED,
-                            lineHeight: 1.35,
-                          }}
-                        >
-                          {product.short_description ||
-                            `KES ${Number(product.price_kes).toLocaleString()}`}
-                        </div>
-                      </div>
+                      {product.category || 'POWER PROTECTION'}
                     </div>
-
                     <div
                       style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'flex-end',
-                        gap: 6,
-                        flexShrink: 0,
+                        fontFamily: HEAD,
+                        fontSize: 15,
+                        fontWeight: 700,
+                        color: INK,
+                        lineHeight: 1.25,
+                        marginBottom: 2,
                       }}
                     >
-                      <span
-                        style={{
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          padding: '4px 10px',
-                          borderRadius: 999,
-                          background: product.in_stock ? '#e6f4ea' : '#fef2f2',
-                          color: product.in_stock ? SIGNAL : '#b91c1c',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {product.in_stock ? 'In stock' : 'Out of stock'}
-                      </span>
-
-                      {product.in_stock &&
-                        (inCart ? (
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              background: PAPER,
-                              border: `1px solid ${HAIRLINE}`,
-                              borderRadius: 999,
-                              padding: '1px 4px',
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => updateQuantity(product.id, -1)}
-                              style={{
-                                width: 22,
-                                height: 22,
-                                borderRadius: 999,
-                                border: 'none',
-                                background: SURFACE,
-                                fontWeight: 700,
-                                fontSize: 12,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              −
-                            </button>
-                            <span
-                              style={{
-                                fontSize: 11.5,
-                                fontWeight: 800,
-                                minWidth: 14,
-                                textAlign: 'center',
-                              }}
-                            >
-                              {inCart.quantity}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => updateQuantity(product.id, 1)}
-                              style={{
-                                width: 22,
-                                height: 22,
-                                borderRadius: 999,
-                                border: 'none',
-                                background: SIGNAL,
-                                color: SURFACE,
-                                fontWeight: 700,
-                                fontSize: 12,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              +
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => addToCart(product)}
-                            style={{
-                              background: 'none',
-                              border: `1px solid ${HAIRLINE}`,
-                              borderRadius: 999,
-                              padding: '3px 10px',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              color: INK,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            + Add · KES {Number(product.price_kes).toLocaleString()}
-                          </button>
-                        ))}
+                      {product.name}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: INK_MUTED,
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {product.short_description ||
+                        `KES ${Number(product.price_kes).toLocaleString()}`}
                     </div>
                   </div>
-
-                  {isExpanded && (
-                    <div
-                      style={{
-                        marginTop: 10,
-                        paddingTop: 10,
-                        borderTop: `1px solid ${HAIRLINE}`,
-                        fontSize: 12.5,
-                        color: INK_MUTED,
-                      }}
-                    >
-                      {product.full_details && <p style={{ margin: 0 }}>{product.full_details}</p>}
-                      {renderSpecsList(product.specs)}
-                    </div>
-                  )}
                 </div>
-              );
-            })}
+
+                <span
+                  style={{
+                    flexShrink: 0,
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    background: product.in_stock ? '#e6f4ea' : '#fef2f2',
+                    color: product.in_stock ? SIGNAL : '#b91c1c',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {product.in_stock ? 'In stock' : 'Out of stock'}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>
 
-      {/* Bottom Dock: Switches to Floating Bag Bar when items are in cart */}
+      {/* Bottom Dock: Switches to Bag Trigger when items are in cart */}
       {totalItems > 0 ? (
         <div
           style={{
@@ -1402,18 +2070,7 @@ export default function MarketplaceClient({
               gap: 12,
             }}
           >
-            <div
-              onClick={() => setIsCheckoutOpen(true)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setIsCheckoutOpen(true);
-                }
-              }}
-              style={{ cursor: 'pointer', flex: 1, minWidth: 0 }}
-            >
+            <div>
               <div
                 style={{
                   fontSize: 10.5,
@@ -1438,13 +2095,13 @@ export default function MarketplaceClient({
                 color: INK,
                 border: 'none',
                 borderRadius: 999,
-                padding: '10px 18px',
-                fontSize: 13,
+                padding: '10px 20px',
+                fontSize: 13.5,
                 fontWeight: 700,
                 cursor: 'pointer',
               }}
             >
-              Review &amp; Pay →
+              View bag →
             </button>
           </div>
         </div>
@@ -1531,336 +2188,8 @@ export default function MarketplaceClient({
         </nav>
       )}
 
-      {/* Checkout Drawer */}
-      {isCheckoutOpen && (
-        <div
-          onClick={() => setIsCheckoutOpen(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 27, 45, 0.55)',
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            zIndex: 50,
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: PAPER,
-              width: '100%',
-              maxWidth: 640,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              borderTopLeftRadius: 22,
-              borderTopRightRadius: 22,
-              padding: '20px 20px 28px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 14,
-              }}
-            >
-              <div>
-                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: INK }}>
-                  Your Bag &amp; Checkout
-                </h3>
-                {activeBagShop && (
-                  <p style={{ margin: '2px 0 0', fontSize: 12, color: INK_MUTED }}>
-                    Fulfilled by <strong>{activeBagShop.name}</strong> ({activeBagShop.pickup_location})
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCheckoutOpen(false)}
-                style={{
-                  background: SURFACE,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 999,
-                  width: 30,
-                  height: 30,
-                  cursor: 'pointer',
-                }}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div
-              style={{
-                background: SURFACE,
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 14,
-                padding: '6px 12px',
-                marginBottom: 14,
-              }}
-            >
-              {cart.map((item, idx) => (
-                <div
-                  key={item.product.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: '10px 0',
-                    borderBottom: idx < cart.length - 1 ? `1px solid ${HAIRLINE}` : 'none',
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: INK }}>
-                      {item.product.name}
-                    </div>
-                    <div style={{ fontSize: 11.5, color: INK_MUTED }}>
-                      KES {Number(item.product.price_kes).toLocaleString()} each
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button
-                      type="button"
-                      onClick={() => updateQuantity(item.product.id, -1)}
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: 999,
-                        border: `1px solid ${HAIRLINE}`,
-                        background: PAPER,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      −
-                    </button>
-                    <span
-                      style={{
-                        fontSize: 12.5,
-                        fontWeight: 800,
-                        minWidth: 16,
-                        textAlign: 'center',
-                      }}
-                    >
-                      {item.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQuantity(item.product.id, 1)}
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: 999,
-                        border: 'none',
-                        background: SIGNAL,
-                        color: SURFACE,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
-              {DELIVERY_ZONES.map((zone) => {
-                const selected = zone.id === selectedZoneId;
-                return (
-                  <button
-                    key={zone.id}
-                    type="button"
-                    onClick={() => setSelectedZoneId(zone.id)}
-                    style={{
-                      textAlign: 'left',
-                      padding: '9px 11px',
-                      borderRadius: 12,
-                      border: selected ? `1.5px solid ${INK}` : `1px solid ${HAIRLINE}`,
-                      background: selected ? INK : SURFACE,
-                      color: selected ? SURFACE : INK,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <div style={{ fontSize: 12, fontWeight: 700 }}>{zone.label}</div>
-                    <div style={{ fontSize: 10.5, color: selected ? '#cbd5e1' : INK_MUTED }}>
-                      {zone.feeKes === 0 ? 'Free' : `KES ${zone.feeKes.toLocaleString()}`} •{' '}
-                      {zone.areas}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {selectedZoneId !== 'pickup' && (
-              <input
-                type="text"
-                placeholder="Exact building, street, or stage (optional)"
-                value={deliveryAddress}
-                onChange={(e) => setDeliveryAddress(e.target.value)}
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: SURFACE,
-                  fontSize: 13,
-                  marginBottom: 12,
-                }}
-              />
-            )}
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setPaymentMethod('mpesa');
-                  setCheckoutError('');
-                }}
-                style={{
-                  padding: '9px 12px',
-                  borderRadius: 12,
-                  border: paymentMethod === 'mpesa' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
-                  background: paymentMethod === 'mpesa' ? '#ecfdf5' : SURFACE,
-                  color: paymentMethod === 'mpesa' ? '#065f46' : INK,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                M-Pesa
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPaymentMethod('card');
-                  setCheckoutError('');
-                }}
-                style={{
-                  padding: '9px 12px',
-                  borderRadius: 12,
-                  border: paymentMethod === 'card' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
-                  background: paymentMethod === 'card' ? '#ecfdf5' : SURFACE,
-                  color: paymentMethod === 'card' ? '#065f46' : INK,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Card (Paystack)
-              </button>
-            </div>
-
-            <form onSubmit={handleCheckoutSubmit} style={{ display: 'grid', gap: 10 }}>
-              {paymentMethod === 'card' ? (
-                <>
-                  <input
-                    type="email"
-                    required
-                    placeholder="Email for card receipt (e.g. buyer@example.com)"
-                    value={customerEmail}
-                    onChange={(e) => setCustomerEmail(e.target.value)}
-                    style={{
-                      width: '100%',
-                      boxSizing: 'border-box',
-                      padding: '11px 12px',
-                      borderRadius: 12,
-                      border: `1px solid ${HAIRLINE}`,
-                      background: SURFACE,
-                      fontSize: 14,
-                    }}
-                  />
-                  <input
-                    type="tel"
-                    placeholder="Phone number (optional)"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    style={{
-                      width: '100%',
-                      boxSizing: 'border-box',
-                      padding: '10px 12px',
-                      borderRadius: 12,
-                      border: `1px solid ${HAIRLINE}`,
-                      background: SURFACE,
-                      fontSize: 13.5,
-                    }}
-                  />
-                </>
-              ) : (
-                <input
-                  type="tel"
-                  required
-                  placeholder="M-Pesa Phone (e.g. 0712345678)"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  style={{
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    padding: '11px 12px',
-                    borderRadius: 12,
-                    border: `1px solid ${HAIRLINE}`,
-                    background: SURFACE,
-                    fontSize: 14,
-                  }}
-                />
-              )}
-
-              {checkoutError && (
-                <p style={{ margin: 0, fontSize: 12.5, color: '#b91c1c' }}>{checkoutError}</p>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                style={{
-                  width: '100%',
-                  background: loading ? '#6ee7b7' : SIGNAL,
-                  color: SURFACE,
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: 13,
-                  fontSize: 13,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  cursor: loading ? 'not-allowed' : 'pointer',
-                }}
-              >
-                {loading
-                  ? 'Processing...'
-                  : paymentMethod === 'card'
-                    ? `Pay by Card — KES ${grandTotalKes.toLocaleString()}`
-                    : `Demo Instant Pay — KES ${grandTotalKes.toLocaleString()}`}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleWhatsAppOrder}
-                style={{
-                  width: '100%',
-                  background: SURFACE,
-                  color: INK,
-                  border: `1px solid ${INK}`,
-                  borderRadius: 999,
-                  padding: 11,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  cursor: 'pointer',
-                }}
-              >
-                Order via WhatsApp
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Full-Screen "Your bag" Checkout View */}
+      {isCheckoutOpen && renderBagScreen()}
     </div>
   );
 }
