@@ -482,7 +482,17 @@ export default function MarketplaceClient({
   }
 
   return (
-    <div style={{ display: 'grid', gap: 18, paddingBottom: totalItems > 0 ? 84 : 24 }}>
+    <div
+      style={{
+        display: 'grid',
+        gap: 18,
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+        boxSizing: 'border-box',
+        paddingBottom: totalItems > 0 ? 84 : 24,
+      }}
+    >
       {confirmedOrder && (
         <div
           style={{
@@ -490,6 +500,7 @@ export default function MarketplaceClient({
             border: `1.5px solid ${SIGNAL}`,
             borderRadius: 14,
             padding: 14,
+            minWidth: 0,
           }}
         >
           <div
@@ -571,6 +582,8 @@ export default function MarketplaceClient({
         onChange={(e) => setSearchQuery(e.target.value)}
         style={{
           width: '100%',
+          maxWidth: '100%',
+          minWidth: 0,
           boxSizing: 'border-box',
           padding: '11px 14px',
           fontSize: 13.5,
@@ -583,7 +596,7 @@ export default function MarketplaceClient({
       />
 
       {/* Verified Shops Filter */}
-      <div>
+      <div style={{ minWidth: 0, maxWidth: '100%' }}>
         <div
           style={{
             fontSize: 10,
@@ -596,11 +609,20 @@ export default function MarketplaceClient({
         >
           Verified Shops ({shops.length})
         </div>
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
+        <div
+          style={{
+            display: 'flex',
+            gap: 6,
+            overflowX: 'auto',
+            maxWidth: '100%',
+            paddingBottom: 4,
+          }}
+        >
           <button
             type="button"
             onClick={() => setSelectedShopId('all')}
             style={{
+              flexShrink: 0,
               padding: '7px 14px',
               fontSize: 11,
               fontWeight: 700,
@@ -625,6 +647,7 @@ export default function MarketplaceClient({
                 type="button"
                 onClick={() => setSelectedShopId(shop.id)}
                 style={{
+                  flexShrink: 0,
                   padding: '7px 14px',
                   fontSize: 11,
                   fontWeight: 700,
@@ -646,7 +669,15 @@ export default function MarketplaceClient({
       </div>
 
       {/* Category Pills */}
-      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
+      <div
+        style={{
+          display: 'flex',
+          gap: 6,
+          overflowX: 'auto',
+          maxWidth: '100%',
+          paddingBottom: 4,
+        }}
+      >
         {categories.map((cat) => {
           const active = selectedCategory === cat;
           return (
@@ -655,6 +686,7 @@ export default function MarketplaceClient({
               type="button"
               onClick={() => setSelectedCategory(cat)}
               style={{
+                flexShrink: 0,
                 padding: '6px 12px',
                 fontSize: 10.5,
                 fontWeight: 700,
@@ -693,8 +725,10 @@ export default function MarketplaceClient({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
             gap: 14,
+            width: '100%',
+            minWidth: 0,
           }}
         >
           {visibleProducts.map((product) => {
@@ -711,12 +745,14 @@ export default function MarketplaceClient({
                   border: `1px solid ${HAIRLINE}`,
                   borderRadius: 16,
                   overflow: 'hidden',
+                  minWidth: 0,
+                  maxWidth: '100%',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
                 }}
               >
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <ProductImage
                     id={product.id}
                     name={product.name}
@@ -727,7 +763,7 @@ export default function MarketplaceClient({
                     rounded={0}
                   />
 
-                  <div style={{ padding: '14px 16px 0' }}>
+                  <div style={{ padding: '14px 16px 0', minWidth: 0 }}>
                     <div
                       style={{
                         display: 'flex',
@@ -750,6 +786,7 @@ export default function MarketplaceClient({
                       </span>
                       <span
                         style={{
+                          flexShrink: 0,
                           fontSize: 10.5,
                           fontWeight: 700,
                           padding: '2px 8px',
@@ -941,6 +978,7 @@ export default function MarketplaceClient({
           padding: 16,
           display: 'grid',
           gap: 10,
+          minWidth: 0,
         }}
       >
         <div>
@@ -974,7 +1012,7 @@ export default function MarketplaceClient({
             onChange={(e) => setTrackRefInput(e.target.value)}
             style={{
               flex: 1,
-              minWidth: 200,
+              minWidth: 180,
               padding: '10px 12px',
               borderRadius: 12,
               border: `1px solid ${HAIRLINE}`,
@@ -1090,7 +1128,7 @@ export default function MarketplaceClient({
                   setIsCheckoutOpen(true);
                 }
               }}
-              style={{ cursor: 'pointer', flex: 1 }}
+              style={{ cursor: 'pointer', flex: 1, minWidth: 0 }}
             >
               <div
                 style={{
@@ -1099,6 +1137,9 @@ export default function MarketplaceClient({
                   textTransform: 'uppercase',
                   color: '#94a3b8',
                   fontWeight: 700,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'}
@@ -1113,6 +1154,7 @@ export default function MarketplaceClient({
               type="button"
               onClick={() => setIsCheckoutOpen(true)}
               style={{
+                flexShrink: 0,
                 background: SIGNAL,
                 color: '#ffffff',
                 border: 'none',
