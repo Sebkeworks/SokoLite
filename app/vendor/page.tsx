@@ -522,6 +522,8 @@ export default function VendorDashboardPage() {
   const daysLeft = daysRemaining(
     isPaidPlan ? shop.subscription_ends_at : shop.trial_ends_at
   );
+  const showBillingReminder =
+    !isPaidPlan && daysLeft !== null && daysLeft <= 3;
 
   return (
     <div
@@ -561,6 +563,26 @@ export default function VendorDashboardPage() {
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                resetProductForm();
+                setActiveTab('catalog');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              style={{
+                background: SIGNAL,
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 999,
+                padding: '7px 14px',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              + New Item
+            </button>
             <button
               type="button"
               onClick={() => void loadVendorWorkspace()}
@@ -609,45 +631,55 @@ export default function VendorDashboardPage() {
           </div>
         </header>
 
-        {/* Merchant Plan Status Strip */}
-        <div
-          style={{
-            background: SURFACE,
-            border: `1px solid ${HAIRLINE}`,
-            borderRadius: 12,
-            padding: '10px 14px',
-            marginBottom: 16,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 8,
-            fontSize: 12.5,
-          }}
-        >
-          <span style={{ color: INK_MUTED }}>
-            Storefront Status:{' '}
-            <strong style={{ color: SIGNAL }}>Live on SokoLite</strong>
-          </span>
-          <span
+        {/* Shown only when 3 days or fewer remain in the free trial, or renewal is due */}
+        {showBillingReminder && (
+          <div
             style={{
-              fontWeight: 700,
-              color: isPaidPlan ? '#047857' : '#1d4ed8',
+              background: daysLeft <= 0 ? '#fef2f2' : '#eff6ff',
+              border: `1px solid ${daysLeft <= 0 ? '#fecaca' : '#bfdbfe'}`,
+              borderRadius: 12,
+              padding: '10px 14px',
+              marginBottom: 16,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+              fontSize: 12.5,
+              color: daysLeft <= 0 ? '#991b1b' : '#1e40af',
             }}
           >
-            {isPaidPlan
-              ? `Monthly Plan Active${
-                  daysLeft !== null ? ` (${daysLeft} days remaining)` : ''
-                }`
-              : `Free Trial${
-                  daysLeft !== null
-                    ? daysLeft > 0
-                      ? ` (${daysLeft} days left)`
-                      : ' (Renewal Due)'
-                    : ''
-                } • KES ${Number(shop.monthly_fee_kes ?? 750).toLocaleString()}/mo after`}
-          </span>
-        </div>
+            <span>
+              {daysLeft <= 0
+                ? `Your free trial has ended. Activate your monthly shop plan (KES ${Number(
+                    shop.monthly_fee_kes ?? 750
+                  ).toLocaleString()}/mo) to keep receiving orders.`
+                : `Your free trial ends in ${daysLeft} day${
+                    daysLeft === 1 ? '' : 's'
+                  }. Activate your monthly shop plan (KES ${Number(
+                    shop.monthly_fee_kes ?? 750
+                  ).toLocaleString()}/mo) anytime to avoid interruption.`}
+            </span>
+            <a
+              href={`https://wa.me/254700000000?text=${encodeURIComponent(
+                `Hi SokoLite Admin, I want to activate the monthly plan for ${shop.name} (/s/${shop.slug}).`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                background: SIGNAL,
+                color: '#ffffff',
+                textDecoration: 'none',
+                borderRadius: 999,
+                padding: '6px 12px',
+                fontSize: 11.5,
+                fontWeight: 700,
+              }}
+            >
+              Activate Plan ↗
+            </a>
+          </div>
+        )}
 
         {/* Feedback Banner */}
         {bannerMessage && (
