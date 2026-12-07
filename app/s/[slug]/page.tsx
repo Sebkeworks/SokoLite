@@ -32,28 +32,95 @@ export default async function ShopStorefrontPage({
     .order("sort_order", { ascending: true });
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+    <main
+      style={{
+        minHeight: "100vh",
+        backgroundColor: "#f8fafc",
+        color: "#0f172a",
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      }}
+    >
+      <header
+        style={{
+          backgroundColor: "#ffffff",
+          borderBottom: "1px solid #e2e8f0",
+          position: "sticky",
+          top: 0,
+          zIndex: 10,
+        }}
+      >
+        <div
+          style={{
+            maxWidth: "960px",
+            margin: "0 auto",
+            padding: "16px",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+          }}
+        >
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+            <span
+              style={{
+                fontSize: "11px",
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                color: "#047857",
+                backgroundColor: "#ecfdf5",
+                padding: "3px 8px",
+                borderRadius: "999px",
+              }}
+            >
               Verified SokoLite Dealer
             </span>
-            <h1 className="text-xl font-bold text-slate-900">{shop.name}</h1>
-            <p className="text-sm text-slate-600">{shop.pickup_location}</p>
+            <h1 style={{ fontSize: "20px", fontWeight: 700, margin: "6px 0 2px" }}>
+              {shop.name}
+            </h1>
+            <p style={{ fontSize: "13px", color: "#475569", margin: 0 }}>
+              {shop.pickup_location}
+            </p>
           </div>
-          <a
-            href={`https://wa.me/${shop.phone.replace(/\D/g, "")}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50"
-          >
-            WhatsApp Counter ({shop.phone})
-          </a>
+
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <a
+              href={`https://wa.me/${shop.phone.replace(/\D/g, "")}`}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                padding: "8px 12px",
+                fontSize: "13px",
+                fontWeight: 600,
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                backgroundColor: "#ffffff",
+                color: "#0f172a",
+                textDecoration: "none",
+              }}
+            >
+              WhatsApp Counter
+            </a>
+            <a
+              href={`/s/${shop.slug}/orders`}
+              style={{
+                padding: "8px 12px",
+                fontSize: "13px",
+                fontWeight: 600,
+                borderRadius: "8px",
+                backgroundColor: "#0f172a",
+                color: "#ffffff",
+                textDecoration: "none",
+              }}
+            >
+              Counter Orders →
+            </a>
+          </div>
         </div>
       </header>
 
-      <div className="max-w-4xl mx-auto px-4 py-6">
+      <div style={{ maxWidth: "960px", margin: "0 auto", padding: "20px 16px" }}>
         <ShopCatalogClient shop={shop} products={products || []} />
       </div>
     </main>
