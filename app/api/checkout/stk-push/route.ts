@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
     const deliveryFeeKes = Math.round(Number(body.deliveryFeeKes || 0));
     const deliveryAddress = String(body.deliveryAddress || deliveryZone);
     const items = Array.isArray(body.items) ? body.items : [];
+    const shopId = body.shopId ? String(body.shopId) : null;
 
     if (!formattedPhone) {
       return NextResponse.json(
@@ -166,6 +167,33 @@ export async function POST(req: NextRequest) {
 
     if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
       const subtotalKes = Math.max(0, amountKes - deliveryFeeKes);
+      let feePercent = 4.0;
+
+      if (shopId) {
+        const shopRes = await fetch(
+          `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/shops?id=eq.${encodeURIComponent(
+            shopId
+          )}&select=commission_percent&limit=1`,
+          {
+            headers: {
+              apikey: SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+            },
+          }
+        );
+        if (shopRes.ok) {
+          const shopRows = (await shopRes.json()) as Array<{
+            commission_percent?: number | null;
+          }>;
+          if (shopRows[0]?.commission_percent != null) {
+            feePercent = Number(shopRows[0].commission_percent);
+          }
+        }
+      }
+
+      const platformFeeKes = Math.round((subtotalKes * feePercent) / 100);
+      const merchantPayoutKes = Math.max(0, amountKes - platformFeeKes);
+
       await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/orders`, {
         method: 'POST',
         headers: {
@@ -176,6 +204,7 @@ export async function POST(req: NextRequest) {
         },
         body: JSON.stringify({
           order_ref: checkoutRequestId,
+          shop_id: shopId,
           customer_phone: formattedPhone,
           delivery_zone: deliveryZone,
           delivery_address: deliveryAddress,
@@ -193,6 +222,8 @@ export async function POST(req: NextRequest) {
           ),
           subtotal_kes: subtotalKes,
           total_kes: amountKes,
+          platform_fee_kes: platformFeeKes,
+          merchant_payout_kes: merchantPayoutKes,
           payment_method: 'MPESA',
           status: 'stk_sent',
         }),
