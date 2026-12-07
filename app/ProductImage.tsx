@@ -1,18 +1,18 @@
-"use client";
+'use client';
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from 'react';
 
-const PAPER = "#faf8f5";
-const SURFACE = "#ffffff";
-const INK_MUTED = "#57534e";
-const HAIRLINE = "#e7e5e4";
+const PAPER = '#faf8f5';
+const SURFACE = '#ffffff';
+const INK_MUTED = '#57534e';
+const HAIRLINE = '#e7e5e4';
 
 export function ProductImage({
   id,
   name,
   imageUrl,
   size = 112,
-  fit = "cover",
+  fit = 'cover',
   rounded = 12,
   fullWidth = false,
   height = 170,
@@ -21,7 +21,7 @@ export function ProductImage({
   name: string;
   imageUrl?: string | null;
   size?: number;
-  fit?: "cover" | "contain";
+  fit?: 'cover' | 'contain';
   rounded?: number;
   fullWidth?: boolean;
   height?: number;
@@ -29,7 +29,7 @@ export function ProductImage({
   const candidates = useMemo(() => {
     const list: string[] = [];
     if (imageUrl) list.push(imageUrl);
-    for (const ext of ["jpg", "jpeg", "png", "webp"]) {
+    for (const ext of ['jpg', 'jpeg', 'png', 'webp']) {
       const path = `/images/${id}.${ext}`;
       if (!list.includes(path)) list.push(path);
     }
@@ -43,7 +43,7 @@ export function ProductImage({
   }, [candidates]);
 
   const dimensions: React.CSSProperties = fullWidth
-    ? { width: "100%", height }
+    ? { width: '100%', height }
     : { width: size, height: size, flexShrink: 0 };
 
   if (index >= candidates.length) {
@@ -54,14 +54,14 @@ export function ProductImage({
           borderRadius: rounded,
           border: `1px solid ${HAIRLINE}`,
           background: PAPER,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
           fontSize: 10,
           fontWeight: 700,
-          letterSpacing: "0.08em",
+          letterSpacing: '0.08em',
           color: INK_MUTED,
-          textTransform: "uppercase",
+          textTransform: 'uppercase',
         }}
       >
         SOKOLITE ITEM
@@ -81,7 +81,7 @@ export function ProductImage({
         borderRadius: rounded,
         border: `1px solid ${HAIRLINE}`,
         background: SURFACE,
-        display: "block",
+        display: 'block',
       }}
     />
   );
