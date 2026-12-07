@@ -23,14 +23,6 @@ interface Shop {
   monthly_fee_kes?: number | null;
 }
 
-function slugify(input: string) {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
 function daysRemaining(dateIso?: string | null): number | null {
   if (!dateIso) return null;
   const diff = new Date(dateIso).getTime() - Date.now();
@@ -41,38 +33,12 @@ export default function AdminShopsPage() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [loadingShops, setLoadingShops] = useState(true);
 
-  // New Shop Form State (Hybrid Defaults: 4% order fee + 14-day trial + KES 750/mo)
-  const [shopName, setShopName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [pickupLocation, setPickupLocation] = useState("");
-  const [commission, setCommission] = useState("4.0");
-  const [trialDays, setTrialDays] = useState("14");
-  const [monthlyFeeKes, setMonthlyFeeKes] = useState("750");
-  const [vendorEmail, setVendorEmail] = useState("");
-  const [vendorPassword, setVendorPassword] = useState("");
-  const [creatingShop, setCreatingShop] = useState(false);
-  const [createdShop, setCreatedShop] = useState<Shop | null>(null);
-  const [createdLoginNote, setCreatedLoginNote] = useState<string | null>(null);
-  const [shopError, setShopError] = useState<string | null>(null);
-
   // Existing Shop Login Provisioning State
   const [assignShopId, setAssignShopId] = useState<string | null>(null);
   const [assignEmail, setAssignEmail] = useState("");
   const [assignPassword, setAssignPassword] = useState("");
   const [assigningLogin, setAssigningLogin] = useState(false);
   const [assignMsg, setAssignMsg] = useState<string | null>(null);
-
-  // Add Product Form State
-  const [selectedShopId, setSelectedShopId] = useState("");
-  const [prodName, setProdName] = useState("");
-  const [prodPrice, setProdPrice] = useState("");
-  const [prodCategory, setProdCategory] = useState("Power Protection");
-  const [prodShortDesc, setProdShortDesc] = useState("");
-  const [prodFullDetails, setProdFullDetails] = useState("");
-  const [prodImageUrl, setProdImageUrl] = useState("");
-  const [inStock, setInStock] = useState(true);
-  const [addingProduct, setAddingProduct] = useState(false);
-  const [productMsg, setProductMsg] = useState<string | null>(null);
 
   async function loadShops() {
     setLoadingShops(true);
@@ -83,99 +49,13 @@ export default function AdminShopsPage() {
       )
       .order("created_at", { ascending: false });
 
-    const list = (data as Shop[]) || [];
-    setShops(list);
-    if (list.length > 0 && !selectedShopId) {
-      setSelectedShopId(list[0].id);
-    }
+    setShops((data as Shop[]) || []);
     setLoadingShops(false);
   }
 
   useEffect(() => {
     loadShops();
   }, []);
-
-  async function handleCreateShop(e: React.FormEvent) {
-    e.preventDefault();
-    setShopError(null);
-    setCreatedShop(null);
-    setCreatedLoginNote(null);
-
-    const baseSlug = slugify(shopName);
-    if (!baseSlug) {
-      setShopError("Please enter a valid shop name.");
-      return;
-    }
-
-    if (vendorEmail.trim() && vendorPassword.trim().length < 6) {
-      setShopError("Vendor password must be at least 6 characters.");
-      return;
-    }
-
-    setCreatingShop(true);
-    const finalSlug = `${baseSlug}-${Math.floor(100 + Math.random() * 900)}`;
-    const days = Math.max(1, Number(trialDays) || 14);
-    const trialEndIso = new Date(
-      Date.now() + days * 24 * 60 * 60 * 1000
-    ).toISOString();
-
-    const { data, error } = await supabase
-      .from("shops")
-      .insert({
-        slug: finalSlug,
-        name: shopName.trim(),
-        phone: phone.trim(),
-        pickup_location: pickupLocation.trim(),
-        commission_percent: Math.max(0, Number(commission) || 4.0),
-        plan_type: "trial",
-        trial_ends_at: trialEndIso,
-        monthly_fee_kes: Math.max(0, Number(monthlyFeeKes) || 750),
-        is_active: true,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      setCreatingShop(false);
-      setShopError(error.message);
-      return;
-    }
-
-    const newShop = data as Shop;
-
-    if (vendorEmail.trim() && vendorPassword.trim()) {
-      const loginRes = await fetch("/api/admin/create-vendor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          shopId: newShop.id,
-          shopName: newShop.name,
-          email: vendorEmail.trim(),
-          password: vendorPassword.trim(),
-        }),
-      });
-      const loginJson = await loginRes.json();
-      if (!loginRes.ok) {
-        setCreatedLoginNote(
-          `Shop created, but login setup failed: ${loginJson.error || "Unknown error"}`
-        );
-      } else {
-        setCreatedLoginNote(
-          `Vendor login ready: ${vendorEmail.trim()} (sign in at /vendor/login)`
-        );
-      }
-    }
-
-    setCreatingShop(false);
-    setCreatedShop(newShop);
-    setSelectedShopId(newShop.id);
-    setShopName("");
-    setPhone("");
-    setPickupLocation("");
-    setVendorEmail("");
-    setVendorPassword("");
-    loadShops();
-  }
 
   async function handlePlanAction(
     shop: Shop,
@@ -251,49 +131,11 @@ export default function AdminShopsPage() {
       return;
     }
 
-    setAssignMsg(`Login created for ${shop.name}: ${assignEmail.trim()}`);
+    setAssignMsg(`Login updated for ${shop.name}: ${assignEmail.trim()}`);
     setAssignShopId(null);
     setAssignEmail("");
     setAssignPassword("");
     loadShops();
-  }
-
-  async function handleAddProduct(e: React.FormEvent) {
-    e.preventDefault();
-    setProductMsg(null);
-    if (!selectedShopId || !prodName.trim() || !prodPrice) return;
-
-    setAddingProduct(true);
-    const id = `prod-${Date.now()}`;
-    const slug = `${slugify(prodName)}-${Date.now().toString().slice(-4)}`;
-
-    const { error } = await supabase.from("products").insert({
-      id,
-      shop_id: selectedShopId,
-      name: prodName.trim(),
-      slug,
-      short_description: prodShortDesc.trim() || null,
-      full_details: prodFullDetails.trim() || null,
-      price_kes: Math.round(Number(prodPrice)),
-      category: prodCategory.trim() || "Electrical",
-      in_stock: inStock,
-      image_url: prodImageUrl.trim() || null,
-      sort_order: 10,
-    });
-
-    setAddingProduct(false);
-
-    if (error) {
-      setProductMsg("Error: " + error.message);
-      return;
-    }
-
-    setProdName("");
-    setProdPrice("");
-    setProdShortDesc("");
-    setProdFullDetails("");
-    setProdImageUrl("");
-    setProductMsg("Product added to shop catalog.");
   }
 
   const inputStyle: React.CSSProperties = {
@@ -307,21 +149,6 @@ export default function AdminShopsPage() {
     color: "#0f172a",
   };
 
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    fontSize: "12px",
-    fontWeight: 700,
-    color: "#334155",
-    marginBottom: "5px",
-  };
-
-  const cardStyle: React.CSSProperties = {
-    backgroundColor: "#ffffff",
-    border: "1px solid #e2e8f0",
-    borderRadius: "12px",
-    padding: "18px",
-  };
-
   return (
     <main
       style={{
@@ -332,7 +159,7 @@ export default function AdminShopsPage() {
         padding: "20px 16px",
       }}
     >
-      <div style={{ maxWidth: "760px", margin: "0 auto", display: "grid", gap: "20px" }}>
+      <div style={{ maxWidth: "760px", margin: "0 auto", display: "grid", gap: "18px" }}>
         {/* Top Bar */}
         <div
           style={{
@@ -355,355 +182,45 @@ export default function AdminShopsPage() {
                 href="/admin"
                 style={{ fontSize: "12px", fontWeight: 700, color: "#0f172a", textDecoration: "none" }}
               >
-                Super Admin →
+                Orders &amp; Revenue →
               </a>
               <a
-                href="/vendor/login"
+                href="/vendor/signup"
                 style={{ fontSize: "12px", fontWeight: 700, color: "#475569", textDecoration: "none" }}
               >
-                Vendor Portal ↗
+                Seller Signup Page ↗
               </a>
             </div>
             <h1 style={{ fontSize: "22px", fontWeight: 800, margin: "6px 0 2px" }}>
-              Merchant Onboarding &amp; Hybrid Plans
+              Shops &amp; Subscriptions ({shops.length})
             </h1>
             <p style={{ fontSize: "13px", color: "#475569", margin: 0 }}>
-              4% per-order commission + 14-day free trial + flat monthly shop plan.
+              Manage 14-day trials, monthly plans, shop status, and merchant logins.
             </p>
           </div>
         </div>
 
-        {/* 1. Onboard New Shop Form */}
-        <section style={cardStyle}>
-          <h2 style={{ fontSize: "17px", fontWeight: 700, margin: "0 0 12px" }}>
-            1. Onboard New Electrical Shop
-          </h2>
-
-          <form onSubmit={handleCreateShop} style={{ display: "grid", gap: "12px" }}>
-            <div>
-              <label style={labelStyle}>Shop Name</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Luthuli Power Hub"
-                value={shopName}
-                onChange={(e) => setShopName(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Merchant WhatsApp / SMS Phone</label>
-              <input
-                type="tel"
-                required
-                placeholder="e.g. 254712345678"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Shop Address / Building &amp; Floor</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Luthuli Ave, Ramogi House 1st Flr"
-                value={pickupLocation}
-                onChange={(e) => setPickupLocation(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-                gap: "12px",
-              }}
-            >
-              <div>
-                <label style={labelStyle}>Order Fee (%) — Admin Only</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  max="50"
-                  required
-                  value={commission}
-                  onChange={(e) => setCommission(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-
-              <div>
-                <label style={labelStyle}>Free Trial (Days)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="90"
-                  required
-                  value={trialDays}
-                  onChange={(e) => setTrialDays(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-
-              <div>
-                <label style={labelStyle}>Post-Trial Monthly (KES)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="50"
-                  required
-                  value={monthlyFeeKes}
-                  onChange={(e) => setMonthlyFeeKes(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-                gap: "12px",
-                padding: "12px",
-                borderRadius: "10px",
-                backgroundColor: "#f8fafc",
-                border: "1px solid #e2e8f0",
-              }}
-            >
-              <div>
-                <label style={labelStyle}>Vendor Dashboard Email</label>
-                <input
-                  type="email"
-                  placeholder="merchant@example.com"
-                  value={vendorEmail}
-                  onChange={(e) => setVendorEmail(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-
-              <div>
-                <label style={labelStyle}>Temporary Password (min 6 chars)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. ShopPass2026"
-                  value={vendorPassword}
-                  onChange={(e) => setVendorPassword(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-            </div>
-
-            {shopError && (
-              <p style={{ fontSize: "13px", color: "#b91c1c", margin: 0 }}>{shopError}</p>
-            )}
-
-            <button
-              type="submit"
-              disabled={creatingShop}
-              style={{
-                padding: "11px 16px",
-                fontSize: "14px",
-                fontWeight: 700,
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor: creatingShop ? "#94a3b8" : "#0f172a",
-                color: "#ffffff",
-                cursor: creatingShop ? "not-allowed" : "pointer",
-              }}
-            >
-              {creatingShop
-                ? "Creating Storefront..."
-                : `Create Storefront (${trialDays}d Trial + ${commission}% Fee)`}
-            </button>
-          </form>
-
-          {createdShop && (
-            <div
-              style={{
-                marginTop: "14px",
-                padding: "12px",
-                borderRadius: "10px",
-                backgroundColor: "#ecfdf5",
-                border: "1px solid #a7f3d0",
-                fontSize: "13px",
-                color: "#065f46",
-              }}
-            >
-              <strong>Storefront Created:</strong> {createdShop.name} ({commission}% order fee •{" "}
-              {trialDays} days trial, then KES {Number(monthlyFeeKes).toLocaleString()}/mo)
-              {createdLoginNote && (
-                <div style={{ marginTop: "4px", fontWeight: 600 }}>{createdLoginNote}</div>
-              )}
-              <div style={{ marginTop: "6px", display: "flex", gap: "12px", flexWrap: "wrap" }}>
-                <a
-                  href={`/s/${createdShop.slug}`}
-                  style={{ fontWeight: 700, color: "#047857" }}
-                >
-                  Open /s/{createdShop.slug} →
-                </a>
-                <a
-                  href="/vendor/login"
-                  style={{ fontWeight: 700, color: "#047857" }}
-                >
-                  Open /vendor/login →
-                </a>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* 2. Add Product to Shop Form */}
-        <section style={cardStyle}>
-          <h2 style={{ fontSize: "17px", fontWeight: 700, margin: "0 0 12px" }}>
-            2. Add Electrical Product to a Shop
-          </h2>
-
-          <form onSubmit={handleAddProduct} style={{ display: "grid", gap: "12px" }}>
-            <div>
-              <label style={labelStyle}>Target Shop</label>
-              <select
-                value={selectedShopId}
-                onChange={(e) => setSelectedShopId(e.target.value)}
-                style={inputStyle}
-              >
-                {shops.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} (/s/{s.slug})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-                gap: "12px",
-              }}
-            >
-              <div>
-                <label style={labelStyle}>Product Name</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. 30A Automatic Voltage Guard"
-                  value={prodName}
-                  onChange={(e) => setProdName(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-
-              <div>
-                <label style={labelStyle}>Price (KES)</label>
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  placeholder="e.g. 2200"
-                  value={prodPrice}
-                  onChange={(e) => setProdPrice(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label style={labelStyle}>Category</label>
-              <input
-                type="text"
-                placeholder="Power Protection, Solar & Backup, Surge & Cables..."
-                value={prodCategory}
-                onChange={(e) => setProdCategory(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Short Description</label>
-              <input
-                type="text"
-                placeholder="1-line summary shown on product cards"
-                value={prodShortDesc}
-                onChange={(e) => setProdShortDesc(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Full Details / Specs Notes</label>
-              <textarea
-                rows={2}
-                placeholder="Ratings, warranty, compatibility notes..."
-                value={prodFullDetails}
-                onChange={(e) => setProdFullDetails(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Image URL (e.g. /images/prod-1.jpg or https://...)</label>
-              <input
-                type="text"
-                placeholder="/images/prod-1.jpg"
-                value={prodImageUrl}
-                onChange={(e) => setProdImageUrl(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px" }}>
-              <input
-                type="checkbox"
-                checked={inStock}
-                onChange={(e) => setInStock(e.target.checked)}
-              />
-              In Stock
-            </label>
-
-            {productMsg && (
-              <p style={{ fontSize: "13px", color: "#047857", fontWeight: 600, margin: 0 }}>
-                {productMsg}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={addingProduct || shops.length === 0}
-              style={{
-                padding: "11px 16px",
-                fontSize: "14px",
-                fontWeight: 700,
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor: addingProduct ? "#94a3b8" : "#059669",
-                color: "#ffffff",
-                cursor: addingProduct ? "not-allowed" : "pointer",
-              }}
-            >
-              {addingProduct ? "Saving Product..." : "Add Product to Shop"}
-            </button>
-          </form>
-        </section>
-
-        {/* 3. Active Shops & Hybrid Plan Directory */}
-        <section style={cardStyle}>
-          <h2 style={{ fontSize: "17px", fontWeight: 700, margin: "0 0 12px" }}>
-            Shops, Order Fees &amp; Plan Status ({shops.length})
-          </h2>
-
+        {/* Shops Directory */}
+        <section
+          style={{
+            backgroundColor: "#ffffff",
+            border: "1px solid #e2e8f0",
+            borderRadius: "12px",
+            padding: "18px",
+          }}
+        >
           {assignMsg && (
-            <p style={{ fontSize: "13px", color: "#047857", fontWeight: 600, margin: "0 0 10px" }}>
+            <p style={{ fontSize: "13px", color: "#047857", fontWeight: 600, margin: "0 0 12px" }}>
               {assignMsg}
             </p>
           )}
 
           {loadingShops ? (
             <p style={{ fontSize: "13px", color: "#64748b" }}>Loading shops...</p>
+          ) : shops.length === 0 ? (
+            <p style={{ fontSize: "13px", color: "#64748b" }}>
+              No shops registered yet. Merchants can sign up at /vendor/signup.
+            </p>
           ) : (
             <div style={{ display: "grid", gap: "10px" }}>
               {shops.map((shop) => {
