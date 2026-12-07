@@ -2,10 +2,21 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+
+interface ShopRow {
+  id: string;
+  slug: string;
+  name: string;
+  phone: string;
+  pickup_location: string;
+  commission_percent?: number;
+  is_active?: boolean;
+}
 
 interface ProductRow {
   id: string;
+  shop_id?: string | null;
   name: string;
   slug: string;
   short_description: string;
@@ -21,12 +32,15 @@ interface ProductRow {
 interface OrderItem {
   id?: string;
   name: string;
-  quantity: number;
-  priceKes: number;
+  quantity?: number;
+  qty?: number;
+  priceKes?: number;
+  price_kes?: number;
 }
 
 interface OrderRow {
   id: string;
+  shop_id?: string | null;
   order_ref: string;
   created_at: string;
   customer_phone: string | null;
@@ -36,6 +50,8 @@ interface OrderRow {
   items: OrderItem[] | null;
   subtotal_kes: number;
   total_kes: number;
+  platform_fee_kes?: number | null;
+  merchant_payout_kes?: number | null;
   payment_method: string;
   status: string;
   mpesa_receipt: string | null;
@@ -152,6 +168,8 @@ export default function AdminDashboardPage() {
   const [pinError, setPinError] = useState('');
 
   const [activeTab, setActiveTab] = useState<'orders' | 'catalog'>('orders');
+  const [shops, setShops] = useState<ShopRow[]>([]);
+  const [selectedShopFilter, setSelectedShopFilter] = useState<string>('all');
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -160,6 +178,7 @@ export default function AdminDashboardPage() {
 
   // New / Edit Product Form State
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [productShopId, setProductShopId] = useState<string>('');
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [category, setCategory] = useState('Power Protection');
@@ -170,6 +189,11 @@ export default function AdminDashboardPage() {
   const [imageUrl, setImageUrl] = useState('');
   const [inStock, setInStock] = useState(true);
   const [isSavingProduct, setIsSavingProduct] = useState(false);
+
+  const shopMap = useMemo(
+    () => new Map(shops.map((s) => [s.id, s])),
+    [shops]
+  );
 
   useEffect(() => {
     try {
@@ -191,7 +215,14 @@ export default function AdminDashboardPage() {
     };
 
     try {
-      const [ordersRes, productsRes] = await Promise.all([
+      const [shopsRes, ordersRes, productsRes] = await Promise.all([
+        fetch(
+          `${base}/rest/v1/shops?select=id,slug,name,phone,pickup_location,commission_percent,is_active&order=created_at.asc`,
+          {
+            headers,
+            cache: 'no-store',
+          }
+        ),
         fetch(
           `${base}/rest/v1/orders?select=*&order=created_at.desc&limit=100`,
           {
@@ -208,6 +239,16 @@ export default function AdminDashboardPage() {
         ),
       ]);
 
+      if (shopsRes.ok) {
+        const shopData: unknown = await shopsRes.json();
+        if (Array.isArray(shopData)) {
+          const typedShops = shopData as ShopRow[];
+          setShops(typedShops);
+          if (typedShops.length > 0) {
+            setProductShopId((prev) => prev || typedShops[0].id);
+          }
+        }
+      }
       if (ordersRes.ok) {
         const orderData: unknown = await ordersRes.json();
         if (Array.isArray(orderData)) setOrders(orderData as OrderRow[]);
@@ -228,6 +269,16 @@ export default function AdminDashboardPage() {
       void fetchAllData();
     }
   }, [isUnlocked, fetchAllData]);
+
+  const filteredOrders = useMemo(() => {
+    if (selectedShopFilter === 'all') return orders;
+    return orders.filter((o) => o.shop_id === selectedShopFilter);
+  }, [orders, selectedShopFilter]);
+
+  const filteredProducts = useMemo(() => {
+    if (selectedShopFilter === 'all') return products;
+    return products.filter((p) => p.shop_id === selectedShopFilter);
+  }, [products, selectedShopFilter]);
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -356,6 +407,7 @@ export default function AdminDashboardPage() {
 
   const resetProductForm = () => {
     setEditingProductId(null);
+    setProductShopId(shops[0]?.id || '');
     setName('');
     setSlug('');
     setCategory('Power Protection');
@@ -369,6 +421,7 @@ export default function AdminDashboardPage() {
 
   const startEditingProduct = (prod: ProductRow) => {
     setEditingProductId(prod.id);
+    setProductShopId(prod.shop_id || shops[0]?.id || '');
     setName(prod.name);
     setSlug(prod.slug);
     setCategory(prod.category);
@@ -416,7 +469,10 @@ export default function AdminDashboardPage() {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const payload = {
+    const assignedShopId = productShopId || shops[0]?.id || null;
+
+    const basePayload = {
+      shop_id: assignedShopId,
       name: name.trim(),
       slug: generatedSlug,
       category: category.trim() || 'General',
@@ -427,6 +483,11 @@ export default function AdminDashboardPage() {
       image_url: imageUrl.trim() || null,
       in_stock: inStock,
     };
+
+    // Include explicit text id for new inserts since products.id is text in Supabase
+    const payload = editingProductId
+      ? basePayload
+      : { id: `prod-${Date.now()}`, ...basePayload };
 
     try {
       const base = SUPABASE_URL.replace(/\/$/, '');
@@ -447,7 +508,8 @@ export default function AdminDashboardPage() {
       });
 
       if (!res.ok) {
-        setBannerMessage('Failed to save product.');
+        const errText = await res.text();
+        setBannerMessage(`Failed to save product: ${errText.slice(0, 120)}`);
         return;
       }
 
@@ -605,11 +667,11 @@ export default function AdminDashboardPage() {
               Soko<span style={{ color: SIGNAL }}>Lite</span> Admin
             </div>
             <div style={{ fontSize: 12, color: INK_MUTED }}>
-              Live Orders, Automated SMS/WhatsApp Alerts &amp; Inventory
+              Live Orders, Multi-Shop Catalog &amp; Automated Alerts
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={() => void fetchAllData()}
@@ -625,6 +687,21 @@ export default function AdminDashboardPage() {
             >
               {isLoading ? 'Refreshing...' : '↻ Refresh'}
             </button>
+            <a
+              href="/admin/shops"
+              style={{
+                background: SURFACE,
+                color: INK,
+                border: `1px solid ${HAIRLINE}`,
+                textDecoration: 'none',
+                borderRadius: 999,
+                padding: '7px 14px',
+                fontSize: 11.5,
+                fontWeight: 700,
+              }}
+            >
+              + Shops ({shops.length})
+            </a>
             <a
               href="/"
               style={{
@@ -677,6 +754,65 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
+        {/* Shop Filter Strip */}
+        {shops.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              gap: 6,
+              overflowX: 'auto',
+              paddingBottom: 6,
+              marginBottom: 14,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedShopFilter('all')}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 999,
+                border:
+                  selectedShopFilter === 'all'
+                    ? `1px solid ${SIGNAL}`
+                    : `1px solid ${HAIRLINE}`,
+                background: selectedShopFilter === 'all' ? '#ecfdf5' : SURFACE,
+                color: selectedShopFilter === 'all' ? '#065f46' : INK_MUTED,
+                fontSize: 11,
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                cursor: 'pointer',
+              }}
+            >
+              All Shops
+            </button>
+            {shops.map((shop) => {
+              const active = selectedShopFilter === shop.id;
+              return (
+                <button
+                  key={shop.id}
+                  type="button"
+                  onClick={() => setSelectedShopFilter(shop.id)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    border: active
+                      ? `1px solid ${SIGNAL}`
+                      : `1px solid ${HAIRLINE}`,
+                    background: active ? '#ecfdf5' : SURFACE,
+                    color: active ? '#065f46' : INK_MUTED,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {shop.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Navigation Tabs */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
           <button
@@ -698,7 +834,7 @@ export default function AdminDashboardPage() {
               cursor: 'pointer',
             }}
           >
-            Orders ({orders.length})
+            Orders ({filteredOrders.length})
           </button>
           <button
             type="button"
@@ -719,14 +855,14 @@ export default function AdminDashboardPage() {
               cursor: 'pointer',
             }}
           >
-            Catalog ({products.length})
+            Catalog ({filteredProducts.length})
           </button>
         </div>
 
         {/* ORDERS TAB */}
         {activeTab === 'orders' && (
           <div style={{ display: 'grid', gap: 12 }}>
-            {orders.length === 0 ? (
+            {filteredOrders.length === 0 ? (
               <div
                 style={{
                   background: SURFACE,
@@ -737,10 +873,10 @@ export default function AdminDashboardPage() {
                   color: INK_MUTED,
                 }}
               >
-                No orders recorded yet.
+                No orders recorded for this filter yet.
               </div>
             ) : (
-              orders.map((order) => {
+              filteredOrders.map((order) => {
                 const isPaidOrBeyond = ['paid', 'dispatched', 'delivered'].includes(
                   order.status
                 );
@@ -748,6 +884,9 @@ export default function AdminDashboardPage() {
                   ? order.items
                   : [];
                 const waUrl = buildCustomerWhatsAppUrl(order);
+                const orderShop = order.shop_id
+                  ? shopMap.get(order.shop_id)
+                  : null;
 
                 return (
                   <div
@@ -772,22 +911,47 @@ export default function AdminDashboardPage() {
                       <div>
                         <div
                           style={{
-                            fontSize: 12,
-                            fontFamily: 'monospace',
-                            fontWeight: 800,
-                            color: INK,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap',
                           }}
                         >
-                          {order.order_ref}
-                          {order.mpesa_receipt
-                            ? ` • ${order.mpesa_receipt}`
-                            : ''}
+                          <span
+                            style={{
+                              fontSize: 12,
+                              fontFamily: 'monospace',
+                              fontWeight: 800,
+                              color: INK,
+                            }}
+                          >
+                            {order.order_ref}
+                            {order.mpesa_receipt
+                              ? ` • ${order.mpesa_receipt}`
+                              : ''}
+                          </span>
+                          {orderShop && (
+                            <a
+                              href={`/s/${orderShop.slug}`}
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                background: '#ecfdf5',
+                                color: '#065f46',
+                                textDecoration: 'none',
+                              }}
+                            >
+                              {orderShop.name}
+                            </a>
+                          )}
                         </div>
                         <div
                           style={{
                             fontSize: 12,
                             color: INK_MUTED,
-                            marginTop: 2,
+                            marginTop: 3,
                           }}
                         >
                           {new Date(order.created_at).toLocaleString()} •{' '}
@@ -909,24 +1073,29 @@ export default function AdminDashboardPage() {
                         fontSize: 12.5,
                       }}
                     >
-                      {itemsList.map((item, idx) => (
-                        <div
-                          key={idx}
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            marginBottom: 4,
-                          }}
-                        >
-                          <span>
-                            {item.quantity}× {item.name}
-                          </span>
-                          <strong>
-                            KES{' '}
-                            {(item.priceKes * item.quantity).toLocaleString()}
-                          </strong>
-                        </div>
-                      ))}
+                      {itemsList.map((item, idx) => {
+                        const qty = Number(item.quantity ?? item.qty ?? 1);
+                        const unitPrice = Number(
+                          item.priceKes ?? item.price_kes ?? 0
+                        );
+                        return (
+                          <div
+                            key={idx}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              marginBottom: 4,
+                            }}
+                          >
+                            <span>
+                              {qty}× {item.name}
+                            </span>
+                            <strong>
+                              KES {(unitPrice * qty).toLocaleString()}
+                            </strong>
+                          </div>
+                        );
+                      })}
                       <div
                         style={{
                           borderTop: `1px solid ${HAIRLINE}`,
@@ -934,14 +1103,24 @@ export default function AdminDashboardPage() {
                           marginTop: 6,
                           display: 'flex',
                           justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 8,
                           fontWeight: 800,
                           color: INK,
                         }}
                       >
-                        <span>Total</span>
                         <span>
-                          KES {Number(order.total_kes || 0).toLocaleString()}
+                          Total: KES {Number(order.total_kes || 0).toLocaleString()}
                         </span>
+                        {order.merchant_payout_kes != null && (
+                          <span style={{ color: '#065f46', fontSize: 12 }}>
+                            Shop Payout: KES{' '}
+                            {Number(order.merchant_payout_kes).toLocaleString()}
+                            {order.platform_fee_kes != null
+                              ? ` (Fee: KES ${Number(order.platform_fee_kes).toLocaleString()})`
+                              : ''}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -993,6 +1172,33 @@ export default function AdminDashboardPage() {
                   </button>
                 )}
               </div>
+
+              {shops.length > 0 && (
+                <div>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: INK_MUTED,
+                      marginBottom: 4,
+                    }}
+                  >
+                    Assigned Merchant / Shop *
+                  </label>
+                  <select
+                    value={productShopId}
+                    onChange={(e) => setProductShopId(e.target.value)}
+                    style={inputStyle}
+                  >
+                    {shops.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} (/s/{s.slug})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div
                 style={{
@@ -1145,63 +1351,69 @@ export default function AdminDashboardPage() {
             </form>
 
             <div style={{ display: 'grid', gap: 10 }}>
-              {products.map((prod) => (
-                <div
-                  key={prod.id}
-                  style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 14,
-                    padding: 12,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>
-                      {prod.name}
+              {filteredProducts.map((prod) => {
+                const ownerShop = prod.shop_id
+                  ? shopMap.get(prod.shop_id)
+                  : null;
+                return (
+                  <div
+                    key={prod.id}
+                    style={{
+                      background: SURFACE,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 14,
+                      padding: 12,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 14, fontWeight: 700 }}>
+                        {prod.name}
+                      </div>
+                      <div style={{ fontSize: 12, color: INK_MUTED }}>
+                        {prod.category} • KES {prod.price_kes.toLocaleString()}
+                        {ownerShop ? ` • ${ownerShop.name}` : ''}
+                      </div>
                     </div>
-                    <div style={{ fontSize: 12, color: INK_MUTED }}>
-                      {prod.category} • KES {prod.price_kes.toLocaleString()}
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleStock(prod)}
+                        style={{
+                          background: prod.in_stock ? '#ecfdf5' : '#fef2f2',
+                          color: prod.in_stock ? '#065f46' : '#991b1b',
+                          border: 'none',
+                          borderRadius: 999,
+                          padding: '6px 12px',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {prod.in_stock ? 'In Stock' : 'Sold Out'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEditingProduct(prod)}
+                        style={{
+                          background: PAPER,
+                          border: `1px solid ${HAIRLINE}`,
+                          borderRadius: 999,
+                          padding: '6px 12px',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Edit
+                      </button>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleStock(prod)}
-                      style={{
-                        background: prod.in_stock ? '#ecfdf5' : '#fef2f2',
-                        color: prod.in_stock ? '#065f46' : '#991b1b',
-                        border: 'none',
-                        borderRadius: 999,
-                        padding: '6px 12px',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {prod.in_stock ? 'In Stock' : 'Sold Out'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startEditingProduct(prod)}
-                      style={{
-                        background: PAPER,
-                        border: `1px solid ${HAIRLINE}`,
-                        borderRadius: 999,
-                        padding: '6px 12px',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Edit
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
