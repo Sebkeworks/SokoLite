@@ -112,64 +112,130 @@ export default function ShopCatalogClient({
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-      {/* Product Grid */}
-      <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))",
+        gap: "20px",
+        alignItems: "start",
+      }}
+    >
+      {/* Product Cards */}
+      <div style={{ display: "grid", gap: "12px" }}>
         {products.length === 0 && (
-          <p className="text-slate-500 text-sm col-span-full">
+          <p style={{ color: "#64748b", fontSize: "14px" }}>
             No items listed in this shop yet.
           </p>
         )}
         {products.map((product) => (
           <div
             key={product.id}
-            className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between"
+            style={{
+              backgroundColor: "#ffffff",
+              border: "1px solid #e2e8f0",
+              borderRadius: "12px",
+              padding: "16px",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              gap: "12px",
+            }}
           >
             <div>
-              <div className="flex items-center justify-between gap-2">
-                {product.category && (
-                  <span className="text-[11px] font-medium text-slate-500 uppercase">
-                    {product.category}
-                  </span>
-                )}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  marginBottom: "6px",
+                }}
+              >
                 <span
-                  className={`text-[11px] font-semibold ${
-                    product.in_stock ? "text-emerald-700" : "text-rose-600"
-                  }`}
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 600,
+                    color: "#64748b",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                  }}
+                >
+                  {product.category || "Electrical"}
+                </span>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 600,
+                    padding: "2px 8px",
+                    borderRadius: "999px",
+                    backgroundColor: product.in_stock ? "#ecfdf5" : "#fef2f2",
+                    color: product.in_stock ? "#047857" : "#b91c1c",
+                  }}
                 >
                   {product.in_stock ? "In Stock" : "Out of Stock"}
                 </span>
               </div>
-              <h2 className="font-semibold text-slate-900 mt-1">{product.name}</h2>
+
+              <h2 style={{ fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>
+                {product.name}
+              </h2>
               {product.short_description && (
-                <p className="text-xs text-slate-500 mt-1">
+                <p style={{ fontSize: "13px", color: "#475569", margin: 0, lineHeight: 1.4 }}>
                   {product.short_description}
                 </p>
               )}
             </div>
 
-            <div className="mt-4 flex items-center justify-between">
-              <span className="font-bold text-slate-900">
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingTop: "8px",
+                borderTop: "1px solid #f1f5f9",
+              }}
+            >
+              <span style={{ fontSize: "16px", fontWeight: 700 }}>
                 KES {Number(product.price_kes).toLocaleString()}
               </span>
-              <div className="flex items-center gap-2">
+
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 {cart[product.id] ? (
                   <>
                     <button
                       type="button"
                       onClick={() => removeItem(product.id)}
-                      className="w-7 h-7 rounded-md border border-slate-300 font-bold"
+                      style={{
+                        width: "30px",
+                        height: "30px",
+                        borderRadius: "6px",
+                        border: "1px solid #cbd5e1",
+                        backgroundColor: "#ffffff",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
                     >
                       -
                     </button>
-                    <span className="text-sm font-medium">{cart[product.id]}</span>
+                    <span style={{ fontSize: "14px", fontWeight: 600 }}>
+                      {cart[product.id]}
+                    </span>
                   </>
                 ) : null}
                 <button
                   type="button"
                   disabled={!product.in_stock}
                   onClick={() => addItem(product.id)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40"
+                  style={{
+                    padding: "7px 14px",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: product.in_stock ? "#0f172a" : "#94a3b8",
+                    color: "#ffffff",
+                    cursor: product.in_stock ? "pointer" : "not-allowed",
+                  }}
                 >
                   + Add
                 </button>
@@ -179,40 +245,104 @@ export default function ShopCatalogClient({
         ))}
       </div>
 
-      {/* Checkout Sidebar */}
-      <aside className="bg-white border border-slate-200 rounded-xl p-4 h-fit">
-        <h3 className="font-bold text-slate-900 border-b border-slate-100 pb-2">
+      {/* Order Summary & Demo Checkout */}
+      <aside
+        style={{
+          backgroundColor: "#ffffff",
+          border: "1px solid #e2e8f0",
+          borderRadius: "12px",
+          padding: "16px",
+        }}
+      >
+        <h3
+          style={{
+            fontSize: "16px",
+            fontWeight: 700,
+            margin: "0 0 12px",
+            paddingBottom: "8px",
+            borderBottom: "1px solid #f1f5f9",
+          }}
+        >
           Order Summary
         </h3>
 
         {orderRef ? (
-          <div className="mt-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">
-            <p className="font-bold">Payment Confirmed ({orderRef})</p>
-            <p className="mt-1 text-xs">
-              Order logged to {shop.name}&apos;s counter queue.
+          <div
+            style={{
+              padding: "14px",
+              borderRadius: "10px",
+              backgroundColor: "#ecfdf5",
+              border: "1px solid #a7f3d0",
+              color: "#065f46",
+              fontSize: "13px",
+            }}
+          >
+            <p style={{ fontWeight: 700, margin: "0 0 4px" }}>
+              Payment Confirmed ({orderRef})
             </p>
-            <button
-              type="button"
-              onClick={() => setOrderRef(null)}
-              className="mt-3 text-xs underline font-semibold"
-            >
-              Place another order
-            </button>
+            <p style={{ margin: "0 0 12px" }}>
+              Order sent to {shop.name}&apos;s counter dashboard.
+            </p>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <a
+                href={`/s/${shop.slug}/orders`}
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: "6px",
+                  backgroundColor: "#047857",
+                  color: "#ffffff",
+                  textDecoration: "none",
+                  fontWeight: 600,
+                  fontSize: "12px",
+                }}
+              >
+                View Counter Queue →
+              </a>
+              <button
+                type="button"
+                onClick={() => setOrderRef(null)}
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: "6px",
+                  border: "1px solid #047857",
+                  backgroundColor: "#ffffff",
+                  color: "#047857",
+                  fontWeight: 600,
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                New Order
+              </button>
+            </div>
           </div>
         ) : (
-          <form onSubmit={handleDemoCheckout} className="mt-3 space-y-3">
+          <form onSubmit={handleDemoCheckout} style={{ display: "grid", gap: "12px" }}>
             {cartItems.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Select electrical items to start an order.
+              <p style={{ fontSize: "13px", color: "#64748b", margin: 0 }}>
+                Tap + Add on any electrical item to test checkout.
               </p>
             ) : (
-              <ul className="space-y-1 text-xs text-slate-700 border-b border-slate-100 pb-2">
+              <ul
+                style={{
+                  listStyle: "none",
+                  padding: "0 0 8px",
+                  margin: 0,
+                  borderBottom: "1px solid #f1f5f9",
+                  display: "grid",
+                  gap: "6px",
+                  fontSize: "13px",
+                }}
+              >
                 {cartItems.map((item) => (
-                  <li key={item.id} className="flex justify-between">
+                  <li
+                    key={item.id}
+                    style={{ display: "flex", justifyContent: "space-between" }}
+                  >
                     <span>
                       {item.qty}x {item.name}
                     </span>
-                    <span>
+                    <span style={{ fontWeight: 600 }}>
                       KES {(item.qty * item.price_kes).toLocaleString()}
                     </span>
                   </li>
@@ -220,43 +350,64 @@ export default function ShopCatalogClient({
               </ul>
             )}
 
-            <div className="space-y-1 text-xs text-slate-600">
-              <div className="flex justify-between">
+            <div style={{ display: "grid", gap: "4px", fontSize: "13px", color: "#475569" }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>Subtotal</span>
                 <span>KES {subtotalKes.toLocaleString()}</span>
               </div>
               {fulfillment === "delivery" && (
-                <div className="flex justify-between">
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
                   <span>Nairobi Rider Fee</span>
                   <span>KES {deliveryFeeKes.toLocaleString()}</span>
                 </div>
               )}
-              <div className="flex justify-between font-bold text-sm text-slate-900 pt-1">
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontWeight: 700,
+                  fontSize: "15px",
+                  color: "#0f172a",
+                  paddingTop: "4px",
+                }}
+              >
                 <span>Total</span>
                 <span>KES {totalKes.toLocaleString()}</span>
               </div>
             </div>
 
-            <div className="flex gap-2 text-xs">
+            <div style={{ display: "flex", gap: "8px" }}>
               <button
                 type="button"
                 onClick={() => setFulfillment("pickup")}
-                className={`flex-1 py-1.5 rounded-md border font-medium ${
-                  fulfillment === "pickup"
-                    ? "bg-slate-900 text-white border-slate-900"
-                    : "bg-white text-slate-700 border-slate-300"
-                }`}
+                style={{
+                  flex: 1,
+                  padding: "8px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  backgroundColor: fulfillment === "pickup" ? "#0f172a" : "#ffffff",
+                  color: fulfillment === "pickup" ? "#ffffff" : "#334155",
+                  cursor: "pointer",
+                }}
               >
                 Shop Pickup
               </button>
               <button
                 type="button"
                 onClick={() => setFulfillment("delivery")}
-                className={`flex-1 py-1.5 rounded-md border font-medium ${
-                  fulfillment === "delivery"
-                    ? "bg-slate-900 text-white border-slate-900"
-                    : "bg-white text-slate-700 border-slate-300"
-                }`}
+                style={{
+                  flex: 1,
+                  padding: "8px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  backgroundColor: fulfillment === "delivery" ? "#0f172a" : "#ffffff",
+                  color: fulfillment === "delivery" ? "#ffffff" : "#334155",
+                  cursor: "pointer",
+                }}
               >
                 Rider Delivery
               </button>
@@ -267,7 +418,14 @@ export default function ShopCatalogClient({
                 <select
                   value={deliveryZone}
                   onChange={(e) => setDeliveryZone(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  style={{
+                    width: "100%",
+                    padding: "9px 10px",
+                    fontSize: "13px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "8px",
+                    backgroundColor: "#ffffff",
+                  }}
                 >
                   <option value="Nairobi CBD">Nairobi CBD</option>
                   <option value="Westlands / Parklands">Westlands / Parklands</option>
@@ -282,7 +440,14 @@ export default function ShopCatalogClient({
                   placeholder="Building / Street / Landmark"
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "9px 10px",
+                    fontSize: "13px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "8px",
+                  }}
                 />
               </>
             )}
@@ -293,13 +458,30 @@ export default function ShopCatalogClient({
               placeholder="M-Pesa Phone (e.g. 0712345678)"
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                padding: "9px 10px",
+                fontSize: "13px",
+                border: "1px solid #cbd5e1",
+                borderRadius: "8px",
+              }}
             />
 
             <button
               type="submit"
               disabled={!cartItems.length || loading}
-              className="w-full py-2.5 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+              style={{
+                width: "100%",
+                padding: "11px",
+                fontSize: "14px",
+                fontWeight: 700,
+                borderRadius: "8px",
+                border: "none",
+                backgroundColor: !cartItems.length || loading ? "#94a3b8" : "#059669",
+                color: "#ffffff",
+                cursor: !cartItems.length || loading ? "not-allowed" : "pointer",
+              }}
             >
               {loading
                 ? "Processing..."
