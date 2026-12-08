@@ -46,7 +46,6 @@ export default function MarketplaceClient({
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
-  const [ownedShopSlug, setOwnedShopSlug] = useState<string | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -123,38 +122,6 @@ export default function MarketplaceClient({
   };
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function loadOwnedShop() {
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (!user?.id || cancelled) return;
-
-        const { data } = await supabase
-          .from('shops')
-          .select('slug')
-          .eq('owner_id', user.id)
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-
-        if (!cancelled && data?.slug) {
-          setOwnedShopSlug(String(data.slug));
-        }
-      } catch {
-        // Ignore session lookup errors
-      }
-    }
-
-    void loadOwnedShop();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
     try {
       const saved = window.localStorage.getItem(CART_STORAGE_KEY);
       if (saved) {
@@ -216,6 +183,7 @@ export default function MarketplaceClient({
     visibleProducts.length - paginatedProducts.length
   );
 
+  const primaryShopSlug = shops[0]?.slug || 'sokolite-demo';
   const activeBagShopId = cart[0]?.product.shop_id || null;
   const activeBagShop = activeBagShopId
     ? shopMap.get(activeBagShopId) || shops[0] || null
@@ -277,42 +245,6 @@ export default function MarketplaceClient({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const resolveSellDestination = async () => {
-    if (ownedShopSlug) {
-      return `/s/${ownedShopSlug}/orders`;
-    }
-
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user?.id) {
-        const { data } = await supabase
-          .from('shops')
-          .select('slug')
-          .eq('owner_id', user.id)
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-
-        if (data?.slug) {
-          setOwnedShopSlug(String(data.slug));
-          return `/s/${String(data.slug)}/orders`;
-        }
-      }
-    } catch {
-      // Fall back below
-    }
-
-    const contextSlug =
-      activeShopFilter?.slug ||
-      activeBagShop?.slug ||
-      confirmedOrder?.shopSlug ||
-      null;
-
-    return contextSlug ? `/s/${contextSlug}/orders` : '/vendor';
-  };
-
   const handleTabClick = (tab: BottomTab) => {
     setActiveProductId(null);
     setActiveTab(tab);
@@ -340,10 +272,7 @@ export default function MarketplaceClient({
     }
 
     if (tab === 'sell') {
-      void (async () => {
-        const dest = await resolveSellDestination();
-        window.location.href = dest;
-      })();
+      window.location.href = `/s/${primaryShopSlug}/orders`;
     }
   };
 
@@ -462,6 +391,9 @@ export default function MarketplaceClient({
     );
   }
 
+  /* =========================================================================
+     1. PRODUCT DETAIL VIEW
+     ========================================================================= */
   if (activeProduct) {
     const seller = activeProduct.shop_id ? shopMap.get(activeProduct.shop_id) || null : null;
     const inDetailCart = cart.find((c) => c.product.id === activeProduct.id);
@@ -503,6 +435,9 @@ export default function MarketplaceClient({
     );
   }
 
+  /* =========================================================================
+     2. MAIN SHELL ("Browse", "Shops", "Orders")
+     ========================================================================= */
   const featuredShops = shops.slice(0, 2);
 
   return (
@@ -793,6 +728,7 @@ export default function MarketplaceClient({
               </div>
             )}
 
+            {/* Search Input Pill */}
             <div
               style={{
                 position: 'relative',
@@ -853,6 +789,7 @@ export default function MarketplaceClient({
               )}
             </div>
 
+            {/* Interactive Auto-Sliding Promo Ad Carousel */}
             {!activeShopFilter && (
               <PromoCarousel
                 slides={promoSlides}
@@ -860,6 +797,7 @@ export default function MarketplaceClient({
               />
             )}
 
+            {/* Category Pills */}
             <div
               style={{
                 display: 'flex',
@@ -898,6 +836,7 @@ export default function MarketplaceClient({
               })}
             </div>
 
+            {/* Verified Shops Preview Row */}
             <section>
               <div
                 style={{
@@ -1022,6 +961,7 @@ export default function MarketplaceClient({
               </div>
             </section>
 
+            {/* Catalog Count Header */}
             <div
               style={{
                 display: 'flex',
@@ -1055,6 +995,7 @@ export default function MarketplaceClient({
               )}
             </div>
 
+            {/* Product Cards */}
             {visibleProducts.length === 0 ? (
               <div
                 style={{
