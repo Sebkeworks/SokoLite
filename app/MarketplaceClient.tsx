@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ProductImage } from './ProductImage';
+import { SokoLiteLogo } from './SokoLiteLogo';
 import {
   AMBER,
   BlueVerifiedTick,
@@ -31,51 +32,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
-
-function SokoLiteBrandMark({ size = 40 }: { size?: number }) {
-  return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        borderRadius: 12,
-        background: SURFACE,
-        border: `1px solid ${HAIRLINE}`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-        boxShadow: '0 1px 2px rgba(15,27,45,0.05)',
-      }}
-    >
-      <svg
-        width={Math.round(size * 0.65)}
-        height={Math.round(size * 0.65)}
-        viewBox="0 0 28 28"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <path
-          d="M3 5H6.5L9.2 17.5H21.5L24 9.5H13.5"
-          stroke={INK}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M11 13L18.5 6.5M18.5 6.5H14M18.5 6.5V11"
-          stroke={SIGNAL}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="10.5" cy="21.5" r="2" fill={INK} />
-        <circle cx="20" cy="21.5" r="2" fill={SIGNAL} />
-      </svg>
-    </div>
-  );
-}
 
 export default function MarketplaceClient({
   shops,
@@ -507,13 +463,13 @@ export default function MarketplaceClient({
           minWidth: 0,
         }}
       >
-        {/* Unified Top Header: Logo + Track Order on the exact same row, scrolling with the page */}
+        {/* Merged Header: Existing SokoLiteLogo + Seller Login & Track order on the top-right */}
         <header
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 12,
+            gap: 10,
           }}
         >
           <div
@@ -527,65 +483,62 @@ export default function MarketplaceClient({
               }
             }}
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
               cursor: 'pointer',
               minWidth: 0,
+              flex: 1,
             }}
           >
-            <SokoLiteBrandMark size={40} />
-            <div style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontFamily: HEAD,
-                  fontSize: 22,
-                  fontWeight: 800,
-                  letterSpacing: '-0.03em',
-                  lineHeight: 1.05,
-                  color: INK,
-                }}
-              >
-                Soko<span style={{ color: SIGNAL }}>Lite</span>
-              </div>
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: INK_MUTED,
-                  marginTop: 2,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                Electrical &amp; Solar · Nairobi
-              </div>
-            </div>
+            <SokoLiteLogo subtitle="Electrical & Solar Marketplace • Nairobi" />
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              const nextOpen = !isTrackOpen;
-              setIsTrackOpen(nextOpen);
-              setActiveTab(nextOpen ? 'orders' : 'browse');
-              setTrackingError('');
-            }}
+          <div
             style={{
-              background: isTrackOpen ? '#ecfdf5' : SURFACE,
-              color: isTrackOpen ? SIGNAL : INK,
-              border: isTrackOpen ? `1.5px solid ${SIGNAL}` : `1.5px solid ${INK}`,
-              borderRadius: 999,
-              padding: '8px 16px',
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
               flexShrink: 0,
             }}
           >
-            {isTrackOpen ? 'Close track' : 'Track order'}
-          </button>
+            <a
+              href="/vendor/login"
+              style={{
+                background: SURFACE,
+                color: INK,
+                border: `1px solid ${HAIRLINE}`,
+                borderRadius: 999,
+                padding: '7px 12px',
+                fontSize: 12,
+                fontWeight: 600,
+                textDecoration: 'none',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Seller Login
+            </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                const nextOpen = !isTrackOpen;
+                setIsTrackOpen(nextOpen);
+                setActiveTab(nextOpen ? 'orders' : 'browse');
+                setTrackingError('');
+              }}
+              style={{
+                background: isTrackOpen ? '#ecfdf5' : SURFACE,
+                color: isTrackOpen ? SIGNAL : INK,
+                border: isTrackOpen ? `1.5px solid ${SIGNAL}` : `1.5px solid ${INK}`,
+                borderRadius: 999,
+                padding: '7px 14px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {isTrackOpen ? 'Close track' : 'Track order'}
+            </button>
+          </div>
         </header>
 
         {activeTab === 'shops' ? (
@@ -1226,17 +1179,17 @@ export default function MarketplaceClient({
                             {product.name}
                           </div>
 
-                          {/* Italicized Purple Shop Name + BlueVerifiedTick */}
+                          {/* Smaller Green Italic Shop Name + BlueVerifiedTick */}
                           {productShop && (
                             <div
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: 5,
-                                fontSize: 12.5,
+                                gap: 4,
+                                fontSize: 11,
                                 fontWeight: 600,
                                 fontStyle: 'italic',
-                                color: '#A20DFF',
+                                color: SIGNAL,
                                 lineHeight: 1.3,
                               }}
                             >
@@ -1249,12 +1202,12 @@ export default function MarketplaceClient({
                               >
                                 {productShop.name}
                               </span>
-                              <BlueVerifiedTick size={14} />
+                              <BlueVerifiedTick size={12} />
                             </div>
                           )}
                         </div>
 
-                        {/* Bottom Row: Price & + Add Button */}
+                        {/* Bottom Row: Price (#E21E58) & + Add Button */}
                         <div
                           style={{
                             display: 'flex',
@@ -1269,7 +1222,7 @@ export default function MarketplaceClient({
                               fontFamily: HEAD,
                               fontSize: 16,
                               fontWeight: 800,
-                              color: SIGNAL,
+                              color: '#E21E58',
                             }}
                           >
                             KES {Number(product.price_kes).toLocaleString()}
