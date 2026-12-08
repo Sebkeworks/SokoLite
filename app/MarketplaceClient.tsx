@@ -614,8 +614,8 @@ export default function MarketplaceClient({
               id={activeProduct.id}
               name={activeProduct.name}
               imageUrl={activeProduct.image_url}
-              width="100%"
-              height="100%"
+              fullWidth
+              height={210}
               fit="cover"
               rounded={24}
             />
@@ -1029,8 +1029,7 @@ export default function MarketplaceClient({
                         id={item.product.id}
                         name={item.product.name}
                         imageUrl={item.product.image_url}
-                        width="100%"
-                        height="100%"
+                        size={64}
                         fit="cover"
                         rounded={14}
                       />
@@ -1742,8 +1741,8 @@ export default function MarketplaceClient({
               id={featuredGuardProduct?.id || 'featured-guard'}
               name={featuredGuardProduct?.name || 'AVS30 Voltage Guard'}
               imageUrl={featuredGuardProduct?.image_url || null}
-              width="100%"
-              height="100%"
+              fullWidth
+              height={124}
               fit="cover"
               rounded={18}
             />
@@ -1984,8 +1983,7 @@ export default function MarketplaceClient({
                       id={product.id}
                       name={product.name}
                       imageUrl={product.image_url}
-                      width="100%"
-                      height="100%"
+                      size={72}
                       fit="cover"
                       rounded={14}
                     />
