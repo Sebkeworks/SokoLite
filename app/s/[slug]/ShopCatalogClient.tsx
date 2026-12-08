@@ -5,7 +5,6 @@ import { createClient } from '@supabase/supabase-js';
 import { ProductImage } from '../../ProductImage';
 import {
   AMBER,
-  BlueVerifiedTick,
   CART_STORAGE_KEY,
   CartItem,
   HAIRLINE,
@@ -74,7 +73,6 @@ export default function ShopCatalogClient({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          // Keep items belonging to this shop
           const shopItems = parsed.filter(
             (item: CartItem) => !item?.product?.shop_id || item.product.shop_id === shop.id
           );
@@ -167,7 +165,7 @@ export default function ShopCatalogClient({
     : rawShopPhone;
 
   /* =========================================================================
-     1. PRODUCT DETAIL SCREEN (when tapping any product card)
+     1. PRODUCT DETAIL SCREEN
      ========================================================================= */
   if (activeProduct) {
     const inDetailCart = cart.find((c) => c.product.id === activeProduct.id);
@@ -205,7 +203,7 @@ export default function ShopCatalogClient({
   }
 
   /* =========================================================================
-     2. SHOP STOREFRONT VIEW (Matches Photo 2 + Photo 3 BagCheckoutDrawer)
+     2. SHOP STOREFRONT VIEW
      ========================================================================= */
   return (
     <div
@@ -360,7 +358,7 @@ export default function ShopCatalogClient({
           <span>Chat on WhatsApp</span>
         </a>
 
-        {/* Confirmed Order Banner (after M-Pesa / Card checkout) */}
+        {/* Confirmed Order Banner */}
         {confirmedOrder && (
           <div
             style={{
@@ -471,7 +469,7 @@ export default function ShopCatalogClient({
           )}
         </div>
 
-        {/* Category Filter Pills (All | Protection | Solar | Mobile | IoT...) */}
+        {/* Category Filter Pills */}
         <div
           style={{
             display: 'flex',
@@ -509,7 +507,7 @@ export default function ShopCatalogClient({
           })}
         </div>
 
-        {/* 2-Column Storefront Product Grid (Matches Photo 2) */}
+        {/* 2-Column Storefront Product Grid */}
         {filteredProducts.length === 0 ? (
           <div
             style={{
@@ -561,7 +559,6 @@ export default function ShopCatalogClient({
                     opacity: isAvailable ? 1 : 0.72,
                   }}
                 >
-                  {/* Top Image Box */}
                   <div
                     style={{
                       position: 'relative',
@@ -603,7 +600,6 @@ export default function ShopCatalogClient({
                     )}
                   </div>
 
-                  {/* Card Body: Product Title + Price & Circular Green + Button */}
                   <div
                     style={{
                       padding: '12px 12px 14px',
@@ -741,7 +737,7 @@ export default function ShopCatalogClient({
         )}
       </div>
 
-      {/* Sticky Bottom Bag Dock (when items are added) */}
+      {/* Sticky Bottom Bag Dock */}
       {totalItems > 0 && (
         <div
           style={{
@@ -802,7 +798,7 @@ export default function ShopCatalogClient({
         </div>
       )}
 
-      {/* Full Checkout Drawer (replaces old Order Summary / Demo Instant Pay in Photo 3) */}
+      {/* Bag Checkout Drawer */}
       {isCheckoutOpen && (
         <BagCheckoutDrawer
           cart={cart}
