@@ -33,6 +33,55 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
+function NavIcon({ tab }: { tab: BottomTab }) {
+  const props = {
+    width: 18,
+    height: 18,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  };
+
+  if (tab === 'browse') {
+    return (
+      <svg {...props}>
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    );
+  }
+  if (tab === 'shops') {
+    return (
+      <svg {...props}>
+        <path d="M3 9l1.5-5h15L21 9" />
+        <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
+        <path d="M5 12v8h14v-8" />
+      </svg>
+    );
+  }
+  if (tab === 'orders') {
+    return (
+      <svg {...props}>
+        <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />
+        <path d="M3.3 7.3L12 12l8.7-4.7" />
+        <path d="M12 22V12" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+      <line x1="7" y1="7" x2="7.01" y2="7" />
+    </svg>
+  );
+}
+
 export default function MarketplaceClient({
   shops,
   products,
@@ -96,20 +145,60 @@ export default function MarketplaceClient({
 
   const lookupOrderByRef = async (rawRef: string) => {
     const cleaned = rawRef.trim();
-    if (!cleaned) return;
+    if (!cleaned) {
+      setTrackingError('Enter an order reference or M-Pesa receipt code.');
+      return;
+    }
+
+    setTrackRefInput(cleaned);
     setIsTrackOpen(true);
     setTrackingLoading(true);
     setTrackingError('');
     setTrackedOrder(null);
 
     try {
+      // 1. Direct Supabase lookup across order_ref, tx_ref, and mpesa_receipt
+      const { data: rows } = await supabase
+        .from('orders')
+        .select(
+          'order_ref, tx_ref, mpesa_receipt, status, payment_method, delivery_zone, delivery_address, subtotal_kes, delivery_fee_kes, total_kes, created_at, shop_id, items'
+        )
+        .or(
+          `order_ref.ilike.${cleaned},tx_ref.ilike.${cleaned},mpesa_receipt.ilike.${cleaned}`
+        )
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      const found = rows?.[0];
+      if (found) {
+        const matchedShop = found.shop_id ? shopMap.get(found.shop_id) : null;
+        setTrackedOrder({
+          order_ref: found.order_ref,
+          mpesa_receipt: found.mpesa_receipt,
+          status: found.status || 'paid',
+          payment_method: found.payment_method,
+          delivery_zone: found.delivery_zone,
+          delivery_address: found.delivery_address,
+          subtotal_kes: found.subtotal_kes,
+          delivery_fee_kes: found.delivery_fee_kes,
+          total_kes: Number(found.total_kes || 0),
+          created_at: found.created_at,
+          shop_name: matchedShop?.name || null,
+          shop_slug: matchedShop?.slug || null,
+          items: found.items || null,
+        });
+        setTrackingLoading(false);
+        return;
+      }
+
+      // 2. Fallback to API endpoint if not returned by direct query
       const res = await fetch(
         `/api/orders/track?ref=${encodeURIComponent(cleaned)}`,
         { cache: 'no-store' }
       );
       const data = await res.json();
       if (!res.ok || !data.order) {
-        setTrackingError(data.error || 'No order found for that reference.');
+        setTrackingError(data.error || `No order found for "${cleaned}".`);
         setTrackingLoading(false);
         return;
       }
@@ -366,27 +455,35 @@ export default function MarketplaceClient({
             margin: '0 auto',
             display: 'grid',
             gridTemplateColumns: 'repeat(4, 1fr)',
-            padding: '10px 8px',
+            padding: '8px 8px 10px',
             textAlign: 'center',
           }}
         >
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleTabClick(tab.id)}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: activeTab === tab.id ? AMBER : '#cbd5e1',
-                fontSize: 13,
-                fontWeight: activeTab === tab.id ? 700 : 500,
-                cursor: 'pointer',
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleTabClick(tab.id)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: isActive ? AMBER : '#cbd5e1',
+                  fontSize: 11.5,
+                  fontWeight: isActive ? 700 : 500,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 3,
+                }}
+              >
+                <NavIcon tab={tab.id} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </nav>
     );
@@ -463,7 +560,7 @@ export default function MarketplaceClient({
           minWidth: 0,
         }}
       >
-        {/* Merged Header: Existing SokoLiteLogo + Seller Login & Track order on the top-right */}
+        {/* Merged Header: Existing SokoLiteLogo + Seller Login & Track order */}
         <header
           style={{
             display: 'flex',
@@ -667,6 +764,7 @@ export default function MarketplaceClient({
                           fontSize: 11,
                           padding: '2px 9px',
                           borderRadius: 999,
+                          textTransform: 'uppercase',
                         }}
                       >
                         {trackedOrder.status}
@@ -1063,7 +1161,11 @@ export default function MarketplaceClient({
                   const productShop = product.shop_id
                     ? shopMap.get(product.shop_id)
                     : null;
+                  const cleanShopName = productShop
+                    ? productShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
+                    : '';
                   const cartItem = cart.find((c) => c.product.id === product.id);
+                  const isAvailable = Boolean(product.in_stock);
 
                   return (
                     <div
@@ -1087,16 +1189,17 @@ export default function MarketplaceClient({
                         alignItems: 'stretch',
                         gap: 14,
                         cursor: 'pointer',
+                        opacity: isAvailable ? 1 : 0.68,
                       }}
                     >
-                      {/* Left Image Container */}
+                      {/* Clean Studio Image Container (no cream ring) */}
                       <div
                         style={{
                           width: 108,
                           minHeight: 116,
-                          borderRadius: 20,
+                          borderRadius: 18,
                           overflow: 'hidden',
-                          background: '#ebe6d8',
+                          background: '#f8fafc',
                           flexShrink: 0,
                           display: 'flex',
                           alignItems: 'center',
@@ -1110,7 +1213,7 @@ export default function MarketplaceClient({
                           fullWidth
                           height={116}
                           fit="cover"
-                          rounded={20}
+                          rounded={18}
                         />
                       </div>
 
@@ -1156,12 +1259,12 @@ export default function MarketplaceClient({
                                 fontWeight: 700,
                                 padding: '3px 10px',
                                 borderRadius: 999,
-                                background: product.in_stock ? '#e6f4ea' : '#fef2f2',
-                                color: product.in_stock ? SIGNAL : '#b91c1c',
+                                background: isAvailable ? '#e6f4ea' : '#f1f5f9',
+                                color: isAvailable ? SIGNAL : INK_MUTED,
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {product.in_stock ? 'In stock' : 'Out of stock'}
+                              {isAvailable ? 'In stock' : 'Out of stock'}
                             </span>
                           </div>
 
@@ -1179,16 +1282,15 @@ export default function MarketplaceClient({
                             {product.name}
                           </div>
 
-                          {/* Smaller Green Italic Shop Name + BlueVerifiedTick */}
-                          {productShop && (
+                          {/* Regular-weight Green Shop Name + BlueVerifiedTick */}
+                          {cleanShopName && (
                             <div
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 4,
-                                fontSize: 11,
-                                fontWeight: 600,
-                                fontStyle: 'italic',
+                                fontSize: 11.5,
+                                fontWeight: 500,
                                 color: SIGNAL,
                                 lineHeight: 1.3,
                               }}
@@ -1200,14 +1302,14 @@ export default function MarketplaceClient({
                                   whiteSpace: 'nowrap',
                                 }}
                               >
-                                {productShop.name}
+                                {cleanShopName}
                               </span>
-                              <BlueVerifiedTick size={12} />
+                              <BlueVerifiedTick size={13} />
                             </div>
                           )}
                         </div>
 
-                        {/* Bottom Row: Price (#E21E58) & + Add Button */}
+                        {/* Bottom Row: Navy Price (or grey when out of stock) & Action Button */}
                         <div
                           style={{
                             display: 'flex',
@@ -1222,13 +1324,32 @@ export default function MarketplaceClient({
                               fontFamily: HEAD,
                               fontSize: 16,
                               fontWeight: 800,
-                              color: '#E21E58',
+                              color: isAvailable ? INK : INK_MUTED,
                             }}
                           >
                             KES {Number(product.price_kes).toLocaleString()}
                           </div>
 
-                          {!product.in_stock ? null : cartItem ? (
+                          {!isAvailable ? (
+                            <button
+                              type="button"
+                              disabled
+                              onClick={(e) => e.stopPropagation()}
+                              style={{
+                                background: '#e2e8f0',
+                                color: INK_MUTED,
+                                border: 'none',
+                                borderRadius: 999,
+                                padding: '8px 14px',
+                                fontSize: 12.5,
+                                fontWeight: 700,
+                                cursor: 'not-allowed',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              Out of stock
+                            </button>
+                          ) : cartItem ? (
                             <div
                               onClick={(e) => e.stopPropagation()}
                               style={{
