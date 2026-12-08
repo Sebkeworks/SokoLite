@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ProductImage } from '../ProductImage';
+import { SokoLiteLogo } from '../SokoLiteLogo';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -71,37 +72,52 @@ interface CatalogProduct {
 
 type VendorTab = 'orders' | 'catalog' | 'settings';
 
-function SokoLiteBrandMark({ size = 38 }: { size?: number }) {
+function SokoLiteCartEmblem({ size = 46 }: { size?: number }) {
   return (
     <div
       aria-hidden="true"
       style={{
         width: size,
         height: size,
-        borderRadius: 12,
-        background: INK,
+        borderRadius: 14,
+        background: SURFACE,
+        border: `1px solid ${HAIRLINE}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         flexShrink: 0,
-        boxShadow: '0 2px 8px rgba(15,27,45,0.14)',
+        boxShadow: '0 2px 8px rgba(15,27,45,0.12)',
       }}
     >
       <svg
-        width={Math.round(size * 0.58)}
-        height={Math.round(size * 0.58)}
-        viewBox="0 0 24 24"
+        width={Math.round(size * 0.64)}
+        height={Math.round(size * 0.64)}
+        viewBox="0 0 28 28"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
         <path
-          d="M13.5 2L5 13.5H11.5L10.5 22L19 10.5H12.5L13.5 2Z"
-          fill={AMBER}
-          stroke={AMBER}
-          strokeWidth="1.5"
+          d="M2.5 5H5.5L8.2 17.2C8.4 18.1 9.2 18.8 10.1 18.8H21.2"
+          stroke={INK}
+          strokeWidth="2.3"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+        <path
+          d="M7.2 9.5H15.5M12.2 14.2H22.2"
+          stroke={SIGNAL}
+          strokeWidth="2.3"
+          strokeLinecap="round"
+        />
+        <path
+          d="M15.5 13.5L23.5 5.5M23.5 5.5H17.8M23.5 5.5V11.2"
+          stroke={SIGNAL}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="10.2" cy="22.8" r="2.1" fill={INK} />
+        <circle cx="20.2" cy="22.8" r="2.1" fill={INK} />
       </svg>
     </div>
   );
@@ -576,7 +592,8 @@ export default function VendorDashboardPage() {
       }}
     >
       <div style={{ maxWidth: 640, margin: '0 auto', display: 'grid', gap: 16 }}>
-        <header
+        {/* Top SokoLite Brand Bar (Matches All Shop Storefronts) */}
+        <div
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -584,34 +601,16 @@ export default function VendorDashboardPage() {
             gap: 12,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
-            <SokoLiteBrandMark size={40} />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <h1
-                  style={{
-                    fontFamily: HEAD,
-                    fontSize: 21,
-                    fontWeight: 700,
-                    letterSpacing: '-0.02em',
-                    margin: 0,
-                    color: INK,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {shop ? cleanShopTitle : 'Seller Sign In'}
-                </h1>
-                {shop && <VerifiedBadge size={16} />}
-              </div>
-              <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 1 }}>
-                {shop
-                  ? `Seller dashboard · ${inStockCount}/${products.length} in stock`
-                  : 'Sign in with an active shop account'}
-              </div>
-            </div>
-          </div>
+          <a
+            href="/"
+            style={{
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+            }}
+          >
+            <SokoLiteLogo subtitle="" />
+          </a>
 
           {shop ? (
             <a
@@ -621,8 +620,8 @@ export default function VendorDashboardPage() {
                 background: INK,
                 color: SURFACE,
                 borderRadius: 999,
-                padding: '11px 20px',
-                fontSize: 14,
+                padding: '10px 18px',
+                fontSize: 13.5,
                 fontWeight: 700,
                 textDecoration: 'none',
                 display: 'inline-flex',
@@ -641,8 +640,8 @@ export default function VendorDashboardPage() {
                 background: SIGNAL,
                 color: SURFACE,
                 borderRadius: 999,
-                padding: '11px 20px',
-                fontSize: 14,
+                padding: '10px 18px',
+                fontSize: 13.5,
                 fontWeight: 700,
                 textDecoration: 'none',
               }}
@@ -650,6 +649,33 @@ export default function VendorDashboardPage() {
               Sign In
             </a>
           )}
+        </div>
+
+        {/* Shop Identity Header */}
+        <header style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <h1
+              style={{
+                fontFamily: HEAD,
+                fontSize: 23,
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                margin: 0,
+                color: INK,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {shop ? cleanShopTitle : 'Seller Sign In'}
+            </h1>
+            {shop && <VerifiedBadge size={18} />}
+          </div>
+          <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 2 }}>
+            {shop
+              ? `Seller dashboard · ${inStockCount}/${products.length} in stock`
+              : 'Sign in with an active shop account'}
+          </div>
         </header>
 
         {loading ? (
@@ -700,7 +726,15 @@ export default function VendorDashboardPage() {
               {accessDeniedMessage ||
                 'Sign in with your active shop credentials to open your storefront, catalog, and orders.'}
             </p>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                gap: 10,
+                marginTop: 4,
+                flexWrap: 'wrap',
+              }}
+            >
               <a
                 href="/vendor/login"
                 style={{
@@ -1158,7 +1192,7 @@ export default function VendorDashboardPage() {
             )}
 
             {activeTab === 'catalog' ? (
-              <div style={{ display: 'grid', gap: 12 }}>
+              <div style={{ display: 'grid', gap: 14 }}>
                 {products.length === 0 ? (
                   <div
                     style={{
@@ -1186,19 +1220,19 @@ export default function VendorDashboardPage() {
                           border: `1px solid ${HAIRLINE}`,
                           borderRadius: 24,
                           boxShadow: SHADOW,
-                          padding: '14px 16px',
+                          padding: '16px 18px',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          gap: 14,
+                          gap: 15,
                           opacity: isAvailable ? 1 : 0.65,
                         }}
                       >
                         <div
                           style={{
-                            width: 62,
-                            height: 62,
-                            borderRadius: 16,
+                            width: 78,
+                            height: 78,
+                            borderRadius: 18,
                             background: '#ebe6d8',
                             overflow: 'hidden',
                             flexShrink: 0,
@@ -1211,9 +1245,9 @@ export default function VendorDashboardPage() {
                             id={product.id}
                             name={product.name}
                             imageUrl={product.image_url}
-                            size={62}
+                            size={78}
                             fit="cover"
-                            rounded={16}
+                            rounded={18}
                           />
                         </div>
 
@@ -1221,7 +1255,7 @@ export default function VendorDashboardPage() {
                           <div
                             style={{
                               fontFamily: HEAD,
-                              fontSize: 16,
+                              fontSize: 17,
                               fontWeight: 700,
                               color: isAvailable ? INK : INK_MUTED,
                               lineHeight: 1.25,
@@ -1230,19 +1264,37 @@ export default function VendorDashboardPage() {
                             {product.name}
                           </div>
 
+                          {product.short_description && (
+                            <div
+                              style={{
+                                fontSize: 12.5,
+                                color: INK_MUTED,
+                                marginTop: 4,
+                                lineHeight: 1.35,
+                                display: '-webkit-box',
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden',
+                              }}
+                            >
+                              {product.short_description}
+                            </div>
+                          )}
+
                           <div
                             style={{
-                              fontSize: 13,
+                              fontSize: 13.5,
                               color: INK_MUTED,
-                              marginTop: 4,
+                              marginTop: 6,
                               lineHeight: 1.3,
                             }}
                           >
-                            {product.category || 'General'} ·{' '}
+                            <span>{product.category || 'General'}</span>
+                            <span> · </span>
                             <strong
                               style={{
-                                color: isAvailable ? INK : INK_MUTED,
-                                fontWeight: 700,
+                                color: isAvailable ? SIGNAL : INK_MUTED,
+                                fontWeight: 800,
                               }}
                             >
                               KES {Number(product.price_kes).toLocaleString()}
@@ -1255,7 +1307,7 @@ export default function VendorDashboardPage() {
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'flex-end',
-                            gap: 8,
+                            gap: 10,
                             flexShrink: 0,
                           }}
                         >
@@ -1316,7 +1368,7 @@ export default function VendorDashboardPage() {
                               background: 'none',
                               border: 'none',
                               padding: 0,
-                              fontSize: 13,
+                              fontSize: 13.5,
                               fontWeight: 700,
                               color: SIGNAL,
                               cursor: 'pointer',
@@ -1346,7 +1398,7 @@ export default function VendorDashboardPage() {
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-                    <SokoLiteBrandMark size={48} />
+                    <SokoLiteCartEmblem size={48} />
 
                     <div style={{ minWidth: 0 }}>
                       <div
@@ -1910,3 +1962,8 @@ export default function VendorDashboardPage() {
     </div>
   );
 }
+```eof
+
+I have updated `app/vendor/page.tsx` with:
+* Your main green-and-navy cart + upward arrow SokoLite emblem (`<SokoLiteLogo/>` at the top and `<SokoLiteCartEmblem/>` inside the **Settings** tab's Live Buyer Preview card—zero lightning bolt icons left).
+* Larger, richer **Catalog** item cards (`78×78` image thumbnails, `17px` bold item titles, up to 2 lines of `short_description` specs/details, and bold green pricing).
