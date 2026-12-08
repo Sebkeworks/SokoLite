@@ -72,55 +72,20 @@ interface CatalogProduct {
 
 type VendorTab = 'orders' | 'catalog' | 'settings';
 
-function SokoLiteCartEmblem({ size = 46 }: { size?: number }) {
-  return (
-    <div
-      aria-hidden="true"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: 14,
-        background: SURFACE,
-        border: `1px solid ${HAIRLINE}`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-        boxShadow: '0 2px 8px rgba(15,27,45,0.12)',
-      }}
-    >
-      <svg
-        width={Math.round(size * 0.64)}
-        height={Math.round(size * 0.64)}
-        viewBox="0 0 28 28"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M2.5 5H5.5L8.2 17.2C8.4 18.1 9.2 18.8 10.1 18.8H21.2"
-          stroke={INK}
-          strokeWidth="2.3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M7.2 9.5H15.5M12.2 14.2H22.2"
-          stroke={SIGNAL}
-          strokeWidth="2.3"
-          strokeLinecap="round"
-        />
-        <path
-          d="M15.5 13.5L23.5 5.5M23.5 5.5H17.8M23.5 5.5V11.2"
-          stroke={SIGNAL}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="10.2" cy="22.8" r="2.1" fill={INK} />
-        <circle cx="20.2" cy="22.8" r="2.1" fill={INK} />
-      </svg>
-    </div>
-  );
+function getNextStepAction(status: string): { nextStatus: string; label: string } | null {
+  if (status === 'awaiting_payment' || status === 'whatsapp_order') {
+    return { nextStatus: 'paid', label: 'Confirm Paid (Ready to Pack)' };
+  }
+  if (status === 'paid') {
+    return { nextStatus: 'packaging', label: 'Start Packaging' };
+  }
+  if (status === 'packaging') {
+    return { nextStatus: 'dispatched', label: 'Mark Dispatched' };
+  }
+  if (status === 'dispatched') {
+    return { nextStatus: 'delivered', label: 'Mark Delivered' };
+  }
+  return null;
 }
 
 function VerifiedBadge({ size = 16 }: { size?: number }) {
@@ -269,7 +234,6 @@ export default function VendorDashboardPage() {
         return;
       }
 
-      // Strictly look up ONLY the shop owned by THIS logged-in user
       const { data: ownedShops } = await supabase
         .from('shops')
         .select('*')
@@ -280,7 +244,6 @@ export default function VendorDashboardPage() {
       const ownedShop = (ownedShops?.[0] as ShopProfile | undefined) || null;
 
       if (!ownedShop || ownedShop.is_active === false) {
-        // Shop was deleted or deactivated -> immediately destroy auth session & lock out
         await supabase.auth.signOut();
         setCurrentUserId(null);
         setShop(null);
@@ -592,7 +555,7 @@ export default function VendorDashboardPage() {
       }}
     >
       <div style={{ maxWidth: 640, margin: '0 auto', display: 'grid', gap: 16 }}>
-        {/* Top SokoLite Brand Bar (Matches All Shop Storefronts) */}
+        {/* Top Brand Row with your actual SokoLiteLogo */}
         <div
           style={{
             display: 'flex',
@@ -601,42 +564,50 @@ export default function VendorDashboardPage() {
             gap: 12,
           }}
         >
-          <a
-            href="/"
-            style={{
-              textDecoration: 'none',
-              display: 'inline-flex',
-              alignItems: 'center',
-            }}
-          >
+          <a href="/" style={{ textDecoration: 'none' }}>
             <SokoLiteLogo subtitle="" />
           </a>
 
           {shop ? (
-            <a
-              href={`/s/${shop.slug}`}
-              style={{
-                flexShrink: 0,
-                background: INK,
-                color: SURFACE,
-                borderRadius: 999,
-                padding: '10px 18px',
-                fontSize: 13.5,
-                fontWeight: 700,
-                textDecoration: 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <span>Storefront</span>
-              <span aria-hidden="true">↗</span>
-            </a>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <a
+                href={`/s/${shop.slug}/orders`}
+                style={{
+                  background: SURFACE,
+                  color: INK,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '9px 15px',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                }}
+              >
+                Counter Orders
+              </a>
+              <a
+                href={`/s/${shop.slug}`}
+                style={{
+                  background: INK,
+                  color: SURFACE,
+                  borderRadius: 999,
+                  padding: '9px 16px',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <span>Storefront</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
           ) : (
             <a
               href="/vendor/login"
               style={{
-                flexShrink: 0,
                 background: SIGNAL,
                 color: SURFACE,
                 borderRadius: 999,
@@ -651,32 +622,29 @@ export default function VendorDashboardPage() {
           )}
         </div>
 
-        {/* Shop Identity Header */}
-        <header style={{ minWidth: 0 }}>
+        {/* Shop Title Row */}
+        <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <h1
               style={{
                 fontFamily: HEAD,
-                fontSize: 23,
+                fontSize: 22,
                 fontWeight: 800,
                 letterSpacing: '-0.02em',
                 margin: 0,
                 color: INK,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
               }}
             >
               {shop ? cleanShopTitle : 'Seller Sign In'}
             </h1>
-            {shop && <VerifiedBadge size={18} />}
+            {shop && <VerifiedBadge size={17} />}
           </div>
           <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 2 }}>
             {shop
               ? `Seller dashboard · ${inStockCount}/${products.length} in stock`
               : 'Sign in with an active shop account'}
           </div>
-        </header>
+        </div>
 
         {loading ? (
           <div
@@ -1192,7 +1160,7 @@ export default function VendorDashboardPage() {
             )}
 
             {activeTab === 'catalog' ? (
-              <div style={{ display: 'grid', gap: 14 }}>
+              <div style={{ display: 'grid', gap: 12 }}>
                 {products.length === 0 ? (
                   <div
                     style={{
@@ -1220,19 +1188,19 @@ export default function VendorDashboardPage() {
                           border: `1px solid ${HAIRLINE}`,
                           borderRadius: 24,
                           boxShadow: SHADOW,
-                          padding: '16px 18px',
+                          padding: '14px 16px',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          gap: 15,
+                          gap: 14,
                           opacity: isAvailable ? 1 : 0.65,
                         }}
                       >
                         <div
                           style={{
-                            width: 78,
-                            height: 78,
-                            borderRadius: 18,
+                            width: 62,
+                            height: 62,
+                            borderRadius: 16,
                             background: '#ebe6d8',
                             overflow: 'hidden',
                             flexShrink: 0,
@@ -1245,9 +1213,9 @@ export default function VendorDashboardPage() {
                             id={product.id}
                             name={product.name}
                             imageUrl={product.image_url}
-                            size={78}
+                            size={62}
                             fit="cover"
-                            rounded={18}
+                            rounded={16}
                           />
                         </div>
 
@@ -1255,7 +1223,7 @@ export default function VendorDashboardPage() {
                           <div
                             style={{
                               fontFamily: HEAD,
-                              fontSize: 17,
+                              fontSize: 16,
                               fontWeight: 700,
                               color: isAvailable ? INK : INK_MUTED,
                               lineHeight: 1.25,
@@ -1264,37 +1232,19 @@ export default function VendorDashboardPage() {
                             {product.name}
                           </div>
 
-                          {product.short_description && (
-                            <div
-                              style={{
-                                fontSize: 12.5,
-                                color: INK_MUTED,
-                                marginTop: 4,
-                                lineHeight: 1.35,
-                                display: '-webkit-box',
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: 'vertical',
-                                overflow: 'hidden',
-                              }}
-                            >
-                              {product.short_description}
-                            </div>
-                          )}
-
                           <div
                             style={{
-                              fontSize: 13.5,
+                              fontSize: 13,
                               color: INK_MUTED,
-                              marginTop: 6,
+                              marginTop: 4,
                               lineHeight: 1.3,
                             }}
                           >
-                            <span>{product.category || 'General'}</span>
-                            <span> · </span>
+                            {product.category || 'General'} ·{' '}
                             <strong
                               style={{
-                                color: isAvailable ? SIGNAL : INK_MUTED,
-                                fontWeight: 800,
+                                color: isAvailable ? INK : INK_MUTED,
+                                fontWeight: 700,
                               }}
                             >
                               KES {Number(product.price_kes).toLocaleString()}
@@ -1307,7 +1257,7 @@ export default function VendorDashboardPage() {
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'flex-end',
-                            gap: 10,
+                            gap: 8,
                             flexShrink: 0,
                           }}
                         >
@@ -1368,7 +1318,7 @@ export default function VendorDashboardPage() {
                               background: 'none',
                               border: 'none',
                               padding: 0,
-                              fontSize: 13.5,
+                              fontSize: 13,
                               fontWeight: 700,
                               color: SIGNAL,
                               cursor: 'pointer',
@@ -1391,64 +1341,54 @@ export default function VendorDashboardPage() {
                     borderRadius: 24,
                     padding: '18px 20px',
                     boxShadow: SHADOW,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 14,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-                    <SokoLiteCartEmblem size={48} />
-
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: 10.5,
-                          fontWeight: 700,
-                          letterSpacing: '0.09em',
-                          textTransform: 'uppercase',
-                          color: AMBER,
-                          marginBottom: 3,
-                        }}
-                      >
-                        LIVE BUYER PREVIEW
-                      </div>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontFamily: HEAD,
-                          fontSize: 17,
-                          fontWeight: 700,
-                          color: SURFACE,
-                        }}
-                      >
-                        <span
-                          style={{
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {shopName || 'Your Shop Name'}
-                        </span>
-                        <VerifiedBadge size={16} />
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 12.5,
-                          color: '#cbd5e1',
-                          marginTop: 2,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {pickupLocation || 'Add pickup street or shop number'} ·{' '}
-                        {mpesaSettlement || shopPhone || 'Add M-Pesa'}
-                      </div>
-                    </div>
+                  <div
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      letterSpacing: '0.09em',
+                      textTransform: 'uppercase',
+                      color: AMBER,
+                      marginBottom: 4,
+                    }}
+                  >
+                    LIVE BUYER PREVIEW
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontFamily: HEAD,
+                      fontSize: 17,
+                      fontWeight: 700,
+                      color: SURFACE,
+                    }}
+                  >
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {shopName || 'Your Shop Name'}
+                    </span>
+                    <VerifiedBadge size={16} />
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      color: '#cbd5e1',
+                      marginTop: 2,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {pickupLocation || 'Add pickup street or shop number'} ·{' '}
+                    {mpesaSettlement || shopPhone || 'Add M-Pesa'}
                   </div>
                 </div>
 
@@ -1684,6 +1624,8 @@ export default function VendorDashboardPage() {
                         ? Number(order.merchant_payout_kes)
                         : Math.max(0, totalCollected - platformFee);
 
+                    const currentStatus = order.status || 'paid';
+                    const nextStep = getNextStepAction(currentStatus);
                     const isBreakdownOpen = Boolean(expandedOrderIds[order.id]);
                     const cleanPhone = (order.customer_phone || '').replace(/\D/g, '');
                     const waPhone = cleanPhone.startsWith('0')
@@ -1720,36 +1662,55 @@ export default function VendorDashboardPage() {
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        {/* Sequential Status Dropdown */}
+                        <div>
                           <select
-                            value={order.status || 'paid'}
+                            value={currentStatus}
                             onChange={(e) =>
                               void handleOrderStatusChange(order.id, e.target.value)
                             }
                             style={{
                               padding: '9px 14px',
                               borderRadius: 999,
-                              border: `1.5px solid ${
-                                order.status === 'dispatched' || order.status === 'delivered'
-                                  ? SIGNAL
-                                  : HAIRLINE
-                              }`,
-                              background: SURFACE,
-                              color:
-                                order.status === 'dispatched' || order.status === 'delivered'
-                                  ? SIGNAL
-                                  : INK,
+                              border: `1.5px solid ${SIGNAL}`,
+                              background: '#f2fbf7',
+                              color: SIGNAL,
                               fontSize: 13.5,
                               fontWeight: 700,
                               cursor: 'pointer',
                             }}
                           >
-                            <option value="paid">Paid / Ready</option>
-                            <option value="whatsapp_order">WhatsApp Order</option>
-                            <option value="awaiting_payment">Awaiting Payment</option>
-                            <option value="dispatched">Dispatched</option>
-                            <option value="delivered">Delivered</option>
+                            <option value="awaiting_payment">1. Awaiting Payment</option>
+                            <option value="whatsapp_order">1. WhatsApp Order</option>
+                            <option value="paid">2. Paid (Ready to Pack)</option>
+                            <option value="packaging">3. Packaging</option>
+                            <option value="dispatched">4. Dispatched</option>
+                            <option value="delivered">5. Delivered</option>
                           </select>
+                        </div>
+
+                        {/* Step-by-Step Fulfillment Button + WhatsApp Row */}
+                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                          {nextStep && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleOrderStatusChange(order.id, nextStep.nextStatus)
+                              }
+                              style={{
+                                background: INK,
+                                color: SURFACE,
+                                border: 'none',
+                                borderRadius: 999,
+                                padding: '9px 18px',
+                                fontSize: 13.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {nextStep.label}
+                            </button>
+                          )}
 
                           {waPhone && (
                             <a
