@@ -53,7 +53,7 @@ export default function ShopCatalogClient({
     methodLabel: string;
   } | null>(null);
 
-  const shopProducts = useMemo(
+  const scopedProducts = useMemo(
     () =>
       products.map((p) => ({
         ...p,
@@ -65,18 +65,18 @@ export default function ShopCatalogClient({
   const shops = useMemo(() => [shop], [shop]);
   const shopMap = useMemo(() => new Map([[shop.id, shop]]), [shop]);
   const productMap = useMemo(
-    () => new Map(shopProducts.map((p) => [p.id, p])),
-    [shopProducts]
+    () => new Map(scopedProducts.map((p) => [p.id, p])),
+    [scopedProducts]
   );
 
   const activeProduct = activeProductId ? productMap.get(activeProductId) || null : null;
 
   const categories = useMemo(() => {
-    const cats = shopProducts
+    const cats = scopedProducts
       .map((p) => p.category)
       .filter((c): c is string => Boolean(c && c.trim()));
     return ['All', ...Array.from(new Set(cats))];
-  }, [shopProducts]);
+  }, [scopedProducts]);
 
   useEffect(() => {
     try {
@@ -105,7 +105,7 @@ export default function ShopCatalogClient({
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return shopProducts.filter((p) => {
+    return scopedProducts.filter((p) => {
       const matchesCategory =
         selectedCategory === 'All' || (p.category || 'Electrical') === selectedCategory;
       const matchesQuery =
@@ -116,7 +116,7 @@ export default function ShopCatalogClient({
         (p.full_details && p.full_details.toLowerCase().includes(q));
       return matchesCategory && matchesQuery;
     });
-  }, [shopProducts, selectedCategory, searchQuery]);
+  }, [scopedProducts, selectedCategory, searchQuery]);
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalKes = cart.reduce(
@@ -127,16 +127,16 @@ export default function ShopCatalogClient({
   const addToCart = (product: Product) => {
     if (!product.in_stock) return;
     setCart((prev) => {
-      const sameShop = prev.filter((item) => item.product.shop_id === shop.id);
-      const existing = sameShop.find((item) => item.product.id === product.id);
+      const sameShopOnly = prev.filter((item) => item.product.shop_id === shop.id);
+      const existing = sameShopOnly.find((item) => item.product.id === product.id);
       if (existing) {
-        return sameShop.map((item) =>
+        return sameShopOnly.map((item) =>
           item.product.id === product.id
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
       }
-      return [...sameShop, { product: { ...product, shop_id: shop.id }, quantity: 1 }];
+      return [...sameShopOnly, { product: { ...product, shop_id: shop.id }, quantity: 1 }];
     });
   };
 
@@ -202,8 +202,8 @@ export default function ShopCatalogClient({
             onOrderConfirmed={(info) => {
               setConfirmedOrder({
                 ...info,
-                shopName: cleanShopName,
                 shopSlug: shop.slug,
+                shopName: cleanShopName,
               });
             }}
           />
@@ -249,25 +249,43 @@ export default function ShopCatalogClient({
             <SokoLiteLogo subtitle="" />
           </a>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (totalItems > 0) setIsCheckoutOpen(true);
-            }}
-            style={{
-              background: totalItems > 0 ? INK : SURFACE,
-              color: totalItems > 0 ? SURFACE : INK,
-              border: `1.5px solid ${INK}`,
-              borderRadius: 999,
-              padding: '9px 18px',
-              fontFamily: HEAD,
-              fontSize: 13.5,
-              fontWeight: 700,
-              cursor: totalItems > 0 ? 'pointer' : 'default',
-            }}
-          >
-            Bag · {totalItems}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <a
+              href={`/s/${shop.slug}/orders`}
+              style={{
+                background: SURFACE,
+                color: INK,
+                border: `1px solid ${HAIRLINE}`,
+                borderRadius: 999,
+                padding: '8px 14px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                textDecoration: 'none',
+              }}
+            >
+              Orders
+            </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (totalItems > 0) setIsCheckoutOpen(true);
+              }}
+              style={{
+                background: totalItems > 0 ? INK : SURFACE,
+                color: totalItems > 0 ? SURFACE : INK,
+                border: `1.5px solid ${INK}`,
+                borderRadius: 999,
+                padding: '9px 18px',
+                fontFamily: HEAD,
+                fontSize: 13.5,
+                fontWeight: 700,
+                cursor: totalItems > 0 ? 'pointer' : 'default',
+              }}
+            >
+              Bag · {totalItems}
+            </button>
+          </div>
         </header>
 
         <div>
@@ -302,8 +320,8 @@ export default function ShopCatalogClient({
             <span>{shop.pickup_location}</span>
             <span>·</span>
             <span>
-              {shopProducts.length}{' '}
-              {shopProducts.length === 1 ? 'item' : 'items'}
+              {scopedProducts.length}{' '}
+              {scopedProducts.length === 1 ? 'item' : 'items'}
             </span>
           </div>
         </div>
@@ -801,8 +819,8 @@ export default function ShopCatalogClient({
           onOrderConfirmed={(info) => {
             setConfirmedOrder({
               ...info,
-              shopName: cleanShopName,
               shopSlug: shop.slug,
+              shopName: cleanShopName,
             });
           }}
         />
