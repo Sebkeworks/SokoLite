@@ -157,7 +157,6 @@ export default function MarketplaceClient({
     setTrackedOrder(null);
 
     try {
-      // 1. Direct Supabase lookup across order_ref, tx_ref, and mpesa_receipt
       const { data: rows } = await supabase
         .from('orders')
         .select(
@@ -191,7 +190,6 @@ export default function MarketplaceClient({
         return;
       }
 
-      // 2. Fallback to API endpoint if not returned by direct query
       const res = await fetch(
         `/api/orders/track?ref=${encodeURIComponent(cleaned)}`,
         { cache: 'no-store' }
@@ -560,10 +558,11 @@ export default function MarketplaceClient({
           minWidth: 0,
         }}
       >
-        {/* Merged Header: Existing SokoLiteLogo + Seller Login & Track order */}
+        {/* Merged Header: SokoLiteLogo + Seller Login, + Open a Shop & Track order */}
         <header
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 10,
@@ -582,7 +581,6 @@ export default function MarketplaceClient({
             style={{
               cursor: 'pointer',
               minWidth: 0,
-              flex: 1,
             }}
           >
             <SokoLiteLogo subtitle="Electrical & Solar Marketplace • Nairobi" />
@@ -592,8 +590,8 @@ export default function MarketplaceClient({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 8,
-              flexShrink: 0,
+              gap: 6,
+              flexWrap: 'wrap',
             }}
           >
             <a
@@ -613,6 +611,23 @@ export default function MarketplaceClient({
               Seller Login
             </a>
 
+            <a
+              href="/vendor/signup"
+              style={{
+                background: SIGNAL,
+                color: SURFACE,
+                border: 'none',
+                borderRadius: 999,
+                padding: '7px 12px',
+                fontSize: 12,
+                fontWeight: 700,
+                textDecoration: 'none',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              + Open a Shop
+            </a>
+
             <button
               type="button"
               onClick={() => {
@@ -626,8 +641,8 @@ export default function MarketplaceClient({
                 color: isTrackOpen ? SIGNAL : INK,
                 border: isTrackOpen ? `1.5px solid ${SIGNAL}` : `1.5px solid ${INK}`,
                 borderRadius: 999,
-                padding: '7px 14px',
-                fontSize: 12.5,
+                padding: '6px 13px',
+                fontSize: 12,
                 fontWeight: 700,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
