@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ProductImage } from './ProductImage';
 
@@ -13,6 +13,7 @@ const CART_STORAGE_KEY = 'sokolite_marketplace_cart_v1';
 const WHATSAPP_NUMBER = '254712743498';
 
 const SIGNAL = '#0b7a4b';
+const META_BLUE = '#1877f2';
 const AMBER = '#ffb020';
 const PAPER = '#faf7f0';
 const SURFACE = '#ffffff';
@@ -21,6 +22,8 @@ const INK_MUTED = '#55607a';
 const HAIRLINE = '#e4dfd2';
 const SHADOW = '0 1px 2px rgba(15,27,45,0.06), 0 8px 24px rgba(15,27,45,0.06)';
 const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
+
+type BottomTab = 'browse' | 'shops' | 'orders' | 'sell';
 
 interface Shop {
   id: string;
@@ -108,6 +111,32 @@ const DELIVERY_ZONES: DeliveryZone[] = [
   },
 ];
 
+function BlueVerifiedTick({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="Verified shop"
+      style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle' }}
+    >
+      <path
+        d="M12 2.25L14.48 4.02L17.52 3.94L18.42 6.84L20.92 8.58L19.98 11.48L20.92 14.38L18.42 16.12L17.52 19.02L14.48 18.94L12 20.75L9.52 18.94L6.48 19.02L5.58 16.12L3.08 14.38L4.02 11.48L3.08 8.58L5.58 6.84L6.48 3.94L9.52 4.02L12 2.25Z"
+        fill={META_BLUE}
+      />
+      <path
+        d="M8.5 12.2L10.8 14.5L15.6 9.6"
+        stroke="#ffffff"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function getSpecPills(product: Product): string[] {
   if (Array.isArray(product.specs) && product.specs.length > 0) {
     return product.specs.map((s) => String(s)).slice(0, 4);
@@ -126,11 +155,14 @@ export default function MarketplaceClient({
   shops: Shop[];
   products: Product[];
 }) {
+  const [activeTab, setActiveTab] = useState<BottomTab>('browse');
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [showAllShops, setShowAllShops] = useState(false);
+
+  const shopsSectionRef = useRef<HTMLElement | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -224,6 +256,7 @@ export default function MarketplaceClient({
       const trackParam = params.get('track') || params.get('card_ref');
       if (trackParam) {
         setTrackRefInput(trackParam);
+        setActiveTab('orders');
         setIsTrackOpen(true);
         void lookupOrderByRef(trackParam);
       }
@@ -312,6 +345,38 @@ export default function MarketplaceClient({
   const handleShopVoltageGuardsClick = () => {
     if (featuredGuardProduct) {
       setActiveProductId(featuredGuardProduct.id);
+    }
+  };
+
+  const handleTabClick = (tab: BottomTab) => {
+    setActiveProductId(null);
+    setActiveTab(tab);
+
+    if (tab === 'browse') {
+      setSelectedShopId('all');
+      setSelectedCategory('All');
+      setSearchQuery('');
+      setIsTrackOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (tab === 'shops') {
+      setShowAllShops(true);
+      setIsTrackOpen(false);
+      shopsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    if (tab === 'orders') {
+      setIsTrackOpen(true);
+      setTrackingError('');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (tab === 'sell') {
+      window.location.href = `/s/${primaryShopSlug}/orders`;
     }
   };
 
@@ -506,7 +571,7 @@ export default function MarketplaceClient({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '32px 20px',
+            padding: '28px 20px',
           }}
         >
           <button
@@ -530,6 +595,7 @@ export default function MarketplaceClient({
               justifyContent: 'center',
               boxShadow: SHADOW,
               cursor: 'pointer',
+              zIndex: 2,
             }}
           >
             ‹
@@ -540,37 +606,19 @@ export default function MarketplaceClient({
               width: 210,
               height: 210,
               borderRadius: 24,
-              padding: 10,
-              boxSizing: 'border-box',
+              overflow: 'hidden',
               background: '#f3efe4',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
             }}
           >
-            {activeProduct.image_url ? (
-              <img
-                src={activeProduct.image_url}
-                alt={activeProduct.name}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  borderRadius: 16,
-                  display: 'block',
-                }}
-              />
-            ) : (
-              <ProductImage
-                id={activeProduct.id}
-                name={activeProduct.name}
-                imageUrl={null}
-                fullWidth
-                height={190}
-                fit="contain"
-                rounded={16}
-              />
-            )}
+            <ProductImage
+              id={activeProduct.id}
+              name={activeProduct.name}
+              imageUrl={activeProduct.image_url}
+              width="100%"
+              height="100%"
+              fit="cover"
+              rounded={24}
+            />
           </div>
         </div>
 
@@ -706,9 +754,13 @@ export default function MarketplaceClient({
                     fontWeight: 700,
                     color: INK,
                     lineHeight: 1.25,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
                   }}
                 >
-                  {seller.name}
+                  <span>{seller.name}</span>
+                  <BlueVerifiedTick size={16} />
                 </div>
                 <div
                   style={{
@@ -717,7 +769,7 @@ export default function MarketplaceClient({
                     marginTop: 2,
                   }}
                 >
-                  Verified · {seller.pickup_location}
+                  {seller.pickup_location}
                 </div>
               </div>
             </a>
@@ -968,35 +1020,20 @@ export default function MarketplaceClient({
                         width: 64,
                         height: 64,
                         borderRadius: 14,
-                        padding: 4,
-                        boxSizing: 'border-box',
+                        overflow: 'hidden',
                         background: '#f3efe4',
                         flexShrink: 0,
                       }}
                     >
-                      {item.product.image_url ? (
-                        <img
-                          src={item.product.image_url}
-                          alt={item.product.name}
-                          style={{
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'contain',
-                            borderRadius: 10,
-                            display: 'block',
-                          }}
-                        />
-                      ) : (
-                        <ProductImage
-                          id={item.product.id}
-                          name={item.product.name}
-                          imageUrl={null}
-                          fullWidth
-                          height={56}
-                          fit="contain"
-                          rounded={10}
-                        />
-                      )}
+                      <ProductImage
+                        id={item.product.id}
+                        name={item.product.name}
+                        imageUrl={item.product.image_url}
+                        width="100%"
+                        height="100%"
+                        fit="cover"
+                        rounded={14}
+                      />
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div
@@ -1349,7 +1386,9 @@ export default function MarketplaceClient({
           <button
             type="button"
             onClick={() => {
-              setIsTrackOpen((prev) => !prev);
+              const nextOpen = !isTrackOpen;
+              setIsTrackOpen(nextOpen);
+              setActiveTab(nextOpen ? 'orders' : 'browse');
               setTrackingError('');
             }}
             style={{
@@ -1693,39 +1732,21 @@ export default function MarketplaceClient({
               width: 114,
               height: 124,
               borderRadius: 18,
-              padding: 6,
-              boxSizing: 'border-box',
+              overflow: 'hidden',
               background: '#f3efe4',
               flexShrink: 0,
               cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
             }}
           >
-            {featuredGuardProduct?.image_url ? (
-              <img
-                src={featuredGuardProduct.image_url}
-                alt={featuredGuardProduct.name}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  borderRadius: 12,
-                  display: 'block',
-                }}
-              />
-            ) : (
-              <ProductImage
-                id={featuredGuardProduct?.id || 'featured-guard'}
-                name={featuredGuardProduct?.name || 'AVS30 Voltage Guard'}
-                imageUrl={null}
-                fullWidth
-                height={112}
-                fit="contain"
-                rounded={12}
-              />
-            )}
+            <ProductImage
+              id={featuredGuardProduct?.id || 'featured-guard'}
+              name={featuredGuardProduct?.name || 'AVS30 Voltage Guard'}
+              imageUrl={featuredGuardProduct?.image_url || null}
+              width="100%"
+              height="100%"
+              fit="cover"
+              rounded={18}
+            />
           </div>
         </section>
 
@@ -1746,6 +1767,7 @@ export default function MarketplaceClient({
                 type="button"
                 onClick={() => {
                   setSelectedCategory(cat);
+                  setActiveTab('browse');
                   if (cat === 'All') setSearchQuery('');
                 }}
                 style={{
@@ -1768,7 +1790,7 @@ export default function MarketplaceClient({
         </div>
 
         {/* Verified Shops Section */}
-        <section>
+        <section ref={shopsSectionRef}>
           <div
             style={{
               display: 'flex',
@@ -1846,28 +1868,28 @@ export default function MarketplaceClient({
                 >
                   <div
                     style={{
-                      fontSize: 11.5,
-                      fontWeight: 700,
-                      color: SIGNAL,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
                       marginBottom: 4,
+                      minWidth: 0,
                     }}
                   >
-                    Verified · {itemCount} {itemCount === 1 ? 'item' : 'items'}
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: HEAD,
-                      fontSize: 14.5,
-                      fontWeight: 700,
-                      color: INK,
-                      lineHeight: 1.25,
-                      marginBottom: 2,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {shop.name}
+                    <span
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 14.5,
+                        fontWeight: 700,
+                        color: INK,
+                        lineHeight: 1.25,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {shop.name}
+                    </span>
+                    <BlueVerifiedTick size={15} />
                   </div>
                   <div
                     style={{
@@ -1880,6 +1902,16 @@ export default function MarketplaceClient({
                     }}
                   >
                     {shop.pickup_location}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: INK_MUTED,
+                      marginTop: 4,
+                    }}
+                  >
+                    {itemCount} {itemCount === 1 ? 'item' : 'items'}
                   </div>
                 </div>
               );
@@ -1943,35 +1975,20 @@ export default function MarketplaceClient({
                       width: 72,
                       height: 72,
                       borderRadius: 14,
-                      padding: 4,
-                      boxSizing: 'border-box',
+                      overflow: 'hidden',
                       background: '#f3efe4',
                       flexShrink: 0,
                     }}
                   >
-                    {product.image_url ? (
-                      <img
-                        src={product.image_url}
-                        alt={product.name}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'contain',
-                          borderRadius: 10,
-                          display: 'block',
-                        }}
-                      />
-                    ) : (
-                      <ProductImage
-                        id={product.id}
-                        name={product.name}
-                        imageUrl={null}
-                        fullWidth
-                        height={64}
-                        fit="contain"
-                        rounded={10}
-                      />
-                    )}
+                    <ProductImage
+                      id={product.id}
+                      name={product.name}
+                      imageUrl={product.image_url}
+                      width="100%"
+                      height="100%"
+                      fit="cover"
+                      rounded={14}
+                    />
                   </div>
 
                   <div style={{ minWidth: 0, flex: 1 }}>
@@ -2100,6 +2117,7 @@ export default function MarketplaceClient({
             left: 0,
             right: 0,
             background: INK,
+            borderTop: `1px solid ${HAIRLINE}`,
             zIndex: 35,
           }}
         >
@@ -2115,61 +2133,63 @@ export default function MarketplaceClient({
           >
             <button
               type="button"
-              onClick={() => {
-                setSelectedShopId('all');
-                setSelectedCategory('All');
-                setSearchQuery('');
-              }}
+              onClick={() => handleTabClick('browse')}
               style={{
                 background: 'none',
                 border: 'none',
-                color: AMBER,
+                color: activeTab === 'browse' ? AMBER : '#cbd5e1',
                 fontSize: 13,
-                fontWeight: 600,
+                fontWeight: activeTab === 'browse' ? 700 : 500,
                 cursor: 'pointer',
               }}
             >
               Browse
             </button>
 
-            <a
-              href={`/s/${primaryShopSlug}`}
-              style={{
-                color: '#cbd5e1',
-                fontSize: 13,
-                fontWeight: 500,
-                textDecoration: 'none',
-              }}
-            >
-              Shops
-            </a>
-
             <button
               type="button"
-              onClick={() => setIsTrackOpen(true)}
+              onClick={() => handleTabClick('shops')}
               style={{
                 background: 'none',
                 border: 'none',
-                color: '#cbd5e1',
+                color: activeTab === 'shops' ? AMBER : '#cbd5e1',
                 fontSize: 13,
-                fontWeight: 500,
+                fontWeight: activeTab === 'shops' ? 700 : 500,
+                cursor: 'pointer',
+              }}
+            >
+              Shops
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabClick('orders')}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: activeTab === 'orders' ? AMBER : '#cbd5e1',
+                fontSize: 13,
+                fontWeight: activeTab === 'orders' ? 700 : 500,
                 cursor: 'pointer',
               }}
             >
               Orders
             </button>
 
-            <a
-              href={`/s/${primaryShopSlug}/orders`}
+            <button
+              type="button"
+              onClick={() => handleTabClick('sell')}
               style={{
-                color: '#cbd5e1',
+                background: 'none',
+                border: 'none',
+                color: activeTab === 'sell' ? AMBER : '#cbd5e1',
                 fontSize: 13,
-                fontWeight: 500,
-                textDecoration: 'none',
+                fontWeight: activeTab === 'sell' ? 700 : 500,
+                cursor: 'pointer',
               }}
             >
               Sell
-            </a>
+            </button>
           </div>
         </nav>
       )}
