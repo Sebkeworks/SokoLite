@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ProductImage } from './ProductImage';
 
@@ -48,6 +48,15 @@ interface Product {
   in_stock: boolean;
   image_url: string | null;
   shop_id: string | null;
+}
+
+interface PromoSlide {
+  id: string;
+  eyebrow: string;
+  headline: string;
+  ctaLabel: string;
+  accentBg: string;
+  product: Product | null;
 }
 
 interface CartItem {
@@ -112,6 +121,107 @@ const DELIVERY_ZONES: DeliveryZone[] = [
   },
   { id: 'pickup', label: 'Store pickup', areas: 'Ready for pickup at shop', feeKes: 0 },
 ];
+
+function buildPromoSlides(products: Product[]): PromoSlide[] {
+  const templates: Array<{
+    match: RegExp;
+    eyebrow: string;
+    headline: string;
+    ctaLabel: string;
+    accentBg: string;
+  }> = [
+    {
+      match: /avs30|voltage guard|surge/i,
+      eyebrow: 'POWER PROTECTION',
+      headline: "Brownouts won't touch your fridge.",
+      ctaLabel: 'Shop voltage guards',
+      accentBg: '#0f1b2d',
+    },
+    {
+      match: /esp32|esp8266|arduino|microcontroller|wifi/i,
+      eyebrow: 'IOT & EMBEDDED',
+      headline: 'Wi-Fi & Bluetooth power for your next smart build.',
+      ctaLabel: 'View ESP32 boards',
+      accentBg: '#132a24',
+    },
+    {
+      match: /dht22|dht11|sensor|temp|humidity/i,
+      eyebrow: 'PRECISION SENSING',
+      headline: 'Accurate climate readings for greenhouses & labs.',
+      ctaLabel: 'Explore sensors',
+      accentBg: '#1e1b38',
+    },
+    {
+      match: /mppt|solar|charge controller/i,
+      eyebrow: 'SOLAR HARVEST',
+      headline: 'Squeeze 30% more power out of every solar panel.',
+      ctaLabel: 'Shop MPPT controllers',
+      accentBg: '#102a36',
+    },
+    {
+      match: /inverter|battery|lithium|backup/i,
+      eyebrow: 'BACKUP POWER',
+      headline: 'Keep lights, routers & POS running through blackouts.',
+      ctaLabel: 'Shop backup gear',
+      accentBg: '#231f20',
+    },
+  ];
+
+  const usedIds = new Set<string>();
+  const slides: PromoSlide[] = [];
+
+  for (const tpl of templates) {
+    const matched = products.find(
+      (p) =>
+        !usedIds.has(p.id) &&
+        (tpl.match.test(p.name) ||
+          (p.category && tpl.match.test(p.category)) ||
+          (p.short_description && tpl.match.test(p.short_description)))
+    );
+    if (matched) {
+      usedIds.add(matched.id);
+      slides.push({
+        id: `promo-${matched.id}`,
+        eyebrow: tpl.eyebrow,
+        headline: tpl.headline,
+        ctaLabel: tpl.ctaLabel,
+        accentBg: tpl.accentBg,
+        product: matched,
+      });
+    }
+  }
+
+  // Fill remaining slots with other in-stock catalog items so every store gets a lively carousel
+  const fallbacks = ['#0f1b2d', '#132a24', '#1e1b38', '#102a36'];
+  for (const p of products) {
+    if (slides.length >= 5) break;
+    if (usedIds.has(p.id)) continue;
+    usedIds.add(p.id);
+    slides.push({
+      id: `promo-${p.id}`,
+      eyebrow: (p.category || 'FEATURED GEAR').toUpperCase(),
+      headline: p.short_description
+        ? p.short_description.replace(/\.$/, '') + '.'
+        : `Upgrade your setup with ${p.name}.`,
+      ctaLabel: `View · KES ${Number(p.price_kes).toLocaleString()}`,
+      accentBg: fallbacks[slides.length % fallbacks.length],
+      product: p,
+    });
+  }
+
+  if (slides.length === 0) {
+    slides.push({
+      id: 'promo-default',
+      eyebrow: 'POWER PROTECTION',
+      headline: "Brownouts won't touch your fridge.",
+      ctaLabel: 'Shop voltage guards',
+      accentBg: '#0f1b2d',
+      product: null,
+    });
+  }
+
+  return slides;
+}
 
 function BlueVerifiedTick({ size = 16 }: { size?: number }) {
   return (
@@ -181,6 +291,12 @@ export default function MarketplaceClient({
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
 
+  // Dynamic Ad Carousel state
+  const promoSlides = useMemo(() => buildPromoSlides(products), [products]);
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [isBannerPaused, setIsBannerPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -211,15 +327,18 @@ export default function MarketplaceClient({
   const activeShopFilter =
     selectedShopId !== 'all' ? shopMap.get(selectedShopId) || null : null;
 
-  const featuredGuardProduct = useMemo(() => {
-    return (
-      products.find((p) => /avs30|voltage guard/i.test(p.name)) ||
-      products[0] ||
-      null
-    );
-  }, [products]);
-
   const activeProduct = activeProductId ? productMap.get(activeProductId) || null : null;
+
+  // Auto-advance promo ads every 4.5s unless user is touching/hovering
+  useEffect(() => {
+    if (promoSlides.length <= 1 || isBannerPaused || activeShopFilter || activeTab !== 'browse') {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setActiveSlideIndex((prev) => (prev + 1) % promoSlides.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [promoSlides.length, isBannerPaused, activeShopFilter, activeTab]);
 
   const productCountByShop = useMemo(() => {
     const counts = new Map<string, number>();
@@ -310,7 +429,6 @@ export default function MarketplaceClient({
     }
   }, [cart, isHydrated]);
 
-  // Reset pagination whenever filters change
   useEffect(() => {
     setVisibleLimit(PAGE_SIZE);
   }, [selectedShopId, selectedCategory, searchQuery]);
@@ -388,12 +506,6 @@ export default function MarketplaceClient({
       window.localStorage.removeItem(CART_STORAGE_KEY);
     } catch {
       // Ignore
-    }
-  };
-
-  const handleShopVoltageGuardsClick = () => {
-    if (featuredGuardProduct) {
-      setActiveProductId(featuredGuardProduct.id);
     }
   };
 
@@ -1622,30 +1734,21 @@ export default function MarketplaceClient({
             gap: 14,
           }}
         >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-            }}
-          >
-            <div>
-              <h1
-                style={{
-                  fontFamily: HEAD,
-                  fontSize: 22,
-                  fontWeight: 700,
-                  margin: 0,
-                  color: INK,
-                }}
-              >
-                Verified shops ({shops.length})
-              </h1>
-              <p style={{ margin: '2px 0 0', fontSize: 13, color: INK_MUTED }}>
-                Tap a shop to browse only its electrical &amp; solar catalog
-              </p>
-            </div>
+          <div>
+            <h1
+              style={{
+                fontFamily: HEAD,
+                fontSize: 22,
+                fontWeight: 700,
+                margin: 0,
+                color: INK,
+              }}
+            >
+              Verified shops ({shops.length})
+            </h1>
+            <p style={{ margin: '2px 0 0', fontSize: 13, color: INK_MUTED }}>
+              Tap a shop to browse only its electrical &amp; solar catalog
+            </p>
           </div>
 
           <div
@@ -1816,13 +1919,7 @@ export default function MarketplaceClient({
                     </div>
 
                     {shopPreviewProducts.length > 0 && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: 6,
-                          flexWrap: 'wrap',
-                        }}
-                      >
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {shopPreviewProducts.map((p) => (
                           <span
                             key={p.id}
@@ -1857,6 +1954,7 @@ export default function MarketplaceClient({
      4. HOME BROWSE SCREEN ("Browse" & "Orders" Tabs)
      ========================================================================= */
   const featuredShops = shops.slice(0, 2);
+  const safeSlideIdx = activeSlideIndex % promoSlides.length;
 
   return (
     <div
@@ -2163,7 +2261,7 @@ export default function MarketplaceClient({
             placeholder={
               activeShopFilter
                 ? `Search inside ${activeShopFilter.name}...`
-                : 'Search voltage guards, MPPT...'
+                : 'Search voltage guards, ESP32, MPPT...'
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -2195,95 +2293,181 @@ export default function MarketplaceClient({
           )}
         </div>
 
-        {/* Spotlight Ad Banner */}
+        {/* Interactive Auto-Sliding Promo Ad Carousel */}
         {!activeShopFilter && (
           <section
+            aria-label="Featured product promotions"
+            onMouseEnter={() => setIsBannerPaused(true)}
+            onMouseLeave={() => setIsBannerPaused(false)}
+            onTouchStart={(e) => {
+              setIsBannerPaused(true);
+              touchStartX.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startX = touchStartX.current;
+              const endX = e.changedTouches[0]?.clientX ?? null;
+              if (startX !== null && endX !== null) {
+                const diff = startX - endX;
+                if (Math.abs(diff) > 40) {
+                  setActiveSlideIndex((prev) =>
+                    diff > 0
+                      ? (prev + 1) % promoSlides.length
+                      : (prev - 1 + promoSlides.length) % promoSlides.length
+                  );
+                }
+              }
+              touchStartX.current = null;
+              setIsBannerPaused(false);
+            }}
             style={{
-              background: INK,
-              color: SURFACE,
+              position: 'relative',
+              overflow: 'hidden',
               borderRadius: 24,
               boxShadow: SHADOW,
-              padding: '20px 18px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 16,
             }}
           >
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: '0.1em',
-                  textTransform: 'uppercase',
-                  color: '#cbd5e1',
-                  marginBottom: 8,
-                }}
-              >
-                POWER PROTECTION
-              </div>
-              <h1
-                style={{
-                  fontFamily: HEAD,
-                  fontSize: 22,
-                  fontWeight: 700,
-                  lineHeight: 1.18,
-                  letterSpacing: '-0.02em',
-                  margin: '0 0 14px',
-                  color: SURFACE,
-                }}
-              >
-                Brownouts won&apos;t touch your fridge.
-              </h1>
-              <button
-                type="button"
-                onClick={handleShopVoltageGuardsClick}
-                style={{
-                  background: AMBER,
-                  color: INK,
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: '10px 18px',
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Shop voltage guards
-              </button>
-            </div>
-
             <div
-              onClick={handleShopVoltageGuardsClick}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleShopVoltageGuardsClick();
-                }
-              }}
               style={{
-                width: 114,
-                height: 124,
-                borderRadius: 18,
-                overflow: 'hidden',
-                background: '#f3efe4',
-                flexShrink: 0,
-                cursor: 'pointer',
+                display: 'flex',
+                transform: `translateX(-${safeSlideIdx * 100}%)`,
+                transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             >
-              <ProductImage
-                id={featuredGuardProduct?.id || 'featured-guard'}
-                name={featuredGuardProduct?.name || 'AVS30 Voltage Guard'}
-                imageUrl={featuredGuardProduct?.image_url || null}
-                fullWidth
-                height={124}
-                fit="cover"
-                rounded={18}
-              />
+              {promoSlides.map((slide) => (
+                <div
+                  key={slide.id}
+                  style={{
+                    minWidth: '100%',
+                    boxSizing: 'border-box',
+                    background: slide.accentBg,
+                    color: SURFACE,
+                    padding: '20px 18px 28px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 16,
+                  }}
+                >
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        letterSpacing: '0.1em',
+                        textTransform: 'uppercase',
+                        color: '#cbd5e1',
+                        marginBottom: 8,
+                      }}
+                    >
+                      {slide.eyebrow}
+                    </div>
+                    <h2
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 21,
+                        fontWeight: 700,
+                        lineHeight: 1.18,
+                        letterSpacing: '-0.02em',
+                        margin: '0 0 14px',
+                        color: SURFACE,
+                      }}
+                    >
+                      {slide.headline}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (slide.product) {
+                          setActiveProductId(slide.product.id);
+                        }
+                      }}
+                      style={{
+                        background: AMBER,
+                        color: INK,
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '10px 18px',
+                        fontSize: 13.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {slide.ctaLabel}
+                    </button>
+                  </div>
+
+                  <div
+                    onClick={() => {
+                      if (slide.product) {
+                        setActiveProductId(slide.product.id);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && slide.product) {
+                        e.preventDefault();
+                        setActiveProductId(slide.product.id);
+                      }
+                    }}
+                    style={{
+                      width: 114,
+                      height: 124,
+                      borderRadius: 18,
+                      overflow: 'hidden',
+                      background: '#f3efe4',
+                      flexShrink: 0,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ProductImage
+                      id={slide.product?.id || slide.id}
+                      name={slide.product?.name || slide.eyebrow}
+                      imageUrl={slide.product?.image_url || null}
+                      fullWidth
+                      height={124}
+                      fit="cover"
+                      rounded={18}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
+
+            {promoSlides.length > 1 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: 10,
+                  left: 18,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                {promoSlides.map((slide, idx) => {
+                  const isCurrent = idx === safeSlideIdx;
+                  return (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      aria-label={`Show promotion ${idx + 1}`}
+                      onClick={() => setActiveSlideIndex(idx)}
+                      style={{
+                        width: isCurrent ? 20 : 7,
+                        height: 7,
+                        borderRadius: 999,
+                        border: 'none',
+                        padding: 0,
+                        background: isCurrent ? AMBER : 'rgba(255,255,255,0.4)',
+                        transition: 'all 0.25s ease',
+                        cursor: 'pointer',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
@@ -2326,7 +2510,7 @@ export default function MarketplaceClient({
           })}
         </div>
 
-        {/* Verified Shops Preview Row (Tapping "See all" opens the full Shops view) */}
+        {/* Verified Shops Preview Row */}
         <section>
           <div
             style={{
@@ -2487,7 +2671,7 @@ export default function MarketplaceClient({
           )}
         </div>
 
-        {/* Product Rows (Paginated in batches of 12 for 100+ items) */}
+        {/* Product Rows */}
         {visibleProducts.length === 0 ? (
           <div
             style={{
