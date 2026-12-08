@@ -1,0 +1,267 @@
+import React from 'react';
+
+export const CART_STORAGE_KEY = 'sokolite_marketplace_cart_v1';
+export const WHATSAPP_NUMBER = '254712743498';
+export const PAGE_SIZE = 12;
+
+export const SIGNAL = '#0b7a4b';
+export const WHATSAPP_GREEN = '#25d366';
+export const META_BLUE = '#1877f2';
+export const AMBER = '#ffb020';
+export const PAPER = '#faf7f0';
+export const SURFACE = '#ffffff';
+export const INK = '#0f1b2d';
+export const INK_MUTED = '#55607a';
+export const HAIRLINE = '#e4dfd2';
+export const SHADOW = '0 1px 2px rgba(15,27,45,0.06), 0 8px 24px rgba(15,27,45,0.06)';
+export const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
+
+export type BottomTab = 'browse' | 'shops' | 'orders' | 'sell';
+
+export interface Shop {
+  id: string;
+  slug: string;
+  name: string;
+  phone: string;
+  pickup_location: string;
+  commission_percent?: number;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  slug: string;
+  short_description: string | null;
+  full_details: string | null;
+  specs: string[] | Record<string, string> | null;
+  price_kes: number;
+  category: string | null;
+  in_stock: boolean;
+  image_url: string | null;
+  shop_id: string | null;
+}
+
+export interface PromoSlide {
+  id: string;
+  eyebrow: string;
+  headline: string;
+  ctaLabel: string;
+  accentBg: string;
+  product: Product | null;
+}
+
+export interface CartItem {
+  product: Product;
+  quantity: number;
+}
+
+export interface DeliveryZone {
+  id: string;
+  label: string;
+  areas: string;
+  feeKes: number;
+}
+
+export interface TrackedOrder {
+  order_ref: string;
+  mpesa_receipt?: string | null;
+  status: string;
+  payment_method?: string | null;
+  delivery_zone?: string | null;
+  delivery_address?: string | null;
+  subtotal_kes?: number | null;
+  delivery_fee_kes?: number | null;
+  total_kes: number;
+  created_at?: string | null;
+  shop_name?: string | null;
+  shop_slug?: string | null;
+  items?: Array<{
+    name?: string;
+    quantity?: number;
+    qty?: number;
+    priceKes?: number;
+    price_kes?: number;
+  }> | null;
+}
+
+export const DELIVERY_ZONES: DeliveryZone[] = [
+  { id: 'cbd', label: 'Nairobi CBD', areas: 'Town center & CBD stages', feeKes: 100 },
+  {
+    id: 'inner-nairobi',
+    label: 'Westlands / Kilimani',
+    areas: 'Parklands, Ngara, Lavington, Upper Hill',
+    feeKes: 150,
+  },
+  {
+    id: 'greater-nairobi',
+    label: 'Thika Rd / South B & C / Lang’ata',
+    areas: 'Roysambu, Kasarani, Karen, Ngong Rd',
+    feeKes: 200,
+  },
+  {
+    id: 'outskirts',
+    label: 'Nairobi Outskirts',
+    areas: 'Rongai, Kitengela, Syokimau, Ruiru, Kiambu',
+    feeKes: 300,
+  },
+  {
+    id: 'upcountry',
+    label: 'Upcountry Parcel',
+    areas: 'G4S / Wells Fargo / Shuttle (24–48 hrs)',
+    feeKes: 350,
+  },
+  { id: 'pickup', label: 'Store pickup', areas: 'Ready for pickup at shop', feeKes: 0 },
+];
+
+export function buildPromoSlides(products: Product[]): PromoSlide[] {
+  const templates: Array<{
+    match: RegExp;
+    eyebrow: string;
+    headline: string;
+    ctaLabel: string;
+    accentBg: string;
+  }> = [
+    {
+      match: /avs30|voltage guard|surge/i,
+      eyebrow: 'POWER PROTECTION',
+      headline: "Brownouts won't touch your fridge.",
+      ctaLabel: 'Shop voltage guards',
+      accentBg: '#0f1b2d',
+    },
+    {
+      match: /esp32|esp8266|arduino|microcontroller|wifi/i,
+      eyebrow: 'IOT & EMBEDDED',
+      headline: 'Wi-Fi & Bluetooth power for your next smart build.',
+      ctaLabel: 'View ESP32 boards',
+      accentBg: '#132a24',
+    },
+    {
+      match: /dht22|dht11|sensor|temp|humidity/i,
+      eyebrow: 'PRECISION SENSING',
+      headline: 'Accurate climate readings for greenhouses & labs.',
+      ctaLabel: 'Explore sensors',
+      accentBg: '#1e1b38',
+    },
+    {
+      match: /mppt|solar|charge controller/i,
+      eyebrow: 'SOLAR HARVEST',
+      headline: 'Squeeze 30% more power out of every solar panel.',
+      ctaLabel: 'Shop MPPT controllers',
+      accentBg: '#102a36',
+    },
+    {
+      match: /inverter|battery|lithium|backup/i,
+      eyebrow: 'BACKUP POWER',
+      headline: 'Keep lights, routers & POS running through blackouts.',
+      ctaLabel: 'Shop backup gear',
+      accentBg: '#231f20',
+    },
+  ];
+
+  const usedIds = new Set<string>();
+  const slides: PromoSlide[] = [];
+
+  for (const tpl of templates) {
+    const matched = products.find(
+      (p) =>
+        !usedIds.has(p.id) &&
+        (tpl.match.test(p.name) ||
+          (p.category && tpl.match.test(p.category)) ||
+          (p.short_description && tpl.match.test(p.short_description)))
+    );
+    if (matched) {
+      usedIds.add(matched.id);
+      slides.push({
+        id: `promo-${matched.id}`,
+        eyebrow: tpl.eyebrow,
+        headline: tpl.headline,
+        ctaLabel: tpl.ctaLabel,
+        accentBg: tpl.accentBg,
+        product: matched,
+      });
+    }
+  }
+
+  const fallbacks = ['#0f1b2d', '#132a24', '#1e1b38', '#102a36'];
+  for (const p of products) {
+    if (slides.length >= 5) break;
+    if (usedIds.has(p.id)) continue;
+    usedIds.add(p.id);
+    slides.push({
+      id: `promo-${p.id}`,
+      eyebrow: (p.category || 'FEATURED GEAR').toUpperCase(),
+      headline: p.short_description
+        ? p.short_description.replace(/\.$/, '') + '.'
+        : `Upgrade your setup with ${p.name}.`,
+      ctaLabel: `View · KES ${Number(p.price_kes).toLocaleString()}`,
+      accentBg: fallbacks[slides.length % fallbacks.length],
+      product: p,
+    });
+  }
+
+  if (slides.length === 0) {
+    slides.push({
+      id: 'promo-default',
+      eyebrow: 'POWER PROTECTION',
+      headline: "Brownouts won't touch your fridge.",
+      ctaLabel: 'Shop voltage guards',
+      accentBg: '#0f1b2d',
+      product: null,
+    });
+  }
+
+  return slides;
+}
+
+export function getSpecPills(product: Product): string[] {
+  if (Array.isArray(product.specs) && product.specs.length > 0) {
+    return product.specs.map((s) => String(s)).slice(0, 4);
+  }
+  if (product.specs && typeof product.specs === 'object') {
+    const vals = Object.values(product.specs).map((v) => String(v)).slice(0, 4);
+    if (vals.length > 0) return vals;
+  }
+  return ['30 A', 'Over and under voltage', 'Delay timer'];
+}
+
+export function BlueVerifiedTick({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="Verified shop"
+      style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle' }}
+    >
+      <path
+        d="M12 2.25L14.48 4.02L17.52 3.94L18.42 6.84L20.92 8.58L19.98 11.48L20.92 14.38L18.42 16.12L17.52 19.02L14.48 18.94L12 20.75L9.52 18.94L6.48 19.02L5.58 16.12L3.08 14.38L4.02 11.48L3.08 8.58L5.58 6.84L6.48 3.94L9.52 4.02L12 2.25Z"
+        fill={META_BLUE}
+      />
+      <path
+        d="M8.5 12.2L10.8 14.5L15.6 9.6"
+        stroke="#ffffff"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function WhatsAppIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      style={{ flexShrink: 0, display: 'block' }}
+    >
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2ZM12.05 3.67C14.25 3.67 16.31 4.53 17.87 6.09C19.42 7.65 20.28 9.72 20.28 11.92C20.28 16.46 16.58 20.15 12.04 20.15C10.56 20.15 9.11 19.76 7.85 19L7.55 18.83L4.43 19.65L5.26 16.61L5.06 16.29C4.24 15 3.8 13.47 3.8 11.91C3.81 7.37 7.5 3.67 12.05 3.67ZM8.53 7.33C8.37 7.33 8.1 7.39 7.87 7.64C7.65 7.89 7 8.5 7 9.71C7 10.93 7.89 12.1 8 12.27C8.14 12.44 9.76 14.94 12.25 16C12.84 16.27 13.3 16.42 13.66 16.53C14.25 16.72 14.79 16.69 15.22 16.63C15.7 16.56 16.68 16.03 16.89 15.45C17.1 14.87 17.1 14.38 17.04 14.27C16.97 14.17 16.81 14.11 16.56 14C16.31 13.86 15.09 13.26 14.87 13.18C14.64 13.1 14.5 13.06 14.31 13.3C14.15 13.55 13.67 14.11 13.53 14.27C13.38 14.44 13.24 14.46 13 14.34C12.74 14.21 11.94 13.95 11 13.11C10.26 12.45 9.77 11.64 9.62 11.39C9.5 11.15 9.61 11 9.73 10.89C9.84 10.78 10 10.6 10.1 10.45C10.23 10.31 10.27 10.2 10.35 10.04C10.43 9.87 10.39 9.73 10.33 9.61C10.27 9.5 9.77 8.26 9.56 7.77C9.36 7.29 9.16 7.35 9 7.34C8.86 7.34 8.7 7.33 8.53 7.33Z" />
+    </svg>
+  );
+}
