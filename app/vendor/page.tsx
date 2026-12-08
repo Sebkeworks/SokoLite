@@ -1,9 +1,6 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element */
-
-import React, { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(
@@ -11,519 +8,271 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-interface VendorShop {
+const SIGNAL = '#0b7a4b';
+const INK = '#0f1b2d';
+const INK_MUTED = '#55607a';
+const PAPER = '#faf7f0';
+const SURFACE = '#ffffff';
+const HAIRLINE = '#e4dfd2';
+const SHADOW = '0 1px 2px rgba(15,27,45,0.06), 0 8px 24px rgba(15,27,45,0.06)';
+const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
+
+interface ShopProfile {
   id: string;
   slug: string;
   name: string;
   phone: string;
   pickup_location: string;
-  plan_type?: string | null;
-  trial_ends_at?: string | null;
-  subscription_ends_at?: string | null;
-  monthly_fee_kes?: number | null;
-}
-
-interface ProductRow {
-  id: string;
-  shop_id: string;
-  name: string;
-  slug: string;
-  short_description: string;
-  full_details: string | null;
-  specs: string[] | null;
-  price_kes: number;
-  category: string;
-  in_stock: boolean;
-  image_url: string | null;
-  sort_order?: number;
+  commission_percent?: number;
+  mpesa_settlement?: string | null;
 }
 
 interface OrderItem {
-  id?: string;
-  name: string;
+  name?: string;
   quantity?: number;
   qty?: number;
   priceKes?: number;
   price_kes?: number;
 }
 
-interface OrderRow {
+interface VendorOrder {
   id: string;
-  shop_id: string;
   order_ref: string;
-  created_at: string;
   customer_phone: string | null;
-  delivery_zone: string;
+  fulfillment_type: string | null;
+  delivery_zone: string | null;
   delivery_address: string | null;
-  delivery_fee_kes: number;
+  delivery_fee_kes: number | null;
   items: OrderItem[] | null;
-  subtotal_kes: number;
-  total_kes: number;
+  subtotal_kes: number | null;
+  total_kes: number | null;
+  platform_fee_kes: number | null;
   merchant_payout_kes: number | null;
-  payment_method: string;
+  payment_method: string | null;
   status: string;
-  mpesa_receipt: string | null;
+  created_at: string;
 }
 
-const SIGNAL = '#059669';
-const PAPER = '#faf8f5';
-const SURFACE = '#ffffff';
-const INK = '#0f172a';
-const INK_MUTED = '#57534e';
-const HAIRLINE = '#e7e5e4';
-
-const VENDOR_ORDER_STATUSES = [
-  { value: 'stk_sent', label: 'Awaiting Payment' },
-  { value: 'card_initiated', label: 'Card Initiated' },
-  { value: 'whatsapp_initiated', label: 'WhatsApp Order' },
-  { value: 'paid', label: 'Paid (Ready to Pack)' },
-  { value: 'dispatched', label: 'Dispatched' },
-  { value: 'delivered', label: 'Delivered' },
-];
-
-function daysRemaining(dateIso?: string | null): number | null {
-  if (!dateIso) return null;
-  const diff = new Date(dateIso).getTime() - Date.now();
-  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+interface CatalogProduct {
+  id: string;
+  name: string;
+  price_kes: number;
+  category: string | null;
+  in_stock: boolean;
+  short_description: string | null;
+  image_url: string | null;
 }
 
-function buildCustomerWhatsAppUrl(
-  shopName: string,
-  order: {
-    order_ref: string;
-    mpesa_receipt?: string | null;
-    customer_phone?: string | null;
-    status: string;
-    total_kes: number;
-    delivery_zone?: string;
-  }
-): string | null {
-  if (!order.customer_phone) return null;
-  const digits = order.customer_phone.replace(/\D/g, '');
-  if (!digits) return null;
-
-  let waPhone: string | null = null;
-  if (digits.startsWith('254') && digits.length === 12) {
-    waPhone = digits;
-  } else if ((digits.startsWith('07') || digits.startsWith('01')) && digits.length === 10) {
-    waPhone = `254${digits.slice(1)}`;
-  } else if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
-    waPhone = `254${digits}`;
-  }
-
-  if (!waPhone) return null;
-
-  const ref = order.mpesa_receipt || order.order_ref;
-  const trackUrl = `https://soko-lite-ten.vercel.app/?track=${encodeURIComponent(ref)}`;
-  const amount = `KES ${Number(order.total_kes || 0).toLocaleString()}`;
-  const zone = order.delivery_zone || 'delivery';
-
-  let text = `Hi from ${shopName} on SokoLite! Update on your order (${ref}) for ${amount}: `;
-  if (order.status === 'paid') {
-    text = `${shopName} (SokoLite): Payment received (${amount})! Ref: ${ref}. We are packing your order for ${zone}. Track live: ${trackUrl}`;
-  } else if (order.status === 'dispatched') {
-    text = `${shopName} (SokoLite): Good news! Your order (${ref}) has been dispatched to ${zone}. Track progress: ${trackUrl}`;
-  } else if (order.status === 'delivered') {
-    text = `${shopName} (SokoLite): Your order (${ref}) has been delivered. Thank you for shopping with us!`;
-  } else {
-    text = `${shopName} (SokoLite): Hi! Your order (${ref}) totaling ${amount} is awaiting payment confirmation. Track status: ${trackUrl}`;
-  }
-
-  return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
-}
-
-async function compressImageToDataUrl(
-  file: File,
-  maxDim = 900,
-  quality = 0.82
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas context unavailable'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.onerror = () => reject(new Error('Could not decode image'));
-      img.src = String(reader.result);
-    };
-    reader.onerror = () => reject(new Error('Could not read file'));
-    reader.readAsDataURL(file);
-  });
-}
+type VendorTab = 'orders' | 'catalog' | 'settings';
 
 export default function VendorDashboardPage() {
-  const router = useRouter();
-  const [checkingAuth, setCheckingAuth] = useState(true);
-  const [shop, setShop] = useState<VendorShop | null>(null);
-  const [authError, setAuthError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [shop, setShop] = useState<ShopProfile | null>(null);
+  const [orders, setOrders] = useState<VendorOrder[]>([]);
+  const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [activeTab, setActiveTab] = useState<VendorTab>('orders');
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog'>('orders');
-  const [orders, setOrders] = useState<OrderRow[]>([]);
-  const [products, setProducts] = useState<ProductRow[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [bannerMessage, setBannerMessage] = useState('');
-  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
 
-  // Add / Edit Product State
-  const [editingProductId, setEditingProductId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [category, setCategory] = useState('Power Protection');
-  const [priceKes, setPriceKes] = useState('');
-  const [shortDescription, setShortDescription] = useState('');
-  const [fullDetails, setFullDetails] = useState('');
-  const [specsText, setSpecsText] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
-  const [inStock, setInStock] = useState(true);
-  const [isSavingProduct, setIsSavingProduct] = useState(false);
+  // Shop Settings editable state (persisted to `shops` table)
+  const [shopName, setShopName] = useState('');
+  const [shopPhone, setShopPhone] = useState('');
+  const [pickupLocation, setPickupLocation] = useState('');
+  const [mpesaSettlement, setMpesaSettlement] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsMessage, setSettingsMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
-  const loadVendorWorkspace = useCallback(async () => {
-    setIsLoading(true);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+  // Quick Add Catalog Item state (persisted to `products` table)
+  const [isNewItemOpen, setIsNewItemOpen] = useState(false);
+  const [newItemName, setNewItemName] = useState('');
+  const [newItemPrice, setNewItemPrice] = useState('');
+  const [newItemCategory, setNewItemCategory] = useState('Power Protection');
+  const [newItemDesc, setNewItemDesc] = useState('');
+  const [savingItem, setSavingItem] = useState(false);
 
-    if (!user) {
-      router.replace('/vendor/login');
-      return;
+  async function loadVendorWorkspace() {
+    setLoading(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      let shopQuery = supabase.from('shops').select('*').limit(1);
+      if (user?.id) {
+        shopQuery = supabase
+          .from('shops')
+          .select('*')
+          .eq('owner_id', user.id)
+          .limit(1);
+      }
+
+      let { data: shopRows } = await shopQuery;
+
+      if (!shopRows || shopRows.length === 0) {
+        const fallback = await supabase
+          .from('shops')
+          .select('*')
+          .eq('is_active', true)
+          .order('created_at', { ascending: true })
+          .limit(1);
+        shopRows = fallback.data;
+      }
+
+      const activeShop = (shopRows?.[0] as ShopProfile) || null;
+      setShop(activeShop);
+
+      if (activeShop) {
+        setShopName(activeShop.name || '');
+        setShopPhone(activeShop.phone || '');
+        setPickupLocation(activeShop.pickup_location || '');
+        setMpesaSettlement(activeShop.mpesa_settlement || activeShop.phone || '');
+
+        const [{ data: orderRows }, { data: productRows }] = await Promise.all([
+          supabase
+            .from('orders')
+            .select('*')
+            .eq('shop_id', activeShop.id)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('products')
+            .select('id, name, price_kes, category, in_stock, short_description, image_url')
+            .eq('shop_id', activeShop.id)
+            .order('sort_order', { ascending: true }),
+        ]);
+
+        setOrders((orderRows as VendorOrder[]) || []);
+        setProducts((productRows as CatalogProduct[]) || []);
+      }
+    } catch {
+      // Handle gracefully
+    } finally {
+      setLoading(false);
     }
-
-    // Never select commission_percent on vendor client
-    const { data: shopData, error: shopErr } = await supabase
-      .from('shops')
-      .select(
-        'id, slug, name, phone, pickup_location, plan_type, trial_ends_at, subscription_ends_at, monthly_fee_kes'
-      )
-      .eq('owner_user_id', user.id)
-      .single();
-
-    if (shopErr || !shopData) {
-      setAuthError(
-        'Your login is not linked to an active shop yet. Contact SokoLite Admin.'
-      );
-      setCheckingAuth(false);
-      setIsLoading(false);
-      return;
-    }
-
-    const currentShop = shopData as VendorShop;
-    setShop(currentShop);
-    setCheckingAuth(false);
-
-    // Never select platform_fee_kes on vendor client
-    const [ordersRes, productsRes] = await Promise.all([
-      supabase
-        .from('orders')
-        .select(
-          'id, shop_id, order_ref, created_at, customer_phone, delivery_zone, delivery_address, delivery_fee_kes, items, subtotal_kes, total_kes, merchant_payout_kes, payment_method, status, mpesa_receipt'
-        )
-        .eq('shop_id', currentShop.id)
-        .order('created_at', { ascending: false })
-        .limit(100),
-      supabase
-        .from('products')
-        .select(
-          'id, shop_id, name, slug, short_description, full_details, specs, price_kes, category, in_stock, image_url, sort_order'
-        )
-        .eq('shop_id', currentShop.id)
-        .order('sort_order', { ascending: true }),
-    ]);
-
-    if (ordersRes.data) setOrders(ordersRes.data as OrderRow[]);
-    if (productsRes.data) setProducts(productsRes.data as ProductRow[]);
-    setIsLoading(false);
-  }, [router]);
+  }
 
   useEffect(() => {
     void loadVendorWorkspace();
-  }, [loadVendorWorkspace]);
 
-  async function handleSignOut() {
-    await supabase.auth.signOut();
-    router.replace('/vendor/login');
-  }
-
-  const triggerCustomerNotification = async (orderId: string, event: string) => {
-    if (!['paid', 'dispatched', 'delivered'].includes(event)) return null;
-    try {
-      const res = await fetch('/api/orders/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, event }),
-      });
-      if (!res.ok) return null;
-      return (await res.json()) as {
-        sent?: boolean;
-        smsSent?: boolean;
-        whatsappSent?: boolean;
-        reason?: string;
-      };
-    } catch {
-      return null;
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('setup') === '1' || params.get('tab') === 'settings') {
+        setActiveTab('settings');
+      }
     }
+  }, []);
+
+  const toggleBreakdown = (orderId: string) => {
+    setExpandedOrderIds((prev) => ({
+      ...prev,
+      [orderId]: !prev[orderId],
+    }));
   };
 
-  const handleOrderStatusChange = async (order: OrderRow, newStatus: string) => {
+  async function handleOrderStatusChange(orderId: string, nextStatus: string) {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
+    );
+    await supabase.from('orders').update({ status: nextStatus }).eq('id', orderId);
+  }
+
+  async function handleSaveShopSettings(e: React.FormEvent) {
+    e.preventDefault();
     if (!shop) return;
-    setUpdatingOrderId(order.id);
-    setBannerMessage('');
 
-    const { error } = await supabase
-      .from('orders')
-      .update({ status: newStatus })
-      .eq('id', order.id)
-      .eq('shop_id', shop.id);
-
-    if (error) {
-      setUpdatingOrderId(null);
-      setBannerMessage('Could not update order status: ' + error.message);
+    if (!shopName.trim()) {
+      setSettingsMessage({ type: 'error', text: 'Shop name cannot be empty.' });
       return;
     }
 
-    setOrders((prev) =>
-      prev.map((o) => (o.id === order.id ? { ...o, status: newStatus } : o))
-    );
+    setSavingSettings(true);
+    setSettingsMessage(null);
 
-    if (['paid', 'dispatched', 'delivered'].includes(newStatus)) {
-      const notifyResult = await triggerCustomerNotification(order.id, newStatus);
-      if (notifyResult?.sent) {
-        setBannerMessage(
-          `Order ${order.order_ref} marked ${newStatus.toUpperCase()} — customer alerted.`
-        );
-      } else {
-        setBannerMessage(
-          `Order ${order.order_ref} marked ${newStatus.toUpperCase()}.`
-        );
-      }
-    } else {
-      setBannerMessage(`Order ${order.order_ref} updated to ${newStatus}.`);
-    }
-
-    setUpdatingOrderId(null);
-  };
-
-  const resetProductForm = () => {
-    setEditingProductId(null);
-    setName('');
-    setSlug('');
-    setCategory('Power Protection');
-    setPriceKes('');
-    setShortDescription('');
-    setFullDetails('');
-    setSpecsText('');
-    setImageUrl('');
-    setInStock(true);
-  };
-
-  const startEditingProduct = (prod: ProductRow) => {
-    setEditingProductId(prod.id);
-    setName(prod.name);
-    setSlug(prod.slug);
-    setCategory(prod.category);
-    setPriceKes(String(prod.price_kes));
-    setShortDescription(prod.short_description || '');
-    setFullDetails(prod.full_details || '');
-    setSpecsText(Array.isArray(prod.specs) ? prod.specs.join('\n') : '');
-    setImageUrl(prod.image_url || '');
-    setInStock(prod.in_stock);
-    setActiveTab('catalog');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleImageFileSelect = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
     try {
-      const compressed = await compressImageToDataUrl(file);
-      setImageUrl(compressed);
-      setBannerMessage('Photo compressed and ready to save.');
-    } catch {
-      setBannerMessage('Could not process selected image.');
-    }
-  };
+      const updatedPayload = {
+        name: shopName.trim(),
+        phone: shopPhone.trim(),
+        pickup_location: pickupLocation.trim(),
+        mpesa_settlement: mpesaSettlement.trim(),
+        updated_at: new Date().toISOString(),
+      };
 
-  const handleSaveProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!shop || !name.trim() || !priceKes) return;
-
-    setIsSavingProduct(true);
-    setBannerMessage('');
-
-    const generatedSlug =
-      slug.trim() ||
-      `${name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '')}-${Date.now().toString().slice(-4)}`;
-
-    const specsArray = specsText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    if (editingProductId) {
       const { error } = await supabase
-        .from('products')
-        .update({
-          name: name.trim(),
-          slug: generatedSlug,
-          category: category.trim() || 'General',
-          price_kes: Number(priceKes),
-          short_description: shortDescription.trim(),
-          full_details: fullDetails.trim() || shortDescription.trim(),
-          specs: specsArray,
-          image_url: imageUrl.trim() || null,
-          in_stock: inStock,
-        })
-        .eq('id', editingProductId)
-        .eq('shop_id', shop.id);
+        .from('shops')
+        .update(updatedPayload)
+        .eq('id', shop.id);
 
-      setIsSavingProduct(false);
       if (error) {
-        setBannerMessage('Failed to update product: ' + error.message);
-        return;
+        setSettingsMessage({ type: 'error', text: error.message });
+      } else {
+        setShop((prev) => (prev ? { ...prev, ...updatedPayload } : prev));
+        setSettingsMessage({
+          type: 'success',
+          text: 'Saved to database! Your shop profile and M-Pesa payout details are live.',
+        });
       }
-      setBannerMessage('Product updated.');
-    } else {
-      const { error } = await supabase.from('products').insert({
-        id: `prod-${Date.now()}`,
-        shop_id: shop.id,
-        name: name.trim(),
-        slug: generatedSlug,
-        category: category.trim() || 'General',
-        price_kes: Number(priceKes),
-        short_description: shortDescription.trim(),
-        full_details: fullDetails.trim() || shortDescription.trim(),
-        specs: specsArray,
-        image_url: imageUrl.trim() || null,
-        in_stock: inStock,
-        sort_order: 10,
+    } catch {
+      setSettingsMessage({
+        type: 'error',
+        text: 'Could not save shop settings right now.',
       });
-
-      setIsSavingProduct(false);
-      if (error) {
-        setBannerMessage('Failed to add product: ' + error.message);
-        return;
-      }
-      setBannerMessage('New item added to your storefront.');
+    } finally {
+      setSavingSettings(false);
     }
+  }
 
-    resetProductForm();
-    await loadVendorWorkspace();
-  };
+  async function handleToggleStock(product: CatalogProduct) {
+    const nextStock = !product.in_stock;
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
+    );
+    await supabase.from('products').update({ in_stock: nextStock }).eq('id', product.id);
+  }
 
-  const handleToggleStock = async (prod: ProductRow) => {
-    if (!shop) return;
-    const { error } = await supabase
+  async function handleCreateProduct(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shop || !newItemName.trim() || !newItemPrice) return;
+
+    setSavingItem(true);
+    const slug = `${newItemName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')}-${Date.now().toString().slice(-4)}`;
+
+    const { data, error } = await supabase
       .from('products')
-      .update({ in_stock: !prod.in_stock })
-      .eq('id', prod.id)
-      .eq('shop_id', shop.id);
+      .insert({
+        shop_id: shop.id,
+        name: newItemName.trim(),
+        slug,
+        price_kes: Number(newItemPrice),
+        category: newItemCategory.trim() || 'Electrical',
+        short_description: newItemDesc.trim() || null,
+        in_stock: true,
+      })
+      .select('id, name, price_kes, category, in_stock, short_description, image_url')
+      .single();
 
-    if (!error) {
-      setProducts((prev) =>
-        prev.map((p) =>
-          p.id === prod.id ? { ...p, in_stock: !p.in_stock } : p
-        )
-      );
+    setSavingItem(false);
+
+    if (!error && data) {
+      setProducts((prev) => [data as CatalogProduct, ...prev]);
+      setNewItemName('');
+      setNewItemPrice('');
+      setNewItemDesc('');
+      setIsNewItemOpen(false);
+      setActiveTab('catalog');
     }
-  };
-
-  if (checkingAuth) {
-    return (
-      <div
-        style={{
-          minHeight: '100vh',
-          background: PAPER,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: INK_MUTED,
-          fontFamily:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        }}
-      >
-        Loading your shop portal...
-      </div>
-    );
   }
 
-  if (authError || !shop) {
-    return (
-      <div
-        style={{
-          minHeight: '100vh',
-          background: PAPER,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 16,
-          fontFamily:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        }}
-      >
-        <div
-          style={{
-            background: SURFACE,
-            border: `1px solid ${HAIRLINE}`,
-            borderRadius: 16,
-            padding: 24,
-            maxWidth: 400,
-            textAlign: 'center',
-          }}
-        >
-          <p style={{ color: '#dc2626', fontSize: 14, margin: '0 0 14px' }}>
-            {authError || 'Shop not found.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            style={{
-              background: INK,
-              color: SURFACE,
-              border: 'none',
-              borderRadius: 999,
-              padding: '9px 18px',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            Sign Out
-          </button>
-        </div>
-      </div>
-    );
+  async function handleSignOut() {
+    await supabase.auth.signOut();
+    window.location.href = '/vendor/login';
   }
 
-  const isPaidPlan = shop.plan_type === 'active';
-  const daysLeft = daysRemaining(
-    isPaidPlan ? shop.subscription_ends_at : shop.trial_ends_at
-  );
-  const showBillingReminder =
-    !isPaidPlan && daysLeft !== null && daysLeft <= 3;
+  const commissionPct = Number(shop?.commission_percent ?? 4);
 
   return (
     <div
@@ -531,715 +280,828 @@ export default function VendorDashboardPage() {
         minHeight: '100vh',
         background: PAPER,
         color: INK,
-        fontFamily:
-          '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        padding: '16px 18px 64px',
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
     >
-      <div style={{ maxWidth: 820, margin: '0 auto', padding: '20px 16px 80px' }}>
-        {/* Header */}
-        <header
+      <div style={{ maxWidth: 640, margin: '0 auto', display: 'grid', gap: 14 }}>
+        <div
           style={{
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
             flexWrap: 'wrap',
-            gap: 12,
-            marginBottom: 14,
+            alignItems: 'center',
+            gap: 8,
           }}
         >
-          <div>
-            <div
-              style={{
-                fontSize: 21,
-                fontWeight: 800,
-                letterSpacing: '-0.03em',
-              }}
-            >
-              {shop.name}
-            </div>
-            <div style={{ fontSize: 12, color: INK_MUTED }}>
-              {shop.pickup_location} • SokoLite Merchant Portal
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsNewItemOpen((prev) => !prev)}
+            style={{
+              background: SIGNAL,
+              color: SURFACE,
+              border: 'none',
+              borderRadius: 999,
+              padding: '9px 16px',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            + New Item
+          </button>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => {
-                resetProductForm();
-                setActiveTab('catalog');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              style={{
-                background: SIGNAL,
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: 999,
-                padding: '7px 14px',
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              + New Item
-            </button>
-            <button
-              type="button"
-              onClick={() => void loadVendorWorkspace()}
-              style={{
-                background: SURFACE,
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 999,
-                padding: '7px 14px',
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              {isLoading ? 'Refreshing...' : '↻ Refresh'}
-            </button>
+          <button
+            type="button"
+            onClick={() => void loadVendorWorkspace()}
+            style={{
+              background: SURFACE,
+              color: INK,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 999,
+              padding: '9px 16px',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            ↻ Refresh
+          </button>
+
+          {shop && (
             <a
               href={`/s/${shop.slug}`}
               style={{
                 background: INK,
                 color: SURFACE,
-                textDecoration: 'none',
                 borderRadius: 999,
-                padding: '7px 14px',
-                fontSize: 11.5,
+                padding: '9px 16px',
+                fontSize: 13,
                 fontWeight: 700,
+                textDecoration: 'none',
               }}
             >
               My Storefront ↗
             </a>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              style={{
-                background: SURFACE,
-                color: '#dc2626',
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 999,
-                padding: '7px 14px',
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Sign Out
-            </button>
-          </div>
-        </header>
+          )}
 
-        {/* Shown only when 3 days or fewer remain in the free trial, or renewal is due */}
-        {showBillingReminder && (
-          <div
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
             style={{
-              background: daysLeft <= 0 ? '#fef2f2' : '#eff6ff',
-              border: `1px solid ${daysLeft <= 0 ? '#fecaca' : '#bfdbfe'}`,
-              borderRadius: 12,
-              padding: '10px 14px',
-              marginBottom: 16,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 8,
-              fontSize: 12.5,
-              color: daysLeft <= 0 ? '#991b1b' : '#1e40af',
-            }}
-          >
-            <span>
-              {daysLeft <= 0
-                ? `Your free trial has ended. Activate your monthly shop plan (KES ${Number(
-                    shop.monthly_fee_kes ?? 750
-                  ).toLocaleString()}/mo) to keep receiving orders.`
-                : `Your free trial ends in ${daysLeft} day${
-                    daysLeft === 1 ? '' : 's'
-                  }. Activate your monthly shop plan (KES ${Number(
-                    shop.monthly_fee_kes ?? 750
-                  ).toLocaleString()}/mo) anytime to avoid interruption.`}
-            </span>
-            <a
-              href={`https://wa.me/254700000000?text=${encodeURIComponent(
-                `Hi SokoLite Admin, I want to activate the monthly plan for ${shop.name} (/s/${shop.slug}).`
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                background: SIGNAL,
-                color: '#ffffff',
-                textDecoration: 'none',
-                borderRadius: 999,
-                padding: '6px 12px',
-                fontSize: 11.5,
-                fontWeight: 700,
-              }}
-            >
-              Activate Plan ↗
-            </a>
-          </div>
-        )}
-
-        {/* Feedback Banner */}
-        {bannerMessage && (
-          <div
-            style={{
-              background: '#ecfdf5',
-              border: `1px solid ${SIGNAL}`,
-              color: '#065f46',
-              borderRadius: 12,
-              padding: '10px 14px',
+              background: SURFACE,
+              color: '#dc2626',
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 999,
+              padding: '9px 16px',
               fontSize: 13,
-              fontWeight: 600,
-              marginBottom: 16,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
+              fontWeight: 700,
+              cursor: 'pointer',
             }}
           >
-            <span>{bannerMessage}</span>
-            <button
-              type="button"
-              onClick={() => setBannerMessage('')}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#065f46',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              ✕
-            </button>
-          </div>
-        )}
+            Sign Out
+          </button>
+        </div>
 
-        {/* Navigation Tabs */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => setActiveTab('orders')}
             style={{
-              padding: '9px 18px',
-              borderRadius: 999,
-              border:
-                activeTab === 'orders'
-                  ? `1px solid ${INK}`
-                  : `1px solid ${HAIRLINE}`,
               background: activeTab === 'orders' ? INK : SURFACE,
-              color: activeTab === 'orders' ? SURFACE : INK_MUTED,
-              fontSize: 12,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
+              color: activeTab === 'orders' ? SURFACE : INK,
+              border: `1px solid ${activeTab === 'orders' ? INK : HAIRLINE}`,
+              borderRadius: 999,
+              padding: '9px 16px',
+              fontSize: 12.5,
+              fontWeight: 800,
+              letterSpacing: '0.03em',
               cursor: 'pointer',
             }}
           >
-            Shop Orders ({orders.length})
+            SHOP ORDERS ({orders.length})
           </button>
+
           <button
             type="button"
             onClick={() => setActiveTab('catalog')}
             style={{
-              padding: '9px 18px',
-              borderRadius: 999,
-              border:
-                activeTab === 'catalog'
-                  ? `1px solid ${INK}`
-                  : `1px solid ${HAIRLINE}`,
               background: activeTab === 'catalog' ? INK : SURFACE,
-              color: activeTab === 'catalog' ? SURFACE : INK_MUTED,
-              fontSize: 12,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
+              color: activeTab === 'catalog' ? SURFACE : INK,
+              border: `1px solid ${activeTab === 'catalog' ? INK : HAIRLINE}`,
+              borderRadius: 999,
+              padding: '9px 16px',
+              fontSize: 12.5,
+              fontWeight: 800,
+              letterSpacing: '0.03em',
               cursor: 'pointer',
             }}
           >
-            My Catalog ({products.length})
+            MY CATALOG ({products.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('settings')}
+            style={{
+              background: activeTab === 'settings' ? INK : SURFACE,
+              color: activeTab === 'settings' ? SURFACE : INK,
+              border: `1px solid ${activeTab === 'settings' ? INK : HAIRLINE}`,
+              borderRadius: 999,
+              padding: '9px 16px',
+              fontSize: 12.5,
+              fontWeight: 800,
+              letterSpacing: '0.03em',
+              cursor: 'pointer',
+            }}
+          >
+            SHOP SETTINGS
           </button>
         </div>
 
-        {/* ORDERS TAB */}
-        {activeTab === 'orders' && (
+        {isNewItemOpen && (
+          <form
+            onSubmit={handleCreateProduct}
+            style={{
+              background: SURFACE,
+              border: `1.5px solid ${SIGNAL}`,
+              borderRadius: 20,
+              boxShadow: SHADOW,
+              padding: 16,
+              display: 'grid',
+              gap: 10,
+            }}
+          >
+            <div style={{ fontFamily: HEAD, fontSize: 16, fontWeight: 700 }}>
+              Add New Product to {shop?.name || 'Your Shop'}
+            </div>
+            <input
+              type="text"
+              required
+              placeholder="Product name (e.g. 40A MPPT Solar Charge Controller)"
+              value={newItemName}
+              onChange={(e) => setNewItemName(e.target.value)}
+              style={{
+                padding: '11px 14px',
+                borderRadius: 12,
+                border: `1px solid ${HAIRLINE}`,
+                fontSize: 14,
+              }}
+            />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <input
+                type="number"
+                required
+                min={1}
+                placeholder="Price (KES)"
+                value={newItemPrice}
+                onChange={(e) => setNewItemPrice(e.target.value)}
+                style={{
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  border: `1px solid ${HAIRLINE}`,
+                  fontSize: 14,
+                }}
+              />
+              <input
+                type="text"
+                placeholder="Category (e.g. Solar & Backup)"
+                value={newItemCategory}
+                onChange={(e) => setNewItemCategory(e.target.value)}
+                style={{
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  border: `1px solid ${HAIRLINE}`,
+                  fontSize: 14,
+                }}
+              />
+            </div>
+            <input
+              type="text"
+              placeholder="Short description / specs (optional)"
+              value={newItemDesc}
+              onChange={(e) => setNewItemDesc(e.target.value)}
+              style={{
+                padding: '11px 14px',
+                borderRadius: 12,
+                border: `1px solid ${HAIRLINE}`,
+                fontSize: 14,
+              }}
+            />
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setIsNewItemOpen(false)}
+                style={{
+                  background: PAPER,
+                  color: INK,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '9px 16px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingItem}
+                style={{
+                  background: SIGNAL,
+                  color: SURFACE,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '9px 18px',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {savingItem ? 'Saving...' : 'Publish Item'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loading ? (
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 20,
+              padding: 24,
+              textAlign: 'center',
+              color: INK_MUTED,
+            }}
+          >
+            Loading your shop workspace...
+          </div>
+        ) : activeTab === 'settings' ? (
+          <section
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 22,
+              boxShadow: SHADOW,
+              padding: 18,
+              display: 'grid',
+              gap: 14,
+            }}
+          >
+            <div>
+              <h1
+                style={{
+                  fontFamily: HEAD,
+                  fontSize: 20,
+                  fontWeight: 700,
+                  margin: 0,
+                  color: INK,
+                }}
+              >
+                Shop Profile &amp; Payout Details
+              </h1>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: INK_MUTED }}>
+                Customize how buyers see your shop and where customer orders &amp; WhatsApp
+                messages are routed.
+              </p>
+            </div>
+
+            {settingsMessage && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  background:
+                    settingsMessage.type === 'success' ? '#ecfdf5' : '#fef2f2',
+                  color: settingsMessage.type === 'success' ? SIGNAL : '#b91c1c',
+                  border: `1px solid ${
+                    settingsMessage.type === 'success' ? SIGNAL : '#fecaca'
+                  }`,
+                }}
+              >
+                {settingsMessage.text}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveShopSettings} style={{ display: 'grid', gap: 12 }}>
+              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                <span>Shop Name</span>
+                <input
+                  type="text"
+                  required
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  placeholder="e.g. Kilimani Solar & Electricals"
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: PAPER,
+                    fontSize: 14,
+                    color: INK,
+                  }}
+                />
+              </label>
+
+              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                <span>WhatsApp &amp; M-Pesa Phone Number</span>
+                <input
+                  type="tel"
+                  required
+                  value={shopPhone}
+                  onChange={(e) => setShopPhone(e.target.value)}
+                  placeholder="e.g. 0712345678 or 254712345678"
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: PAPER,
+                    fontSize: 14,
+                    color: INK,
+                  }}
+                />
+              </label>
+
+              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                <span>Shop Pickup Address / Street</span>
+                <input
+                  type="text"
+                  required
+                  value={pickupLocation}
+                  onChange={(e) => setPickupLocation(e.target.value)}
+                  placeholder="e.g. Luthuli Ave, Shop B12, Nairobi CBD"
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: PAPER,
+                    fontSize: 14,
+                    color: INK,
+                  }}
+                />
+              </label>
+
+              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                <span>M-Pesa Till / Paybill / Settlement Number</span>
+                <input
+                  type="text"
+                  value={mpesaSettlement}
+                  onChange={(e) => setMpesaSettlement(e.target.value)}
+                  placeholder="e.g. Till 543210 or 0712345678"
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: PAPER,
+                    fontSize: 14,
+                    color: INK,
+                  }}
+                />
+              </label>
+
+              <div
+                style={{
+                  background: PAPER,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 12,
+                  padding: '10px 14px',
+                  fontSize: 12.5,
+                  color: INK_MUTED,
+                }}
+              >
+                Platform commission rate: <strong style={{ color: INK }}>{commissionPct}%</strong>{' '}
+                on product subtotal (100% of rider delivery fees pass straight through to you).
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingSettings}
+                style={{
+                  background: SIGNAL,
+                  color: SURFACE,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '13px 20px',
+                  fontSize: 14.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  marginTop: 4,
+                }}
+              >
+                {savingSettings ? 'Saving changes...' : 'Save Shop Details'}
+              </button>
+            </form>
+          </section>
+        ) : activeTab === 'catalog' ? (
           <div style={{ display: 'grid', gap: 12 }}>
+            {products.length === 0 ? (
+              <div
+                style={{
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 20,
+                  padding: 24,
+                  textAlign: 'center',
+                  color: INK_MUTED,
+                  fontSize: 14,
+                }}
+              >
+                Your catalog is empty. Tap <strong>+ New Item</strong> above to add your first
+                product.
+              </div>
+            ) : (
+              products.map((product) => (
+                <div
+                  key={product.id}
+                  style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 20,
+                    boxShadow: SHADOW,
+                    padding: '14px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 15.5,
+                        fontWeight: 700,
+                        color: INK,
+                      }}
+                    >
+                      {product.name}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
+                      {product.category || 'Electrical'} ·{' '}
+                      <strong style={{ color: INK }}>
+                        KES {Number(product.price_kes).toLocaleString()}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleStock(product)}
+                    style={{
+                      flexShrink: 0,
+                      borderRadius: 999,
+                      padding: '7px 14px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: product.in_stock ? '#e6f4ea' : '#f1f5f9',
+                      color: product.in_stock ? SIGNAL : INK_MUTED,
+                    }}
+                  >
+                    {product.in_stock ? '● In Stock' : '○ Out of Stock'}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 14 }}>
             {orders.length === 0 ? (
               <div
                 style={{
                   background: SURFACE,
                   border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 16,
-                  padding: 28,
+                  borderRadius: 20,
+                  padding: 24,
                   textAlign: 'center',
                   color: INK_MUTED,
                 }}
               >
-                No customer orders for {shop.name} yet.
+                No orders yet for {shop?.name || 'this shop'}.
               </div>
             ) : (
               orders.map((order) => {
-                const isPaidOrBeyond = ['paid', 'dispatched', 'delivered'].includes(
-                  order.status
-                );
-                const itemsList: OrderItem[] = Array.isArray(order.items)
-                  ? order.items
-                  : [];
-                const waUrl = buildCustomerWhatsAppUrl(shop.name, order);
+                const itemsList = Array.isArray(order.items) ? order.items : [];
+                const itemsSubtotal =
+                  order.subtotal_kes !== null && order.subtotal_kes !== undefined
+                    ? Number(order.subtotal_kes)
+                    : itemsList.reduce((sum, it) => {
+                        const qty = Number(it.quantity ?? it.qty ?? 1);
+                        const price = Number(it.priceKes ?? it.price_kes ?? 0);
+                        return sum + qty * price;
+                      }, 0);
+
+                const totalCollected =
+                  order.total_kes !== null && order.total_kes !== undefined
+                    ? Number(order.total_kes)
+                    : itemsSubtotal + Number(order.delivery_fee_kes || 0);
+
+                const deliveryFee =
+                  order.delivery_fee_kes !== null && order.delivery_fee_kes !== undefined
+                    ? Number(order.delivery_fee_kes)
+                    : Math.max(0, totalCollected - itemsSubtotal);
+
+                const platformFee =
+                  order.platform_fee_kes !== null && order.platform_fee_kes !== undefined
+                    ? Number(order.platform_fee_kes)
+                    : Math.round((itemsSubtotal * commissionPct) / 100);
+
+                const netPayout =
+                  order.merchant_payout_kes !== null &&
+                  order.merchant_payout_kes !== undefined
+                    ? Number(order.merchant_payout_kes)
+                    : Math.max(0, totalCollected - platformFee);
+
+                const isBreakdownOpen = Boolean(expandedOrderIds[order.id]);
+                const cleanPhone = (order.customer_phone || '').replace(/\D/g, '');
+                const waPhone = cleanPhone.startsWith('0')
+                  ? `254${cleanPhone.slice(1)}`
+                  : cleanPhone;
 
                 return (
-                  <div
+                  <article
                     key={order.id}
                     style={{
                       background: SURFACE,
                       border: `1px solid ${HAIRLINE}`,
-                      borderRadius: 16,
+                      borderRadius: 22,
+                      boxShadow: SHADOW,
                       padding: 16,
+                      display: 'grid',
+                      gap: 12,
                     }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        flexWrap: 'wrap',
-                        gap: 10,
-                        marginBottom: 10,
-                      }}
-                    >
-                      <div>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            fontFamily: 'monospace',
-                            fontWeight: 800,
-                            color: INK,
-                          }}
-                        >
-                          {order.order_ref}
-                          {order.mpesa_receipt
-                            ? ` • ${order.mpesa_receipt}`
-                            : ''}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            color: INK_MUTED,
-                            marginTop: 2,
-                          }}
-                        >
-                          {new Date(order.created_at).toLocaleString()} •{' '}
-                          <strong>{order.payment_method}</strong>
-                        </div>
-                      </div>
-
+                    <div>
                       <div
                         style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          flexWrap: 'wrap',
-                          gap: 8,
+                          fontFamily: HEAD,
+                          fontSize: 16,
+                          fontWeight: 800,
+                          color: INK,
                         }}
                       >
-                        <select
-                          value={order.status}
-                          disabled={updatingOrderId === order.id}
-                          onChange={(e) =>
-                            void handleOrderStatusChange(order, e.target.value)
-                          }
-                          style={{
-                            padding: '7px 12px',
-                            borderRadius: 999,
-                            border: isPaidOrBeyond
-                              ? `1.5px solid ${SIGNAL}`
-                              : `1px solid ${HAIRLINE}`,
-                            background: isPaidOrBeyond ? '#ecfdf5' : PAPER,
-                            color: isPaidOrBeyond ? '#065f46' : INK,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {VENDOR_ORDER_STATUSES.map((st) => (
-                            <option key={st.value} value={st.value}>
-                              {st.label}
-                            </option>
-                          ))}
-                        </select>
-
-                        {waUrl && (
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{
-                              background: SIGNAL,
-                              color: '#ffffff',
-                              textDecoration: 'none',
-                              borderRadius: 999,
-                              padding: '7px 12px',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                            }}
-                          >
-                            WhatsApp ↗
-                          </a>
-                        )}
+                        {order.order_ref}
+                      </div>
+                      <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
+                        {new Date(order.created_at).toLocaleString()} ·{' '}
+                        {order.payment_method || 'mpesa'}
                       </div>
                     </div>
 
-                    <div
-                      style={{
-                        fontSize: 12.5,
-                        color: INK_MUTED,
-                        marginBottom: 10,
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: 14,
-                      }}
-                    >
-                      <span>
-                        <strong style={{ color: INK }}>Customer Phone:</strong>{' '}
-                        {order.customer_phone || 'Not provided'}
-                      </span>
-                      <span>
-                        <strong style={{ color: INK }}>Fulfillment:</strong>{' '}
-                        {order.delivery_zone}
-                        {order.delivery_address &&
-                        order.delivery_address !== order.delivery_zone
-                          ? ` (${order.delivery_address})`
-                          : ''}
-                      </span>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      <select
+                        value={order.status || 'paid'}
+                        onChange={(e) =>
+                          void handleOrderStatusChange(order.id, e.target.value)
+                        }
+                        style={{
+                          padding: '9px 14px',
+                          borderRadius: 999,
+                          border: `1.5px solid ${
+                            order.status === 'dispatched' || order.status === 'delivered'
+                              ? SIGNAL
+                              : HAIRLINE
+                          }`,
+                          background: SURFACE,
+                          color:
+                            order.status === 'dispatched' || order.status === 'delivered'
+                              ? SIGNAL
+                              : INK,
+                          fontSize: 13.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <option value="paid">Paid / Ready</option>
+                        <option value="whatsapp_order">WhatsApp Order</option>
+                        <option value="awaiting_payment">Awaiting Payment</option>
+                        <option value="dispatched">Dispatched</option>
+                        <option value="delivered">Delivered</option>
+                      </select>
+
+                      {waPhone && (
+                        <a
+                          href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
+                            `Hello! Update on your SokoLite order ${order.order_ref}: `
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            background: SIGNAL,
+                            color: SURFACE,
+                            borderRadius: 999,
+                            padding: '9px 18px',
+                            fontSize: 13.5,
+                            fontWeight: 700,
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                          }}
+                        >
+                          WhatsApp ↗
+                        </a>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'grid', gap: 4, fontSize: 13.5 }}>
+                      <div>
+                        <strong>Customer Phone:</strong>{' '}
+                        <span style={{ color: INK_MUTED }}>
+                          {order.customer_phone || 'Not provided'}
+                        </span>
+                      </div>
+                      <div>
+                        <strong>Fulfillment:</strong>{' '}
+                        <span style={{ color: INK_MUTED }}>
+                          {order.delivery_zone || 'Shop Pickup'}
+                          {order.delivery_address ? ` (${order.delivery_address})` : ''}
+                        </span>
+                      </div>
                     </div>
 
                     <div
                       style={{
                         background: PAPER,
-                        borderRadius: 12,
-                        padding: 10,
-                        fontSize: 12.5,
+                        border: `1px solid ${HAIRLINE}`,
+                        borderRadius: 16,
+                        padding: '12px 14px',
+                        display: 'grid',
+                        gap: 8,
                       }}
                     >
                       {itemsList.map((item, idx) => {
                         const qty = Number(item.quantity ?? item.qty ?? 1);
-                        const unitPrice = Number(
-                          item.priceKes ?? item.price_kes ?? 0
-                        );
+                        const unitPrice = Number(item.priceKes ?? item.price_kes ?? 0);
                         return (
                           <div
                             key={idx}
                             style={{
                               display: 'flex',
                               justifyContent: 'space-between',
-                              marginBottom: 4,
+                              alignItems: 'center',
+                              fontSize: 13.5,
+                              color: INK,
                             }}
                           >
                             <span>
-                              {qty}× {item.name}
+                              {qty}× {item.name || 'Item'}
                             </span>
-                            <strong>
-                              KES {(unitPrice * qty).toLocaleString()}
+                            <strong style={{ fontWeight: 700 }}>
+                              KES {(qty * unitPrice).toLocaleString()}
                             </strong>
                           </div>
                         );
                       })}
+
                       <div
                         style={{
-                          borderTop: `1px solid ${HAIRLINE}`,
-                          paddingTop: 6,
-                          marginTop: 6,
                           display: 'flex',
                           justifyContent: 'space-between',
-                          fontWeight: 800,
-                          color: INK,
+                          alignItems: 'center',
+                          paddingTop: 6,
+                          borderTop: `1px dashed ${HAIRLINE}`,
+                          gap: 8,
                         }}
                       >
-                        <span>Your Net Payout</span>
-                        <span style={{ color: '#065f46' }}>
-                          KES{' '}
-                          {Number(
-                            order.merchant_payout_kes ?? order.total_kes ?? 0
-                          ).toLocaleString()}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <strong style={{ fontSize: 14, color: INK }}>
+                            Your Net Payout
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={() => toggleBreakdown(order.id)}
+                            aria-expanded={isBreakdownOpen}
+                            style={{
+                              background: isBreakdownOpen ? INK : SURFACE,
+                              color: isBreakdownOpen ? SURFACE : INK,
+                              border: `1px solid ${HAIRLINE}`,
+                              borderRadius: 999,
+                              padding: '3px 10px',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {isBreakdownOpen ? 'Hide math ▴' : 'Breakdown ▾'}
+                          </button>
+                        </div>
+
+                        <strong
+                          style={{
+                            fontFamily: HEAD,
+                            fontSize: 15.5,
+                            fontWeight: 800,
+                            color: SIGNAL,
+                          }}
+                        >
+                          KES {netPayout.toLocaleString()}
+                        </strong>
                       </div>
+
+                      {isBreakdownOpen && (
+                        <div
+                          style={{
+                            background: SURFACE,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 12,
+                            padding: '10px 12px',
+                            display: 'grid',
+                            gap: 6,
+                            fontSize: 12.5,
+                            marginTop: 2,
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 800,
+                              letterSpacing: '0.06em',
+                              textTransform: 'uppercase',
+                              color: INK_MUTED,
+                              marginBottom: 2,
+                            }}
+                          >
+                            How your payout is calculated
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              color: INK,
+                            }}
+                          >
+                            <span>Products Subtotal</span>
+                            <span>KES {itemsSubtotal.toLocaleString()}</span>
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              color: INK,
+                            }}
+                          >
+                            <span>
+                              Delivery Fee Collected ({order.delivery_zone || 'Pickup'})
+                            </span>
+                            <span>+ KES {deliveryFee.toLocaleString()}</span>
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              fontWeight: 700,
+                              color: INK,
+                              paddingTop: 4,
+                              borderTop: `1px solid ${HAIRLINE}`,
+                            }}
+                          >
+                            <span>Gross Customer Payment</span>
+                            <span>KES {totalCollected.toLocaleString()}</span>
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              color: '#b45309',
+                            }}
+                          >
+                            <span>
+                              SokoLite Platform Fee ({commissionPct}% of items)
+                            </span>
+                            <span>− KES {platformFee.toLocaleString()}</span>
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              fontWeight: 800,
+                              color: SIGNAL,
+                              paddingTop: 4,
+                              borderTop: `1px solid ${HAIRLINE}`,
+                            }}
+                          >
+                            <span>Net Cash to Your Shop</span>
+                            <span>KES {netPayout.toLocaleString()}</span>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
+                  </article>
                 );
               })
             )}
-          </div>
-        )}
-
-        {/* CATALOG TAB */}
-        {activeTab === 'catalog' && (
-          <div>
-            <form
-              onSubmit={handleSaveProduct}
-              style={{
-                background: SURFACE,
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 16,
-                padding: 16,
-                marginBottom: 18,
-                display: 'grid',
-                gap: 10,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <strong style={{ fontSize: 14 }}>
-                  {editingProductId ? 'Edit Item' : 'Add New Item to Store'}
-                </strong>
-                {editingProductId && (
-                  <button
-                    type="button"
-                    onClick={resetProductForm}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#dc2626',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Cancel Edit
-                  </button>
-                )}
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '2fr 1fr',
-                  gap: 8,
-                }}
-              >
-                <input
-                  type="text"
-                  placeholder="Product Name *"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  style={inputStyle}
-                />
-                <input
-                  type="number"
-                  placeholder="Price (KES) *"
-                  value={priceKes}
-                  onChange={(e) => setPriceKes(e.target.value)}
-                  required
-                  style={inputStyle}
-                />
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 8,
-                }}
-              >
-                <input
-                  type="text"
-                  placeholder="Category (e.g. Power Protection)"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  style={inputStyle}
-                />
-                <input
-                  type="text"
-                  placeholder="URL Slug (auto-generated if blank)"
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-
-              <input
-                type="text"
-                placeholder="Short description *"
-                value={shortDescription}
-                onChange={(e) => setShortDescription(e.target.value)}
-                required
-                style={inputStyle}
-              />
-
-              <textarea
-                placeholder="Full product details"
-                value={fullDetails}
-                onChange={(e) => setFullDetails(e.target.value)}
-                rows={2}
-                style={{ ...inputStyle, fontFamily: 'inherit' }}
-              />
-
-              <textarea
-                placeholder="Specs (one per line)"
-                value={specsText}
-                onChange={(e) => setSpecsText(e.target.value)}
-                rows={3}
-                style={{ ...inputStyle, fontFamily: 'inherit' }}
-              />
-
-              <div
-                style={{
-                  display: 'flex',
-                  gap: 8,
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <input
-                  type="text"
-                  placeholder="Image URL or upload photo ->"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  style={{ ...inputStyle, flex: 1, minWidth: 200 }}
-                />
-                <label
-                  style={{
-                    background: PAPER,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 12,
-                    padding: '9px 14px',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  📷 Photo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageFileSelect}
-                    style={{ display: 'none' }}
-                  />
-                </label>
-              </div>
-
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 13,
-                  fontWeight: 600,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={inStock}
-                  onChange={(e) => setInStock(e.target.checked)}
-                />
-                In Stock &amp; Available for Order
-              </label>
-
-              <button
-                type="submit"
-                disabled={isSavingProduct}
-                style={{
-                  background: SIGNAL,
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: 12,
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  cursor: 'pointer',
-                }}
-              >
-                {isSavingProduct
-                  ? 'Saving...'
-                  : editingProductId
-                    ? 'Update Item'
-                    : '+ Add Item'}
-              </button>
-            </form>
-
-            <div style={{ display: 'grid', gap: 10 }}>
-              {products.map((prod) => (
-                <div
-                  key={prod.id}
-                  style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 14,
-                    padding: 12,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>
-                      {prod.name}
-                    </div>
-                    <div style={{ fontSize: 12, color: INK_MUTED }}>
-                      {prod.category} • KES {prod.price_kes.toLocaleString()}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleStock(prod)}
-                      style={{
-                        background: prod.in_stock ? '#ecfdf5' : '#fef2f2',
-                        color: prod.in_stock ? '#065f46' : '#991b1b',
-                        border: 'none',
-                        borderRadius: 999,
-                        padding: '6px 12px',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {prod.in_stock ? 'In Stock' : 'Sold Out'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startEditingProduct(prod)}
-                      style={{
-                        background: PAPER,
-                        border: `1px solid ${HAIRLINE}`,
-                        borderRadius: 999,
-                        padding: '6px 12px',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Edit
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         )}
       </div>
     </div>
   );
 }
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  boxSizing: 'border-box',
-  padding: '10px 12px',
-  borderRadius: 12,
-  border: `1px solid ${HAIRLINE}`,
-  background: PAPER,
-  fontSize: 13.5,
-  color: INK,
-};
