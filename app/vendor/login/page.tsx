@@ -26,9 +26,10 @@ export default function VendorLoginPage() {
     setError('');
     setLoading(true);
 
-    // Clear any previous seller session so SokoLite Electricals never stays cached
+    // 1. Always clear any prior session so no previous shop stays cached
     await supabase.auth.signOut();
 
+    // 2. Authenticate credentials
     const { data, error: signInError } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
@@ -40,23 +41,25 @@ export default function VendorLoginPage() {
       return;
     }
 
-    // Verify which shop belongs to THIS logged-in account
-    const { data: ownedShop } = await supabase
+    // 3. Strictly verify that an ACTIVE shop exists for THIS exact user ID
+    const { data: ownedShop, error: shopError } = await supabase
       .from('shops')
-      .select('id, slug, name')
+      .select('id, slug, name, is_active')
       .eq('owner_id', data.user.id)
       .limit(1)
       .maybeSingle();
 
-    setLoading(false);
-
-    if (!ownedShop) {
+    if (shopError || !ownedShop || ownedShop.is_active === false) {
+      // Immediately destroy the auth session so they can NEVER enter another shop's dashboard
+      await supabase.auth.signOut();
+      setLoading(false);
       setError(
-        `Signed in as ${data.user.email}, but no shop is linked to this account yet (owner_id = ${data.user.id}).`
+        'This shop has been deleted or deactivated. You cannot log in with these details.'
       );
       return;
     }
 
+    setLoading(false);
     window.location.replace('/vendor');
   }
 
@@ -148,9 +151,20 @@ export default function VendorLoginPage() {
         />
 
         {error && (
-          <p style={{ color: '#dc2626', fontSize: 12.5, margin: '0 0 10px', wordBreak: 'break-word' }}>
+          <div
+            style={{
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#dc2626',
+              borderRadius: 12,
+              padding: '10px 12px',
+              fontSize: 12.5,
+              fontWeight: 600,
+              margin: '0 0 12px',
+            }}
+          >
             {error}
-          </p>
+          </div>
         )}
 
         <button
@@ -170,7 +184,7 @@ export default function VendorLoginPage() {
             cursor: loading ? 'not-allowed' : 'pointer',
           }}
         >
-          {loading ? 'Signing In...' : 'Sign In to Shop'}
+          {loading ? 'Verifying Shop...' : 'Sign In to Shop'}
         </button>
 
         <div
