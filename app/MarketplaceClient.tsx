@@ -1011,7 +1011,7 @@ export default function MarketplaceClient({
                 No matching electrical products found.
               </div>
             ) : (
-              <div style={{ display: 'grid', gap: 10 }}>
+              <div style={{ display: 'grid', gap: 14 }}>
                 {paginatedProducts.map((product) => {
                   const productShop = product.shop_id
                     ? shopMap.get(product.shop_id)
@@ -1032,13 +1032,13 @@ export default function MarketplaceClient({
                       style={{
                         background: SURFACE,
                         border: `1px solid ${HAIRLINE}`,
-                        borderRadius: 18,
+                        borderRadius: 22,
                         boxShadow: SHADOW,
-                        padding: '11px 12px',
+                        padding: '16px 16px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: 12,
+                        gap: 14,
                         cursor: 'pointer',
                       }}
                     >
@@ -1046,16 +1046,16 @@ export default function MarketplaceClient({
                         style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 12,
+                          gap: 14,
                           minWidth: 0,
                           flex: 1,
                         }}
                       >
                         <div
                           style={{
-                            width: 72,
-                            height: 72,
-                            borderRadius: 14,
+                            width: 96,
+                            height: 96,
+                            borderRadius: 18,
                             overflow: 'hidden',
                             background: '#f3efe4',
                             flexShrink: 0,
@@ -1065,21 +1065,22 @@ export default function MarketplaceClient({
                             id={product.id}
                             name={product.name}
                             imageUrl={product.image_url}
-                            size={72}
+                            size={96}
                             fit="cover"
-                            rounded={14}
+                            rounded={18}
                           />
                         </div>
 
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div
                             style={{
-                              fontSize: 10,
-                              fontWeight: 700,
-                              letterSpacing: '0.08em',
+                              fontSize: 10.5,
+                              fontWeight: 800,
+                              letterSpacing: '0.07em',
                               textTransform: 'uppercase',
-                              color: INK_MUTED,
-                              marginBottom: 2,
+                              color: '#b45309',
+                              marginBottom: 4,
+                              lineHeight: 1.3,
                             }}
                           >
                             {product.category || 'POWER PROTECTION'}
@@ -1088,20 +1089,21 @@ export default function MarketplaceClient({
                           <div
                             style={{
                               fontFamily: HEAD,
-                              fontSize: 15,
+                              fontSize: 17,
                               fontWeight: 700,
-                              color: INK,
+                              color: '#0f1b2d',
                               lineHeight: 1.25,
-                              marginBottom: 2,
+                              marginBottom: 6,
                             }}
                           >
                             {product.name}
                           </div>
                           <div
                             style={{
-                              fontSize: 12.5,
-                              fontWeight: 700,
-                              color: INK,
+                              fontFamily: HEAD,
+                              fontSize: 15,
+                              fontWeight: 800,
+                              color: SIGNAL,
                             }}
                           >
                             KES {Number(product.price_kes).toLocaleString()}
@@ -1112,9 +1114,9 @@ export default function MarketplaceClient({
                       <span
                         style={{
                           flexShrink: 0,
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          padding: '4px 10px',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          padding: '6px 12px',
                           borderRadius: 999,
                           background: product.in_stock ? '#e6f4ea' : '#fef2f2',
                           color: product.in_stock ? SIGNAL : '#b91c1c',
