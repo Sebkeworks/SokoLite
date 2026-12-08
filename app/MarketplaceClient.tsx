@@ -150,7 +150,6 @@ export default function MarketplaceClient({
     methodLabel: string;
   } | null>(null);
 
-  // Collapsed by default until buyer clicks "Track order"
   const [isTrackOpen, setIsTrackOpen] = useState(false);
   const [trackRefInput, setTrackRefInput] = useState('');
   const [trackingLoading, setTrackingLoading] = useState(false);
@@ -499,16 +498,15 @@ export default function MarketplaceClient({
           boxSizing: 'border-box',
         }}
       >
-        {/* Top Navy Hero Stage with Product Image */}
         <div
           style={{
             position: 'relative',
             background: INK,
-            minHeight: 310,
+            minHeight: 300,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '28px 20px',
+            padding: '32px 20px',
           }}
         >
           <button
@@ -519,8 +517,8 @@ export default function MarketplaceClient({
               position: 'absolute',
               top: 18,
               left: 18,
-              width: 44,
-              height: 44,
+              width: 42,
+              height: 42,
               borderRadius: 999,
               background: SURFACE,
               color: INK,
@@ -542,23 +540,40 @@ export default function MarketplaceClient({
               width: 210,
               height: 210,
               borderRadius: 24,
-              overflow: 'hidden',
+              padding: 10,
+              boxSizing: 'border-box',
               background: '#f3efe4',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
-            <ProductImage
-              id={activeProduct.id}
-              name={activeProduct.name}
-              imageUrl={activeProduct.image_url}
-              fullWidth
-              height={210}
-              fit="cover"
-              rounded={0}
-            />
+            {activeProduct.image_url ? (
+              <img
+                src={activeProduct.image_url}
+                alt={activeProduct.name}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  borderRadius: 16,
+                  display: 'block',
+                }}
+              />
+            ) : (
+              <ProductImage
+                id={activeProduct.id}
+                name={activeProduct.name}
+                imageUrl={null}
+                fullWidth
+                height={190}
+                fit="contain"
+                rounded={16}
+              />
+            )}
           </div>
         </div>
 
-        {/* Product Info Body */}
         <div
           style={{
             maxWidth: 640,
@@ -578,7 +593,7 @@ export default function MarketplaceClient({
           >
             <span
               style={{
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: 700,
                 letterSpacing: '0.08em',
                 textTransform: 'uppercase',
@@ -590,7 +605,7 @@ export default function MarketplaceClient({
 
             <span
               style={{
-                fontSize: 12.5,
+                fontSize: 12,
                 fontWeight: 600,
                 padding: '4px 12px',
                 borderRadius: 999,
@@ -605,7 +620,7 @@ export default function MarketplaceClient({
           <h1
             style={{
               fontFamily: HEAD,
-              fontSize: 28,
+              fontSize: 27,
               fontWeight: 700,
               lineHeight: 1.15,
               letterSpacing: '-0.02em',
@@ -618,8 +633,8 @@ export default function MarketplaceClient({
 
           <p
             style={{
-              fontSize: 15,
-              lineHeight: 1.48,
+              fontSize: 14.5,
+              lineHeight: 1.5,
               color: INK_MUTED,
               margin: 0,
             }}
@@ -637,8 +652,8 @@ export default function MarketplaceClient({
                   background: SURFACE,
                   border: `1px solid ${HAIRLINE}`,
                   borderRadius: 999,
-                  padding: '8px 14px',
-                  fontSize: 13,
+                  padding: '7px 14px',
+                  fontSize: 12.5,
                   fontWeight: 600,
                   color: INK,
                 }}
@@ -661,7 +676,7 @@ export default function MarketplaceClient({
                 alignItems: 'center',
                 gap: 14,
                 textDecoration: 'none',
-                marginTop: 4,
+                marginTop: 2,
               }}
             >
               <div
@@ -709,7 +724,6 @@ export default function MarketplaceClient({
           )}
         </div>
 
-        {/* Sticky Bottom Price + Add to bag Bar */}
         <div
           style={{
             position: 'fixed',
@@ -880,7 +894,7 @@ export default function MarketplaceClient({
             padding: '18px 18px 24px',
             boxSizing: 'border-box',
             display: 'grid',
-            gap: 18,
+            gap: 16,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -949,14 +963,41 @@ export default function MarketplaceClient({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
-                    <ProductImage
-                      id={item.product.id}
-                      name={item.product.name}
-                      imageUrl={item.product.image_url}
-                      size={64}
-                      fit="cover"
-                      rounded={14}
-                    />
+                    <div
+                      style={{
+                        width: 64,
+                        height: 64,
+                        borderRadius: 14,
+                        padding: 4,
+                        boxSizing: 'border-box',
+                        background: '#f3efe4',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {item.product.image_url ? (
+                        <img
+                          src={item.product.image_url}
+                          alt={item.product.name}
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'contain',
+                            borderRadius: 10,
+                            display: 'block',
+                          }}
+                        />
+                      ) : (
+                        <ProductImage
+                          id={item.product.id}
+                          name={item.product.name}
+                          imageUrl={null}
+                          fullWidth
+                          height={56}
+                          fit="contain"
+                          rounded={10}
+                        />
+                      )}
+                    </div>
                     <div style={{ minWidth: 0 }}>
                       <div
                         style={{
@@ -1054,7 +1095,7 @@ export default function MarketplaceClient({
                       background: SURFACE,
                       border: selected ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
                       borderRadius: 16,
-                      padding: '15px 18px',
+                      padding: '14px 18px',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -1119,7 +1160,7 @@ export default function MarketplaceClient({
                   background: SURFACE,
                   border: paymentMethod === 'mpesa' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
                   borderRadius: 16,
-                  padding: '15px 16px',
+                  padding: '14px 16px',
                   fontSize: 15,
                   fontWeight: 700,
                   color: INK,
@@ -1139,7 +1180,7 @@ export default function MarketplaceClient({
                   background: SURFACE,
                   border: paymentMethod === 'card' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
                   borderRadius: 16,
-                  padding: '15px 16px',
+                  padding: '14px 16px',
                   fontSize: 15,
                   fontWeight: 700,
                   color: INK,
@@ -1282,7 +1323,7 @@ export default function MarketplaceClient({
         minHeight: '100vh',
         background: PAPER,
         color: INK,
-        padding: '14px 16px 96px',
+        padding: '14px 18px 96px',
         width: '100%',
         maxWidth: '100%',
         minWidth: 0,
@@ -1298,7 +1339,6 @@ export default function MarketplaceClient({
           minWidth: 0,
         }}
       >
-        {/* Top Action Row: Track order Pill */}
         <div
           style={{
             display: 'flex',
@@ -1328,7 +1368,6 @@ export default function MarketplaceClient({
           </button>
         </div>
 
-        {/* Expandable Order Tracker */}
         {isTrackOpen && (
           <section
             id="track-order"
@@ -1556,7 +1595,7 @@ export default function MarketplaceClient({
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{
               width: '100%',
-              height: 48,
+              height: 46,
               border: 'none',
               background: 'transparent',
               color: INK,
@@ -1582,7 +1621,7 @@ export default function MarketplaceClient({
           )}
         </div>
 
-        {/* Navy Spotlight Ad Banner with Actual Featured Component Photo */}
+        {/* Spotlight Ad Banner */}
         <section
           style={{
             background: INK,
@@ -1593,7 +1632,7 @@ export default function MarketplaceClient({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 14,
+            gap: 16,
           }}
         >
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -1651,13 +1690,17 @@ export default function MarketplaceClient({
               }
             }}
             style={{
-              width: 112,
-              height: 128,
+              width: 114,
+              height: 124,
               borderRadius: 18,
-              overflow: 'hidden',
+              padding: 6,
+              boxSizing: 'border-box',
               background: '#f3efe4',
               flexShrink: 0,
               cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
             {featuredGuardProduct?.image_url ? (
@@ -1667,7 +1710,8 @@ export default function MarketplaceClient({
                 style={{
                   width: '100%',
                   height: '100%',
-                  objectFit: 'cover',
+                  objectFit: 'contain',
+                  borderRadius: 12,
                   display: 'block',
                 }}
               />
@@ -1677,9 +1721,9 @@ export default function MarketplaceClient({
                 name={featuredGuardProduct?.name || 'AVS30 Voltage Guard'}
                 imageUrl={null}
                 fullWidth
-                height={128}
-                fit="cover"
-                rounded={0}
+                height={112}
+                fit="contain"
+                rounded={12}
               />
             )}
           </div>
@@ -1691,7 +1735,7 @@ export default function MarketplaceClient({
             display: 'flex',
             gap: 8,
             overflowX: 'auto',
-            paddingBottom: 4,
+            paddingBottom: 2,
           }}
         >
           {categories.map((cat) => {
@@ -1877,7 +1921,7 @@ export default function MarketplaceClient({
                   border: `1px solid ${HAIRLINE}`,
                   borderRadius: 18,
                   boxShadow: SHADOW,
-                  padding: 12,
+                  padding: '11px 12px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -1894,14 +1938,41 @@ export default function MarketplaceClient({
                     flex: 1,
                   }}
                 >
-                  <ProductImage
-                    id={product.id}
-                    name={product.name}
-                    imageUrl={product.image_url}
-                    size={72}
-                    fit="cover"
-                    rounded={14}
-                  />
+                  <div
+                    style={{
+                      width: 72,
+                      height: 72,
+                      borderRadius: 14,
+                      padding: 4,
+                      boxSizing: 'border-box',
+                      background: '#f3efe4',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {product.image_url ? (
+                      <img
+                        src={product.image_url}
+                        alt={product.name}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain',
+                          borderRadius: 10,
+                          display: 'block',
+                        }}
+                      />
+                    ) : (
+                      <ProductImage
+                        id={product.id}
+                        name={product.name}
+                        imageUrl={null}
+                        fullWidth
+                        height={64}
+                        fit="contain"
+                        rounded={10}
+                      />
+                    )}
+                  </div>
 
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div
@@ -1961,7 +2032,7 @@ export default function MarketplaceClient({
         )}
       </div>
 
-      {/* Bottom Dock: Switches to Bag Trigger when items are in cart */}
+      {/* Bottom Dock */}
       {totalItems > 0 ? (
         <div
           style={{
@@ -1971,7 +2042,7 @@ export default function MarketplaceClient({
             right: 0,
             background: INK,
             color: SURFACE,
-            padding: '12px 16px',
+            padding: '12px 18px',
             zIndex: 35,
           }}
         >
@@ -2103,7 +2174,6 @@ export default function MarketplaceClient({
         </nav>
       )}
 
-      {/* Full-Screen "Your bag" Checkout View */}
       {isCheckoutOpen && renderBagScreen()}
     </div>
   );
