@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(
@@ -17,7 +16,6 @@ const INK_MUTED = '#57534e';
 const HAIRLINE = '#e7e5e4';
 
 export default function VendorLoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -28,19 +26,38 @@ export default function VendorLoginPage() {
     setError('');
     setLoading(true);
 
-    const { error: signInError } = await supabase.auth.signInWithPassword({
+    // Clear any previous seller session so SokoLite Electricals never stays cached
+    await supabase.auth.signOut();
+
+    const { data, error: signInError } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
 
-    setLoading(false);
-
-    if (signInError) {
-      setError(signInError.message);
+    if (signInError || !data.user) {
+      setLoading(false);
+      setError(signInError?.message || 'Sign in failed.');
       return;
     }
 
-    router.push('/vendor');
+    // Verify which shop belongs to THIS logged-in account
+    const { data: ownedShop } = await supabase
+      .from('shops')
+      .select('id, slug, name')
+      .eq('owner_id', data.user.id)
+      .limit(1)
+      .maybeSingle();
+
+    setLoading(false);
+
+    if (!ownedShop) {
+      setError(
+        `Signed in as ${data.user.email}, but no shop is linked to this account yet (owner_id = ${data.user.id}).`
+      );
+      return;
+    }
+
+    window.location.replace('/vendor');
   }
 
   return (
@@ -71,7 +88,7 @@ export default function VendorLoginPage() {
           Soko<span style={{ color: SIGNAL }}>Lite</span> Merchant Portal
         </div>
         <p style={{ fontSize: 13, color: INK_MUTED, margin: '0 0 16px' }}>
-          Sign in to manage your shop orders, stock, and electrical catalog.
+          Sign in to manage your shop orders, stock, and catalog.
         </p>
 
         <label
@@ -131,7 +148,7 @@ export default function VendorLoginPage() {
         />
 
         {error && (
-          <p style={{ color: '#dc2626', fontSize: 12.5, margin: '0 0 10px' }}>
+          <p style={{ color: '#dc2626', fontSize: 12.5, margin: '0 0 10px', wordBreak: 'break-word' }}>
             {error}
           </p>
         )}
@@ -178,4 +195,3 @@ export default function VendorLoginPage() {
     </main>
   );
 }
-
