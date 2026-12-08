@@ -53,8 +53,7 @@ export default function ShopCatalogClient({
     methodLabel: string;
   } | null>(null);
 
-  // Always scope this storefront strictly to the current `shop` from `[slug]`
-  const scopedProducts = useMemo(
+  const shopProducts = useMemo(
     () =>
       products.map((p) => ({
         ...p,
@@ -66,18 +65,18 @@ export default function ShopCatalogClient({
   const shops = useMemo(() => [shop], [shop]);
   const shopMap = useMemo(() => new Map([[shop.id, shop]]), [shop]);
   const productMap = useMemo(
-    () => new Map(scopedProducts.map((p) => [p.id, p])),
-    [scopedProducts]
+    () => new Map(shopProducts.map((p) => [p.id, p])),
+    [shopProducts]
   );
 
   const activeProduct = activeProductId ? productMap.get(activeProductId) || null : null;
 
   const categories = useMemo(() => {
-    const cats = scopedProducts
+    const cats = shopProducts
       .map((p) => p.category)
       .filter((c): c is string => Boolean(c && c.trim()));
     return ['All', ...Array.from(new Set(cats))];
-  }, [scopedProducts]);
+  }, [shopProducts]);
 
   useEffect(() => {
     try {
@@ -85,11 +84,7 @@ export default function ShopCatalogClient({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          // Only restore items that belong to THIS shop (`shop.id`)
-          const shopItems = parsed.filter(
-            (item: CartItem) => item?.product?.shop_id === shop.id
-          );
-          setCart(shopItems);
+          setCart(parsed.filter((item: CartItem) => item?.product?.shop_id === shop.id));
         }
       }
     } catch {
@@ -110,7 +105,7 @@ export default function ShopCatalogClient({
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return scopedProducts.filter((p) => {
+    return shopProducts.filter((p) => {
       const matchesCategory =
         selectedCategory === 'All' || (p.category || 'Electrical') === selectedCategory;
       const matchesQuery =
@@ -121,7 +116,7 @@ export default function ShopCatalogClient({
         (p.full_details && p.full_details.toLowerCase().includes(q));
       return matchesCategory && matchesQuery;
     });
-  }, [scopedProducts, selectedCategory, searchQuery]);
+  }, [shopProducts, selectedCategory, searchQuery]);
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalKes = cart.reduce(
@@ -132,16 +127,16 @@ export default function ShopCatalogClient({
   const addToCart = (product: Product) => {
     if (!product.in_stock) return;
     setCart((prev) => {
-      const sameShopOnly = prev.filter((item) => item.product.shop_id === shop.id);
-      const existing = sameShopOnly.find((item) => item.product.id === product.id);
+      const sameShop = prev.filter((item) => item.product.shop_id === shop.id);
+      const existing = sameShop.find((item) => item.product.id === product.id);
       if (existing) {
-        return sameShopOnly.map((item) =>
+        return sameShop.map((item) =>
           item.product.id === product.id
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
       }
-      return [...sameShopOnly, { product: { ...product, shop_id: shop.id }, quantity: 1 }];
+      return [...sameShop, { product: { ...product, shop_id: shop.id }, quantity: 1 }];
     });
   };
 
@@ -207,8 +202,8 @@ export default function ShopCatalogClient({
             onOrderConfirmed={(info) => {
               setConfirmedOrder({
                 ...info,
-                shopSlug: shop.slug,
                 shopName: cleanShopName,
+                shopSlug: shop.slug,
               });
             }}
           />
@@ -254,43 +249,25 @@ export default function ShopCatalogClient({
             <SokoLiteLogo subtitle="" />
           </a>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <a
-              href={`/s/${shop.slug}/orders`}
-              style={{
-                background: SURFACE,
-                color: INK,
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 999,
-                padding: '8px 14px',
-                fontSize: 12.5,
-                fontWeight: 700,
-                textDecoration: 'none',
-              }}
-            >
-              Orders
-            </a>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (totalItems > 0) setIsCheckoutOpen(true);
-              }}
-              style={{
-                background: totalItems > 0 ? INK : SURFACE,
-                color: totalItems > 0 ? SURFACE : INK,
-                border: `1.5px solid ${INK}`,
-                borderRadius: 999,
-                padding: '9px 18px',
-                fontFamily: HEAD,
-                fontSize: 13.5,
-                fontWeight: 700,
-                cursor: totalItems > 0 ? 'pointer' : 'default',
-              }}
-            >
-              Bag · {totalItems}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (totalItems > 0) setIsCheckoutOpen(true);
+            }}
+            style={{
+              background: totalItems > 0 ? INK : SURFACE,
+              color: totalItems > 0 ? SURFACE : INK,
+              border: `1.5px solid ${INK}`,
+              borderRadius: 999,
+              padding: '9px 18px',
+              fontFamily: HEAD,
+              fontSize: 13.5,
+              fontWeight: 700,
+              cursor: totalItems > 0 ? 'pointer' : 'default',
+            }}
+          >
+            Bag · {totalItems}
+          </button>
         </header>
 
         <div>
@@ -325,8 +302,8 @@ export default function ShopCatalogClient({
             <span>{shop.pickup_location}</span>
             <span>·</span>
             <span>
-              {scopedProducts.length}{' '}
-              {scopedProducts.length === 1 ? 'item' : 'items'}
+              {shopProducts.length}{' '}
+              {shopProducts.length === 1 ? 'item' : 'items'}
             </span>
           </div>
         </div>
@@ -824,8 +801,8 @@ export default function ShopCatalogClient({
           onOrderConfirmed={(info) => {
             setConfirmedOrder({
               ...info,
-              shopSlug: shop.slug,
               shopName: cleanShopName,
+              shopSlug: shop.slug,
             });
           }}
         />
