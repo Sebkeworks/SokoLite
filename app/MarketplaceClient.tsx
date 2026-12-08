@@ -13,6 +13,7 @@ import {
   HEAD,
   INK,
   INK_MUTED,
+  META_BLUE,
   PAGE_SIZE,
   PAPER,
   Product,
@@ -967,14 +968,14 @@ export default function MarketplaceClient({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                fontSize: 12.5,
+                fontSize: 13,
                 color: INK_MUTED,
                 paddingTop: 2,
               }}
             >
               <span>
-                Showing {paginatedProducts.length} of {visibleProducts.length}{' '}
-                {visibleProducts.length === 1 ? 'item' : 'items'}
+                {paginatedProducts.length} {paginatedProducts.length === 1 ? 'item' : 'items'} ·{' '}
+                {activeShopFilter ? activeShopFilter.name : 'all verified shops'}
               </span>
               {activeShopFilter && (
                 <button
@@ -995,13 +996,13 @@ export default function MarketplaceClient({
               )}
             </div>
 
-            {/* Product Rows */}
+            {/* Product Cards (Template 1 Layout: Left Image Box + Right Details + Bottom-Right + Add) */}
             {visibleProducts.length === 0 ? (
               <div
                 style={{
                   background: SURFACE,
                   border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 18,
+                  borderRadius: 20,
                   padding: 24,
                   textAlign: 'center',
                   color: INK_MUTED,
@@ -1016,6 +1017,7 @@ export default function MarketplaceClient({
                   const productShop = product.shop_id
                     ? shopMap.get(product.shop_id)
                     : null;
+                  const cartItem = cart.find((c) => c.product.id === product.id);
 
                   return (
                     <div
@@ -1032,99 +1034,236 @@ export default function MarketplaceClient({
                       style={{
                         background: SURFACE,
                         border: `1px solid ${HAIRLINE}`,
-                        borderRadius: 22,
+                        borderRadius: 24,
                         boxShadow: SHADOW,
-                        padding: '16px 16px',
+                        padding: 14,
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
+                        alignItems: 'stretch',
                         gap: 14,
                         cursor: 'pointer',
                       }}
                     >
+                      {/* Left Image Container */}
                       <div
                         style={{
+                          width: 108,
+                          minHeight: 116,
+                          borderRadius: 20,
+                          overflow: 'hidden',
+                          background: '#ebe6d8',
+                          flexShrink: 0,
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 14,
-                          minWidth: 0,
-                          flex: 1,
+                          justifyContent: 'center',
                         }}
                       >
-                        <div
-                          style={{
-                            width: 96,
-                            height: 96,
-                            borderRadius: 18,
-                            overflow: 'hidden',
-                            background: '#f3efe4',
-                            flexShrink: 0,
-                          }}
-                        >
-                          <ProductImage
-                            id={product.id}
-                            name={product.name}
-                            imageUrl={product.image_url}
-                            size={96}
-                            fit="cover"
-                            rounded={18}
-                          />
-                        </div>
+                        <ProductImage
+                          id={product.id}
+                          name={product.name}
+                          imageUrl={product.image_url}
+                          fullWidth
+                          height={116}
+                          fit="cover"
+                          rounded={20}
+                        />
+                      </div>
 
-                        <div style={{ minWidth: 0, flex: 1 }}>
+                      {/* Right Content Column */}
+                      <div
+                        style={{
+                          minWidth: 0,
+                          flex: 1,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                        }}
+                      >
+                        <div>
+                          {/* Top Row: Category Type & In Stock Pill */}
                           <div
                             style={{
-                              fontSize: 10.5,
-                              fontWeight: 800,
-                              letterSpacing: '0.07em',
-                              textTransform: 'uppercase',
-                              color: '#b45309',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 8,
                               marginBottom: 4,
-                              lineHeight: 1.3,
                             }}
                           >
-                            {product.category || 'POWER PROTECTION'}
-                            {!activeShopFilter && productShop ? ` · ${productShop.name}` : ''}
+                            <span
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 600,
+                                color: INK_MUTED,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {product.category || 'Power protection'}
+                            </span>
+
+                            <span
+                              style={{
+                                flexShrink: 0,
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                padding: '3px 10px',
+                                borderRadius: 999,
+                                background: product.in_stock ? '#e6f4ea' : '#fef2f2',
+                                color: product.in_stock ? SIGNAL : '#b91c1c',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {product.in_stock ? 'In stock' : 'Out of stock'}
+                            </span>
                           </div>
+
+                          {/* Product Name */}
                           <div
                             style={{
                               fontFamily: HEAD,
-                              fontSize: 17,
+                              fontSize: 16.5,
                               fontWeight: 700,
-                              color: '#0f1b2d',
+                              color: INK,
                               lineHeight: 1.25,
-                              marginBottom: 6,
+                              marginBottom: 4,
                             }}
                           >
                             {product.name}
                           </div>
+
+                          {/* Verified Shop Line */}
+                          {productShop && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                color: META_BLUE,
+                                lineHeight: 1.3,
+                              }}
+                            >
+                              <span aria-hidden="true">✓</span>
+                              <span
+                                style={{
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {productShop.name}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Bottom Row: Price & + Add Button */}
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            marginTop: 6,
+                          }}
+                        >
                           <div
                             style={{
                               fontFamily: HEAD,
-                              fontSize: 15,
+                              fontSize: 16,
                               fontWeight: 800,
                               color: SIGNAL,
                             }}
                           >
                             KES {Number(product.price_kes).toLocaleString()}
                           </div>
+
+                          {!product.in_stock ? null : cartItem ? (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                background: PAPER,
+                                border: `1px solid ${HAIRLINE}`,
+                                borderRadius: 999,
+                                padding: '3px 6px',
+                              }}
+                            >
+                              <button
+                                type="button"
+                                aria-label="Decrease quantity"
+                                onClick={() => updateQuantity(product.id, -1)}
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: 999,
+                                  border: `1px solid ${HAIRLINE}`,
+                                  background: SURFACE,
+                                  color: INK,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                −
+                              </button>
+                              <span
+                                style={{
+                                  fontSize: 13.5,
+                                  fontWeight: 700,
+                                  minWidth: 16,
+                                  textAlign: 'center',
+                                  color: INK,
+                                }}
+                              >
+                                {cartItem.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label="Increase quantity"
+                                onClick={() => updateQuantity(product.id, 1)}
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: 999,
+                                  border: 'none',
+                                  background: SIGNAL,
+                                  color: SURFACE,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                +
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                addToCart(product);
+                              }}
+                              style={{
+                                background: SIGNAL,
+                                color: SURFACE,
+                                border: 'none',
+                                borderRadius: 999,
+                                padding: '9px 18px',
+                                fontSize: 13.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              + Add
+                            </button>
+                          )}
                         </div>
                       </div>
-
-                      <span
-                        style={{
-                          flexShrink: 0,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          padding: '6px 12px',
-                          borderRadius: 999,
-                          background: product.in_stock ? '#e6f4ea' : '#fef2f2',
-                          color: product.in_stock ? SIGNAL : '#b91c1c',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {product.in_stock ? 'In stock' : 'Out of stock'}
-                      </span>
                     </div>
                   );
                 })}
