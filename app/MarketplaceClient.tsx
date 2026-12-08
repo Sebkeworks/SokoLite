@@ -95,6 +95,8 @@ export default function MarketplaceClient({
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  const [ownedShopSlug, setOwnedShopSlug] = useState<string | null>(null);
+  const [isSellerLoggedIn, setIsSellerLoggedIn] = useState<boolean>(false);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -207,6 +209,64 @@ export default function MarketplaceClient({
       setTrackingLoading(false);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadOwnedShop() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user?.id || cancelled) {
+          if (!cancelled) {
+            setIsSellerLoggedIn(false);
+            setOwnedShopSlug(null);
+          }
+          return;
+        }
+
+        if (!cancelled) {
+          setIsSellerLoggedIn(true);
+        }
+
+        const { data } = await supabase
+          .from('shops')
+          .select('slug, is_active')
+          .eq('owner_id', user.id)
+          .eq('is_active', true)
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        if (!cancelled && data?.slug) {
+          setOwnedShopSlug(String(data.slug));
+        }
+      } catch {
+        // Ignore session lookup errors
+      }
+    }
+
+    void loadOwnedShop();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (cancelled) return;
+      if (!session?.user?.id) {
+        setIsSellerLoggedIn(false);
+        setOwnedShopSlug(null);
+      } else {
+        setIsSellerLoggedIn(true);
+        void loadOwnedShop();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -331,7 +391,40 @@ export default function MarketplaceClient({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const primaryShopSlug = shops[0]?.slug || 'sokolite-demo';
+  const resolveSellDestination = async () => {
+    if (ownedShopSlug) {
+      return `/s/${ownedShopSlug}/orders`;
+    }
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user?.id) {
+        const { data } = await supabase
+          .from('shops')
+          .select('slug')
+          .eq('owner_id', user.id)
+          .eq('is_active', true)
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        if (data?.slug) {
+          const slug = String(data.slug);
+          setOwnedShopSlug(slug);
+          return `/s/${slug}/orders`;
+        }
+
+        return '/vendor?tab=orders';
+      }
+    } catch {
+      // Fall back below
+    }
+
+    return isSellerLoggedIn ? '/vendor?tab=orders' : '/vendor/login';
+  };
 
   const handleTabClick = (tab: BottomTab) => {
     setActiveProductId(null);
@@ -360,7 +453,10 @@ export default function MarketplaceClient({
     }
 
     if (tab === 'sell') {
-      window.location.href = `/s/${primaryShopSlug}/orders`;
+      void (async () => {
+        const dest = await resolveSellDestination();
+        window.location.href = dest;
+      })();
     }
   };
 
@@ -595,7 +691,7 @@ export default function MarketplaceClient({
             }}
           >
             <a
-              href="/vendor/login"
+              href={isSellerLoggedIn ? '/vendor' : '/vendor/login'}
               style={{
                 background: SURFACE,
                 color: INK,
@@ -608,7 +704,7 @@ export default function MarketplaceClient({
                 whiteSpace: 'nowrap',
               }}
             >
-              Seller Login
+              {isSellerLoggedIn ? 'My Shop' : 'Seller Login'}
             </a>
 
             <a
