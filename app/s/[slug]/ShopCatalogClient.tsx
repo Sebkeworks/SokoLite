@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ProductImage } from '../../ProductImage';
+import { SokoLiteLogo } from '../../SokoLiteLogo';
 import {
   AMBER,
+  BlueVerifiedTick,
   CART_STORAGE_KEY,
   CartItem,
   HAIRLINE,
@@ -223,7 +225,7 @@ export default function ShopCatalogClient({
           gap: 14,
         }}
       >
-        {/* Top Brand Row: SokoLite Wordmark + Bag · N Pill */}
+        {/* Top Brand Row: Initial SokoLiteLogo + Bag · N Pill */}
         <header
           style={{
             display: 'flex',
@@ -235,17 +237,12 @@ export default function ShopCatalogClient({
           <a
             href="/"
             style={{
-              fontFamily: HEAD,
-              fontSize: 22,
-              fontWeight: 800,
-              letterSpacing: '-0.03em',
               textDecoration: 'none',
               display: 'inline-flex',
               alignItems: 'center',
             }}
           >
-            <span style={{ color: INK }}>Soko</span>
-            <span style={{ color: AMBER }}>Lite</span>
+            <SokoLiteLogo subtitle="" />
           </a>
 
           <button
@@ -269,13 +266,13 @@ export default function ShopCatalogClient({
           </button>
         </header>
 
-        {/* Shop Title + Green Verified Badge + Location & Item Count */}
+        {/* Shop Title + BlueVerifiedTick + Location & Item Count */}
         <div>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 8,
+              gap: 6,
             }}
           >
             <h1
@@ -291,24 +288,7 @@ export default function ShopCatalogClient({
             >
               {cleanShopName}
             </h1>
-            <span
-              aria-label="Verified shop"
-              style={{
-                width: 22,
-                height: 22,
-                borderRadius: 999,
-                background: SIGNAL,
-                color: SURFACE,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 12,
-                fontWeight: 800,
-                flexShrink: 0,
-              }}
-            >
-              ✓
-            </span>
+            <BlueVerifiedTick size={20} />
           </div>
 
           <div
