@@ -1962,8 +1962,3 @@ export default function VendorDashboardPage() {
     </div>
   );
 }
-```eof
-
-I have updated `app/vendor/page.tsx` with:
-* Your main green-and-navy cart + upward arrow SokoLite emblem (`<SokoLiteLogo/>` at the top and `<SokoLiteCartEmblem/>` inside the **Settings** tab's Live Buyer Preview card—zero lightning bolt icons left).
-* Larger, richer **Catalog** item cards (`78×78` image thumbnails, `17px` bold item titles, up to 2 lines of `short_description` specs/details, and bold green pricing).
