@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
+import { SokoLiteLogo } from '../../../SokoLiteLogo';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -10,7 +11,6 @@ const supabase = createClient(
 );
 
 const SIGNAL = '#0b7a4b';
-const AMBER = '#ffb020';
 const INK = '#0f1b2d';
 const INK_MUTED = '#55607a';
 const PAPER = '#faf7f0';
@@ -51,40 +51,20 @@ interface CounterOrder {
   created_at: string;
 }
 
-function SokoLiteBrandMark({ size = 38 }: { size?: number }) {
-  return (
-    <div
-      aria-hidden="true"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: Math.round(size * 0.3),
-        background: INK,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-        boxShadow: '0 2px 8px rgba(15,27,45,0.14)',
-      }}
-    >
-      <svg
-        width={Math.round(size * 0.58)}
-        height={Math.round(size * 0.58)}
-        viewBox="0 0 24 24"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M13.5 2L5 13.5H11.5L10.5 22L19 10.5H12.5L13.5 2Z"
-          fill={AMBER}
-          stroke={AMBER}
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </div>
-  );
+function getNextStepAction(status: string): { nextStatus: string; label: string } | null {
+  if (status === 'awaiting_payment' || status === 'whatsapp_order') {
+    return { nextStatus: 'paid', label: 'Confirm Paid (Ready to Pack)' };
+  }
+  if (status === 'paid') {
+    return { nextStatus: 'packaging', label: 'Start Packaging' };
+  }
+  if (status === 'packaging') {
+    return { nextStatus: 'dispatched', label: 'Mark Dispatched' };
+  }
+  if (status === 'dispatched') {
+    return { nextStatus: 'delivered', label: 'Mark Delivered' };
+  }
+  return null;
 }
 
 export default function ShopCounterOrdersPage() {
@@ -158,7 +138,7 @@ export default function ShopCounterOrdersPage() {
       }}
     >
       <div style={{ maxWidth: 640, margin: '0 auto', display: 'grid', gap: 16 }}>
-        {/* Top Bar with Unified Dark Rounded-Square Lightning Logo */}
+        {/* Top Bar with your actual SokoLiteLogo */}
         <header
           style={{
             display: 'flex',
@@ -168,27 +148,8 @@ export default function ShopCounterOrdersPage() {
             flexWrap: 'wrap',
           }}
         >
-          <a
-            href="/"
-            style={{
-              textDecoration: 'none',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 9,
-            }}
-          >
-            <SokoLiteBrandMark size={38} />
-            <span
-              style={{
-                fontFamily: HEAD,
-                fontSize: 20,
-                fontWeight: 800,
-                letterSpacing: '-0.02em',
-                color: INK,
-              }}
-            >
-              Soko<span style={{ color: AMBER }}>Lite</span>
-            </span>
+          <a href="/" style={{ textDecoration: 'none' }}>
+            <SokoLiteLogo subtitle="" />
           </a>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -337,6 +298,8 @@ export default function ShopCounterOrdersPage() {
                   ? Number(order.merchant_payout_kes)
                   : Math.max(0, totalCollected - platformFee);
 
+              const currentStatus = order.status || 'paid';
+              const nextStep = getNextStepAction(currentStatus);
               const isBreakdownOpen = Boolean(expandedIds[order.id]);
               const cleanPhone = (order.customer_phone || '').replace(/\D/g, '');
               const waPhone = cleanPhone.startsWith('0')
@@ -373,10 +336,10 @@ export default function ShopCounterOrdersPage() {
                     </div>
                   </div>
 
-                  {/* Status Pill Dropdown */}
+                  {/* Sequential Status Dropdown: Awaiting -> Paid/Ready -> Packaging -> Dispatched -> Delivered */}
                   <div>
                     <select
-                      value={order.status || 'paid'}
+                      value={currentStatus}
                       onChange={(e) => void updateOrderStatus(order.id, e.target.value)}
                       style={{
                         padding: '10px 16px',
@@ -389,20 +352,21 @@ export default function ShopCounterOrdersPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      <option value="paid">Paid (Ready to Pack)</option>
-                      <option value="dispatched">Dispatched</option>
-                      <option value="delivered">Completed</option>
-                      <option value="whatsapp_order">WhatsApp Order</option>
-                      <option value="awaiting_payment">Awaiting Payment</option>
+                      <option value="awaiting_payment">1. Awaiting Payment</option>
+                      <option value="whatsapp_order">1. WhatsApp Order</option>
+                      <option value="paid">2. Paid (Ready to Pack)</option>
+                      <option value="packaging">3. Packaging</option>
+                      <option value="dispatched">4. Dispatched</option>
+                      <option value="delivered">5. Delivered</option>
                     </select>
                   </div>
 
-                  {/* Mark Disbursed + WhatsApp Action Row */}
+                  {/* Step-by-Step Fulfillment Button + WhatsApp Action Row */}
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    {order.status !== 'dispatched' && order.status !== 'delivered' && (
+                    {nextStep && (
                       <button
                         type="button"
-                        onClick={() => void updateOrderStatus(order.id, 'dispatched')}
+                        onClick={() => void updateOrderStatus(order.id, nextStep.nextStatus)}
                         style={{
                           background: INK,
                           color: SURFACE,
@@ -414,7 +378,7 @@ export default function ShopCounterOrdersPage() {
                           cursor: 'pointer',
                         }}
                       >
-                        Mark Disbursed
+                        {nextStep.label}
                       </button>
                     )}
 
