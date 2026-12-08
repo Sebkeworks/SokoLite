@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ProductImage } from './ProductImage';
 
@@ -11,6 +11,7 @@ const supabase = createClient(
 
 const CART_STORAGE_KEY = 'sokolite_marketplace_cart_v1';
 const WHATSAPP_NUMBER = '254712743498';
+const PAGE_SIZE = 12;
 
 const SIGNAL = '#0b7a4b';
 const WHATSAPP_GREEN = '#25d366';
@@ -176,10 +177,9 @@ export default function MarketplaceClient({
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [shopSearchQuery, setShopSearchQuery] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
-  const [showAllShops, setShowAllShops] = useState(false);
-
-  const shopsSectionRef = useRef<HTMLElement | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -208,6 +208,9 @@ export default function MarketplaceClient({
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
+  const activeShopFilter =
+    selectedShopId !== 'all' ? shopMap.get(selectedShopId) || null : null;
+
   const featuredGuardProduct = useMemo(() => {
     return (
       products.find((p) => /avs30|voltage guard/i.test(p.name)) ||
@@ -228,11 +231,25 @@ export default function MarketplaceClient({
   }, [products]);
 
   const categories = useMemo(() => {
-    const cats = products
+    const relevantProducts =
+      selectedShopId === 'all'
+        ? products
+        : products.filter((p) => p.shop_id === selectedShopId);
+    const cats = relevantProducts
       .map((p) => p.category)
       .filter((c): c is string => Boolean(c && c.trim()));
     return ['All', ...Array.from(new Set(cats))];
-  }, [products]);
+  }, [products, selectedShopId]);
+
+  const filteredShops = useMemo(() => {
+    const q = shopSearchQuery.toLowerCase().trim();
+    if (!q) return shops;
+    return shops.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.pickup_location.toLowerCase().includes(q)
+    );
+  }, [shops, shopSearchQuery]);
 
   const lookupOrderByRef = async (rawRef: string) => {
     const cleaned = rawRef.trim();
@@ -293,6 +310,11 @@ export default function MarketplaceClient({
     }
   }, [cart, isHydrated]);
 
+  // Reset pagination whenever filters change
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE);
+  }, [selectedShopId, selectedCategory, searchQuery]);
+
   const visibleProducts = useMemo(() => {
     return products.filter((p) => {
       const matchesShop = selectedShopId === 'all' || p.shop_id === selectedShopId;
@@ -308,6 +330,16 @@ export default function MarketplaceClient({
       return matchesShop && matchesCategory && matchesQuery;
     });
   }, [products, selectedShopId, selectedCategory, searchQuery]);
+
+  const paginatedProducts = useMemo(
+    () => visibleProducts.slice(0, visibleLimit),
+    [visibleProducts, visibleLimit]
+  );
+
+  const remainingProductsCount = Math.max(
+    0,
+    visibleProducts.length - paginatedProducts.length
+  );
 
   const activeBagShopId = cart[0]?.product.shop_id || null;
   const activeBagShop = activeBagShopId
@@ -365,6 +397,14 @@ export default function MarketplaceClient({
     }
   };
 
+  const openShopCatalog = (shopId: string) => {
+    setSelectedShopId(shopId);
+    setSelectedCategory('All');
+    setSearchQuery('');
+    setActiveTab('browse');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleTabClick = (tab: BottomTab) => {
     setActiveProductId(null);
     setActiveTab(tab);
@@ -379,9 +419,8 @@ export default function MarketplaceClient({
     }
 
     if (tab === 'shops') {
-      setShowAllShops(true);
       setIsTrackOpen(false);
-      shopsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -562,6 +601,159 @@ export default function MarketplaceClient({
   const primaryShopSlug = shops[0]?.slug || 'sokolite-demo';
 
   /* =========================================================================
+     SHARED BOTTOM DOCK (BAG BAR OR 4-TAB NAVIGATION)
+     ========================================================================= */
+  function renderBottomDock() {
+    if (totalItems > 0) {
+      return (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            background: INK,
+            color: SURFACE,
+            padding: '12px 18px',
+            zIndex: 35,
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 640,
+              margin: '0 auto',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: 10.5,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: '#94a3b8',
+                  fontWeight: 700,
+                }}
+              >
+                {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} IN BAG
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>
+                KES {subtotalKes.toLocaleString()}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsCheckoutOpen(true)}
+              style={{
+                background: AMBER,
+                color: INK,
+                border: 'none',
+                borderRadius: 999,
+                padding: '10px 20px',
+                fontSize: 13.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              View bag →
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <nav
+        aria-label="Primary navigation"
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          background: INK,
+          borderTop: `1px solid ${HAIRLINE}`,
+          zIndex: 35,
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 640,
+            margin: '0 auto',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            padding: '10px 8px',
+            textAlign: 'center',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => handleTabClick('browse')}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: activeTab === 'browse' ? AMBER : '#cbd5e1',
+              fontSize: 13,
+              fontWeight: activeTab === 'browse' ? 700 : 500,
+              cursor: 'pointer',
+            }}
+          >
+            Browse
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabClick('shops')}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: activeTab === 'shops' ? AMBER : '#cbd5e1',
+              fontSize: 13,
+              fontWeight: activeTab === 'shops' ? 700 : 500,
+              cursor: 'pointer',
+            }}
+          >
+            Shops
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabClick('orders')}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: activeTab === 'orders' ? AMBER : '#cbd5e1',
+              fontSize: 13,
+              fontWeight: activeTab === 'orders' ? 700 : 500,
+              cursor: 'pointer',
+            }}
+          >
+            Orders
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabClick('sell')}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: activeTab === 'sell' ? AMBER : '#cbd5e1',
+              fontSize: 13,
+              fontWeight: activeTab === 'sell' ? 700 : 500,
+              cursor: 'pointer',
+            }}
+          >
+            Sell
+          </button>
+        </div>
+      </nav>
+    );
+  }
+
+  /* =========================================================================
      1. PRODUCT DETAIL SCREEN
      ========================================================================= */
   if (activeProduct) {
@@ -729,9 +921,15 @@ export default function MarketplaceClient({
           </div>
 
           {seller && (
-            <a
-              href={`/s/${seller.slug}`}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveProductId(null);
+                openShopCatalog(seller.id);
+              }}
               style={{
+                width: '100%',
+                textAlign: 'left',
                 background: SURFACE,
                 border: `1px solid ${HAIRLINE}`,
                 borderRadius: 20,
@@ -740,7 +938,7 @@ export default function MarketplaceClient({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 14,
-                textDecoration: 'none',
+                cursor: 'pointer',
                 marginTop: 2,
               }}
             >
@@ -786,10 +984,10 @@ export default function MarketplaceClient({
                     marginTop: 2,
                   }}
                 >
-                  {seller.pickup_location}
+                  {seller.pickup_location} · Tap to view shop items
                 </div>
               </div>
-            </a>
+            </button>
           )}
         </div>
 
@@ -1401,9 +1599,264 @@ export default function MarketplaceClient({
   }
 
   /* =========================================================================
-     3. HOME BROWSE SCREEN
+     3. DEDICATED VERIFIED SHOPS DIRECTORY SCREEN ("Shops" Tab)
      ========================================================================= */
-  const displayedShops = showAllShops ? shops : shops.slice(0, 2);
+  if (activeTab === 'shops') {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          background: PAPER,
+          color: INK,
+          padding: '16px 18px 96px',
+          width: '100%',
+          maxWidth: '100%',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 640,
+            margin: '0 auto',
+            display: 'grid',
+            gap: 14,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <div>
+              <h1
+                style={{
+                  fontFamily: HEAD,
+                  fontSize: 22,
+                  fontWeight: 700,
+                  margin: 0,
+                  color: INK,
+                }}
+              >
+                Verified shops ({shops.length})
+              </h1>
+              <p style={{ margin: '2px 0 0', fontSize: 13, color: INK_MUTED }}>
+                Tap a shop to browse only its electrical &amp; solar catalog
+              </p>
+            </div>
+          </div>
+
+          <div
+            style={{
+              position: 'relative',
+              display: 'flex',
+              alignItems: 'center',
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 999,
+              boxShadow: SHADOW,
+              padding: '0 18px',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{ fontSize: 16, color: INK_MUTED, marginRight: 10, lineHeight: 1 }}
+            >
+              ⌕
+            </span>
+            <input
+              type="search"
+              placeholder="Search shops by name or street..."
+              value={shopSearchQuery}
+              onChange={(e) => setShopSearchQuery(e.target.value)}
+              style={{
+                width: '100%',
+                height: 44,
+                border: 'none',
+                background: 'transparent',
+                color: INK,
+                fontSize: 14,
+                outline: 'none',
+              }}
+            />
+            {shopSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setShopSearchQuery('')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: INK_MUTED,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {filteredShops.length === 0 ? (
+            <div
+              style={{
+                background: SURFACE,
+                border: `1px solid ${HAIRLINE}`,
+                borderRadius: 18,
+                padding: 24,
+                textAlign: 'center',
+                color: INK_MUTED,
+                fontSize: 13.5,
+              }}
+            >
+              No shops matched &ldquo;{shopSearchQuery}&rdquo;.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: 10 }}>
+              {filteredShops.map((shop) => {
+                const itemCount = productCountByShop.get(shop.id) || 0;
+                const shopPreviewProducts = products
+                  .filter((p) => p.shop_id === shop.id)
+                  .slice(0, 3);
+
+                return (
+                  <div
+                    key={shop.id}
+                    onClick={() => openShopCatalog(shop.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openShopCatalog(shop.id);
+                      }
+                    }}
+                    style={{
+                      background: SURFACE,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 20,
+                      boxShadow: SHADOW,
+                      padding: '14px 16px',
+                      cursor: 'pointer',
+                      display: 'grid',
+                      gap: 10,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                        <div
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 999,
+                            background: SIGNAL,
+                            color: SURFACE,
+                            fontFamily: HEAD,
+                            fontSize: 18,
+                            fontWeight: 700,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {shop.name.trim().charAt(0).toUpperCase() || 'S'}
+                        </div>
+
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              fontFamily: HEAD,
+                              fontSize: 15.5,
+                              fontWeight: 700,
+                              color: INK,
+                            }}
+                          >
+                            <span
+                              style={{
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {shop.name}
+                            </span>
+                            <BlueVerifiedTick size={16} />
+                          </div>
+                          <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
+                            {shop.pickup_location}
+                          </div>
+                        </div>
+                      </div>
+
+                      <span
+                        style={{
+                          flexShrink: 0,
+                          background: '#f3efe4',
+                          color: INK,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          padding: '6px 12px',
+                          borderRadius: 999,
+                        }}
+                      >
+                        {itemCount} {itemCount === 1 ? 'item' : 'items'} →
+                      </span>
+                    </div>
+
+                    {shopPreviewProducts.length > 0 && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: 6,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        {shopPreviewProducts.map((p) => (
+                          <span
+                            key={p.id}
+                            style={{
+                              fontSize: 11.5,
+                              color: INK_MUTED,
+                              background: PAPER,
+                              border: `1px solid ${HAIRLINE}`,
+                              borderRadius: 999,
+                              padding: '3px 10px',
+                            }}
+                          >
+                            {p.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {renderBottomDock()}
+        {isCheckoutOpen && renderBagScreen()}
+      </div>
+    );
+  }
+
+  /* =========================================================================
+     4. HOME BROWSE SCREEN ("Browse" & "Orders" Tabs)
+     ========================================================================= */
+  const featuredShops = shops.slice(0, 2);
 
   return (
     <div
@@ -1430,10 +1883,37 @@ export default function MarketplaceClient({
         <div
           style={{
             display: 'flex',
-            justifyContent: 'flex-end',
+            justifyContent: 'space-between',
             alignItems: 'center',
+            gap: 8,
           }}
         >
+          {activeShopFilter ? (
+            <button
+              type="button"
+              onClick={() => setSelectedShopId('all')}
+              style={{
+                background: '#ecfdf5',
+                color: SIGNAL,
+                border: `1.5px solid ${SIGNAL}`,
+                borderRadius: 999,
+                padding: '7px 14px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                cursor: 'pointer',
+              }}
+            >
+              <span>Shop: {activeShopFilter.name}</span>
+              <BlueVerifiedTick size={14} />
+              <span>✕</span>
+            </button>
+          ) : (
+            <span />
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -1680,7 +2160,11 @@ export default function MarketplaceClient({
           </span>
           <input
             type="search"
-            placeholder="Search voltage guards, MPPT..."
+            placeholder={
+              activeShopFilter
+                ? `Search inside ${activeShopFilter.name}...`
+                : 'Search voltage guards, MPPT...'
+            }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{
@@ -1712,94 +2196,96 @@ export default function MarketplaceClient({
         </div>
 
         {/* Spotlight Ad Banner */}
-        <section
-          style={{
-            background: INK,
-            color: SURFACE,
-            borderRadius: 24,
-            boxShadow: SHADOW,
-            padding: '20px 18px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-          }}
-        >
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                letterSpacing: '0.1em',
-                textTransform: 'uppercase',
-                color: '#cbd5e1',
-                marginBottom: 8,
-              }}
-            >
-              POWER PROTECTION
+        {!activeShopFilter && (
+          <section
+            style={{
+              background: INK,
+              color: SURFACE,
+              borderRadius: 24,
+              boxShadow: SHADOW,
+              padding: '20px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 16,
+            }}
+          >
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.1em',
+                  textTransform: 'uppercase',
+                  color: '#cbd5e1',
+                  marginBottom: 8,
+                }}
+              >
+                POWER PROTECTION
+              </div>
+              <h1
+                style={{
+                  fontFamily: HEAD,
+                  fontSize: 22,
+                  fontWeight: 700,
+                  lineHeight: 1.18,
+                  letterSpacing: '-0.02em',
+                  margin: '0 0 14px',
+                  color: SURFACE,
+                }}
+              >
+                Brownouts won&apos;t touch your fridge.
+              </h1>
+              <button
+                type="button"
+                onClick={handleShopVoltageGuardsClick}
+                style={{
+                  background: AMBER,
+                  color: INK,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '10px 18px',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Shop voltage guards
+              </button>
             </div>
-            <h1
-              style={{
-                fontFamily: HEAD,
-                fontSize: 22,
-                fontWeight: 700,
-                lineHeight: 1.18,
-                letterSpacing: '-0.02em',
-                margin: '0 0 14px',
-                color: SURFACE,
-              }}
-            >
-              Brownouts won&apos;t touch your fridge.
-            </h1>
-            <button
-              type="button"
+
+            <div
               onClick={handleShopVoltageGuardsClick}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleShopVoltageGuardsClick();
+                }
+              }}
               style={{
-                background: AMBER,
-                color: INK,
-                border: 'none',
-                borderRadius: 999,
-                padding: '10px 18px',
-                fontSize: 13.5,
-                fontWeight: 700,
+                width: 114,
+                height: 124,
+                borderRadius: 18,
+                overflow: 'hidden',
+                background: '#f3efe4',
+                flexShrink: 0,
                 cursor: 'pointer',
               }}
             >
-              Shop voltage guards
-            </button>
-          </div>
-
-          <div
-            onClick={handleShopVoltageGuardsClick}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                handleShopVoltageGuardsClick();
-              }
-            }}
-            style={{
-              width: 114,
-              height: 124,
-              borderRadius: 18,
-              overflow: 'hidden',
-              background: '#f3efe4',
-              flexShrink: 0,
-              cursor: 'pointer',
-            }}
-          >
-            <ProductImage
-              id={featuredGuardProduct?.id || 'featured-guard'}
-              name={featuredGuardProduct?.name || 'AVS30 Voltage Guard'}
-              imageUrl={featuredGuardProduct?.image_url || null}
-              fullWidth
-              height={124}
-              fit="cover"
-              rounded={18}
-            />
-          </div>
-        </section>
+              <ProductImage
+                id={featuredGuardProduct?.id || 'featured-guard'}
+                name={featuredGuardProduct?.name || 'AVS30 Voltage Guard'}
+                imageUrl={featuredGuardProduct?.image_url || null}
+                fullWidth
+                height={124}
+                fit="cover"
+                rounded={18}
+              />
+            </div>
+          </section>
+        )}
 
         {/* Category Pills */}
         <div
@@ -1840,8 +2326,8 @@ export default function MarketplaceClient({
           })}
         </div>
 
-        {/* Verified Shops Section */}
-        <section ref={shopsSectionRef}>
+        {/* Verified Shops Preview Row (Tapping "See all" opens the full Shops view) */}
+        <section>
           <div
             style={{
               display: 'flex',
@@ -1864,10 +2350,7 @@ export default function MarketplaceClient({
 
             <button
               type="button"
-              onClick={() => {
-                setSelectedShopId('all');
-                setShowAllShops((prev) => !prev);
-              }}
+              onClick={() => handleTabClick('shops')}
               style={{
                 background: 'none',
                 border: 'none',
@@ -1878,7 +2361,7 @@ export default function MarketplaceClient({
                 cursor: 'pointer',
               }}
             >
-              {showAllShops ? 'Show less' : 'See all'}
+              See all ({shops.length})
             </button>
           </div>
 
@@ -1889,7 +2372,7 @@ export default function MarketplaceClient({
               gap: 10,
             }}
           >
-            {displayedShops.map((shop) => {
+            {featuredShops.map((shop) => {
               const isSelected = selectedShopId === shop.id;
               const itemCount = productCountByShop.get(shop.id) || 0;
 
@@ -1970,7 +2453,41 @@ export default function MarketplaceClient({
           </div>
         </section>
 
-        {/* Product Rows */}
+        {/* Catalog Count Header */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: 12.5,
+            color: INK_MUTED,
+            paddingTop: 2,
+          }}
+        >
+          <span>
+            Showing {paginatedProducts.length} of {visibleProducts.length}{' '}
+            {visibleProducts.length === 1 ? 'item' : 'items'}
+          </span>
+          {activeShopFilter && (
+            <button
+              type="button"
+              onClick={() => setSelectedShopId('all')}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: SIGNAL,
+                cursor: 'pointer',
+              }}
+            >
+              Show all shops
+            </button>
+          )}
+        </div>
+
+        {/* Product Rows (Paginated in batches of 12 for 100+ items) */}
         {visibleProducts.length === 0 ? (
           <div
             style={{
@@ -1987,263 +2504,147 @@ export default function MarketplaceClient({
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 10 }}>
-            {visibleProducts.map((product) => (
-              <div
-                key={product.id}
-                onClick={() => setActiveProductId(product.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveProductId(product.id);
-                  }
-                }}
-                style={{
-                  background: SURFACE,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 18,
-                  boxShadow: SHADOW,
-                  padding: '11px 12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  cursor: 'pointer',
-                }}
-              >
+            {paginatedProducts.map((product) => {
+              const productShop = product.shop_id
+                ? shopMap.get(product.shop_id)
+                : null;
+
+              return (
                 <div
+                  key={product.id}
+                  onClick={() => setActiveProductId(product.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveProductId(product.id);
+                    }
+                  }}
                   style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 18,
+                    boxShadow: SHADOW,
+                    padding: '11px 12px',
                     display: 'flex',
                     alignItems: 'center',
+                    justifyContent: 'space-between',
                     gap: 12,
-                    minWidth: 0,
-                    flex: 1,
+                    cursor: 'pointer',
                   }}
                 >
                   <div
                     style={{
-                      width: 72,
-                      height: 72,
-                      borderRadius: 14,
-                      overflow: 'hidden',
-                      background: '#f3efe4',
-                      flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      minWidth: 0,
+                      flex: 1,
                     }}
                   >
-                    <ProductImage
-                      id={product.id}
-                      name={product.name}
-                      imageUrl={product.image_url}
-                      size={72}
-                      fit="cover"
-                      rounded={14}
-                    />
+                    <div
+                      style={{
+                        width: 72,
+                        height: 72,
+                        borderRadius: 14,
+                        overflow: 'hidden',
+                        background: '#f3efe4',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <ProductImage
+                        id={product.id}
+                        name={product.name}
+                        imageUrl={product.image_url}
+                        size={72}
+                        fit="cover"
+                        rounded={14}
+                      />
+                    </div>
+
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          letterSpacing: '0.08em',
+                          textTransform: 'uppercase',
+                          color: INK_MUTED,
+                          marginBottom: 2,
+                        }}
+                      >
+                        {product.category || 'POWER PROTECTION'}
+                        {!activeShopFilter && productShop ? ` · ${productShop.name}` : ''}
+                      </div>
+                      <div
+                        style={{
+                          fontFamily: HEAD,
+                          fontSize: 15,
+                          fontWeight: 700,
+                          color: INK,
+                          lineHeight: 1.25,
+                          marginBottom: 2,
+                        }}
+                      >
+                        {product.name}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          color: INK,
+                        }}
+                      >
+                        KES {Number(product.price_kes).toLocaleString()}
+                      </div>
+                    </div>
                   </div>
 
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: 10,
-                        fontWeight: 700,
-                        letterSpacing: '0.08em',
-                        textTransform: 'uppercase',
-                        color: INK_MUTED,
-                        marginBottom: 2,
-                      }}
-                    >
-                      {product.category || 'POWER PROTECTION'}
-                    </div>
-                    <div
-                      style={{
-                        fontFamily: HEAD,
-                        fontSize: 15,
-                        fontWeight: 700,
-                        color: INK,
-                        lineHeight: 1.25,
-                        marginBottom: 2,
-                      }}
-                    >
-                      {product.name}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: INK_MUTED,
-                        lineHeight: 1.35,
-                      }}
-                    >
-                      {product.short_description ||
-                        `KES ${Number(product.price_kes).toLocaleString()}`}
-                    </div>
-                  </div>
+                  <span
+                    style={{
+                      flexShrink: 0,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      background: product.in_stock ? '#e6f4ea' : '#fef2f2',
+                      color: product.in_stock ? SIGNAL : '#b91c1c',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {product.in_stock ? 'In stock' : 'Out of stock'}
+                  </span>
                 </div>
+              );
+            })}
 
-                <span
-                  style={{
-                    flexShrink: 0,
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    background: product.in_stock ? '#e6f4ea' : '#fef2f2',
-                    color: product.in_stock ? SIGNAL : '#b91c1c',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {product.in_stock ? 'In stock' : 'Out of stock'}
-                </span>
-              </div>
-            ))}
+            {remainingProductsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+                style={{
+                  width: '100%',
+                  background: SURFACE,
+                  color: INK,
+                  border: `1.5px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '13px 18px',
+                  fontFamily: HEAD,
+                  fontSize: 14,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  marginTop: 4,
+                }}
+              >
+                Load more items ({remainingProductsCount} remaining)
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {/* Bottom Dock */}
-      {totalItems > 0 ? (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            background: INK,
-            color: SURFACE,
-            padding: '12px 18px',
-            zIndex: 35,
-          }}
-        >
-          <div
-            style={{
-              maxWidth: 640,
-              margin: '0 auto',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
-            <div>
-              <div
-                style={{
-                  fontSize: 10.5,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  color: '#94a3b8',
-                  fontWeight: 700,
-                }}
-              >
-                {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} IN BAG
-              </div>
-              <div style={{ fontSize: 16, fontWeight: 800 }}>
-                KES {subtotalKes.toLocaleString()}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsCheckoutOpen(true)}
-              style={{
-                background: AMBER,
-                color: INK,
-                border: 'none',
-                borderRadius: 999,
-                padding: '10px 20px',
-                fontSize: 13.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              View bag →
-            </button>
-          </div>
-        </div>
-      ) : (
-        <nav
-          aria-label="Primary navigation"
-          style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            background: INK,
-            borderTop: `1px solid ${HAIRLINE}`,
-            zIndex: 35,
-          }}
-        >
-          <div
-            style={{
-              maxWidth: 640,
-              margin: '0 auto',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              padding: '10px 8px',
-              textAlign: 'center',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => handleTabClick('browse')}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: activeTab === 'browse' ? AMBER : '#cbd5e1',
-                fontSize: 13,
-                fontWeight: activeTab === 'browse' ? 700 : 500,
-                cursor: 'pointer',
-              }}
-            >
-              Browse
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('shops')}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: activeTab === 'shops' ? AMBER : '#cbd5e1',
-                fontSize: 13,
-                fontWeight: activeTab === 'shops' ? 700 : 500,
-                cursor: 'pointer',
-              }}
-            >
-              Shops
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('orders')}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: activeTab === 'orders' ? AMBER : '#cbd5e1',
-                fontSize: 13,
-                fontWeight: activeTab === 'orders' ? 700 : 500,
-                cursor: 'pointer',
-              }}
-            >
-              Orders
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('sell')}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: activeTab === 'sell' ? AMBER : '#cbd5e1',
-                fontSize: 13,
-                fontWeight: activeTab === 'sell' ? 700 : 500,
-                cursor: 'pointer',
-              }}
-            >
-              Sell
-            </button>
-          </div>
-        </nav>
-      )}
-
+      {renderBottomDock()}
       {isCheckoutOpen && renderBagScreen()}
     </div>
   );
