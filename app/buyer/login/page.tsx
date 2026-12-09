@@ -32,6 +32,8 @@ export default function BuyerLoginPage() {
     setLoading(true);
 
     try {
+      await supabase.auth.signOut();
+
       if (mode === 'signup') {
         const { error: signUpError } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
@@ -50,12 +52,30 @@ export default function BuyerLoginPage() {
           return;
         }
       } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim().toLowerCase(),
           password,
         });
-        if (signInError) {
-          setError(signInError.message);
+        if (signInError || !data.user) {
+          setError(signInError?.message || 'Sign in failed.');
+          setLoading(false);
+          return;
+        }
+
+        // Block Seller accounts from logging in on the Buyer screen
+        const { data: ownedShop } = await supabase
+          .from('shops')
+          .select('id')
+          .eq('owner_id', data.user.id)
+          .limit(1)
+          .maybeSingle();
+
+        const meta = data.user.user_metadata || {};
+        if (ownedShop || meta.shop_name) {
+          await supabase.auth.signOut();
+          setError(
+            'This email belongs to a Seller shop account. Please use Seller Login instead.'
+          );
           setLoading(false);
           return;
         }
@@ -270,19 +290,36 @@ export default function BuyerLoginPage() {
           </button>
         </form>
 
-        <a
-          href="/"
+        <div
           style={{
-            textAlign: 'center',
-            color: INK_MUTED,
-            fontSize: 13,
-            fontWeight: 600,
-            textDecoration: 'none',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: 12.5,
             paddingTop: 2,
           }}
         >
-          ← Continue browsing products without signing in
-        </a>
+          <a
+            href="/"
+            style={{
+              color: INK_MUTED,
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
+          >
+            ← Continue as Guest
+          </a>
+          <a
+            href="/vendor/login"
+            style={{
+              color: SIGNAL,
+              fontWeight: 700,
+              textDecoration: 'none',
+            }}
+          >
+            Seller Login →
+          </a>
+        </div>
       </div>
     </main>
   );
