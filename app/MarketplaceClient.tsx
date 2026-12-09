@@ -98,7 +98,7 @@ export default function MarketplaceClient({
   const [ownedShopSlug, setOwnedShopSlug] = useState<string | null>(null);
   const [isSellerLoggedIn, setIsSellerLoggedIn] = useState<boolean>(false);
 
-  // Optional Buyer Account State (never mandatory to browse or buy)
+  // Pure Buyer Account State (Strictly separate from Seller accounts)
   const [buyerUser, setBuyerUser] = useState<{
     id: string;
     email?: string;
@@ -231,12 +231,11 @@ export default function MarketplaceClient({
   useEffect(() => {
     let cancelled = false;
 
-    async function loadUserAndShop() {
+    async function loadSessionRole() {
       try {
         const {
           data: { user },
         } = await supabase.auth.getUser();
-
         if (!user?.id || cancelled) {
           if (!cancelled) {
             setIsSellerLoggedIn(false);
@@ -246,17 +245,8 @@ export default function MarketplaceClient({
           return;
         }
 
-        const meta = user.user_metadata || {};
-        if (!cancelled) {
-          setBuyerUser({
-            id: user.id,
-            email: user.email,
-            name: meta.full_name || meta.name || user.email?.split('@')[0] || 'Buyer',
-            phone: meta.phone || '',
-          });
-        }
-
-        const { data } = await supabase
+        // Check if this user owns a shop -> SELLER role (never treat as a buyer)
+        const { data: ownedShop } = await supabase
           .from('shops')
           .select('slug, is_active')
           .eq('owner_id', user.id)
@@ -265,13 +255,24 @@ export default function MarketplaceClient({
           .limit(1)
           .maybeSingle();
 
+        const meta = user.user_metadata || {};
+        const isSellerAccount = Boolean(ownedShop?.slug || meta.shop_name);
+
         if (!cancelled) {
-          if (data?.slug) {
+          if (isSellerAccount) {
             setIsSellerLoggedIn(true);
-            setOwnedShopSlug(String(data.slug));
+            setOwnedShopSlug(ownedShop?.slug ? String(ownedShop.slug) : null);
+            setBuyerUser(null);
           } else {
+            // Pure BUYER account
             setIsSellerLoggedIn(false);
             setOwnedShopSlug(null);
+            setBuyerUser({
+              id: user.id,
+              email: user.email,
+              name: meta.full_name || meta.name || user.email?.split('@')[0] || 'Buyer',
+              phone: meta.phone || '',
+            });
           }
         }
       } catch {
@@ -279,7 +280,7 @@ export default function MarketplaceClient({
       }
     }
 
-    void loadUserAndShop();
+    void loadSessionRole();
 
     const {
       data: { subscription },
@@ -291,7 +292,7 @@ export default function MarketplaceClient({
         setBuyerUser(null);
         setBuyerOrders([]);
       } else {
-        void loadUserAndShop();
+        void loadSessionRole();
       }
     });
 
@@ -368,6 +369,8 @@ export default function MarketplaceClient({
           return;
         }
         if (data.user) {
+          setIsSellerLoggedIn(false);
+          setOwnedShopSlug(null);
           setBuyerUser({
             id: data.user.id,
             email: data.user.email,
@@ -387,7 +390,27 @@ export default function MarketplaceClient({
           return;
         }
         if (data.user) {
+          // Block seller emails from signing in through the Buyer login
+          const { data: ownedShop } = await supabase
+            .from('shops')
+            .select('id, name')
+            .eq('owner_id', data.user.id)
+            .limit(1)
+            .maybeSingle();
+
           const meta = data.user.user_metadata || {};
+          if (ownedShop || meta.shop_name) {
+            await supabase.auth.signOut();
+            setBuyerUser(null);
+            setBuyerAuthError(
+              'This email belongs to a Seller shop account. Please use "Seller Login" instead.'
+            );
+            setBuyerAuthLoading(false);
+            return;
+          }
+
+          setIsSellerLoggedIn(false);
+          setOwnedShopSlug(null);
           setBuyerUser({
             id: data.user.id,
             email: data.user.email,
@@ -592,6 +615,9 @@ export default function MarketplaceClient({
     if (tab === 'orders') {
       setIsTrackOpen(true);
       setTrackingError('');
+      if (buyerUser?.phone) {
+        void loadBuyerOrders(buyerUser.phone);
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -667,12 +693,19 @@ export default function MarketplaceClient({
       );
     }
 
-    const tabs: Array<{ id: BottomTab; label: string }> = [
-      { id: 'browse', label: 'Browse' },
-      { id: 'shops', label: 'Shops' },
-      { id: 'orders', label: 'Orders' },
-      { id: 'sell', label: 'Sell' },
-    ];
+    // When a Buyer is logged in, show ONLY buyer tabs (no "Sell" tab!)
+    const tabs: Array<{ id: BottomTab; label: string }> = buyerUser
+      ? [
+          { id: 'browse', label: 'Browse' },
+          { id: 'shops', label: 'Shops' },
+          { id: 'orders', label: 'My Orders' },
+        ]
+      : [
+          { id: 'browse', label: 'Browse' },
+          { id: 'shops', label: 'Shops' },
+          { id: 'orders', label: 'Orders' },
+          { id: 'sell', label: 'Sell' },
+        ];
 
     return (
       <nav
@@ -692,7 +725,7 @@ export default function MarketplaceClient({
             maxWidth: 640,
             margin: '0 auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
+            gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
             padding: '8px 8px 10px',
             textAlign: 'center',
           }}
@@ -798,7 +831,7 @@ export default function MarketplaceClient({
           minWidth: 0,
         }}
       >
-        {/* Header: SokoLiteLogo + Optional Buyer Sign In, Seller Login, + Open a Shop & Track order */}
+        {/* Role-Aware Header */}
         <header
           style={{
             display: 'flex',
@@ -834,63 +867,75 @@ export default function MarketplaceClient({
               flexWrap: 'wrap',
             }}
           >
-            <button
-              type="button"
-              onClick={() => {
-                setBuyerAuthError('');
-                setIsBuyerModalOpen(true);
-                if (buyerUser?.phone) {
-                  void loadBuyerOrders(buyerUser.phone);
-                }
-              }}
-              style={{
-                background: buyerUser ? '#eff6ff' : SURFACE,
-                color: buyerUser ? '#1d4ed8' : INK,
-                border: buyerUser ? '1.5px solid #93c5fd' : `1px solid ${HAIRLINE}`,
-                borderRadius: 999,
-                padding: '7px 12px',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {buyerUser ? `Hi, ${buyerUser.name}` : 'Buyer Sign In'}
-            </button>
+            {/* Show Buyer Sign In / Profile button when not logged in as a Seller */}
+            {!isSellerLoggedIn && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBuyerAuthError('');
+                  setIsBuyerModalOpen(true);
+                  if (buyerUser?.phone) {
+                    void loadBuyerOrders(buyerUser.phone);
+                  }
+                }}
+                style={{
+                  background: buyerUser ? '#eff6ff' : SURFACE,
+                  color: buyerUser ? '#1d4ed8' : INK,
+                  border: buyerUser ? '1.5px solid #93c5fd' : `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '7px 12px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {buyerUser ? `Hi, ${buyerUser.name}` : 'Buyer Sign In'}
+              </button>
+            )}
 
-            <a
-              href={isSellerLoggedIn ? '/vendor' : '/vendor/login'}
-              style={{
-                background: SURFACE,
-                color: INK,
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 999,
-                padding: '7px 12px',
-                fontSize: 12,
-                fontWeight: 600,
-                textDecoration: 'none',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {isSellerLoggedIn ? 'My Shop' : 'Seller Login'}
-            </a>
+            {/* Hide Seller buttons when a Buyer is logged in */}
+            {!buyerUser && (
+              <>
+                <a
+                  href={isSellerLoggedIn ? '/vendor' : '/vendor/login'}
+                  style={{
+                    background: isSellerLoggedIn ? '#ecfdf5' : SURFACE,
+                    color: isSellerLoggedIn ? SIGNAL : INK,
+                    border: isSellerLoggedIn
+                      ? `1.5px solid ${SIGNAL}`
+                      : `1px solid ${HAIRLINE}`,
+                    borderRadius: 999,
+                    padding: '7px 12px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {isSellerLoggedIn ? 'My Shop Dashboard' : 'Seller Login'}
+                </a>
 
-            <a
-              href="/vendor/signup"
-              style={{
-                background: SIGNAL,
-                color: SURFACE,
-                border: 'none',
-                borderRadius: 999,
-                padding: '7px 12px',
-                fontSize: 12,
-                fontWeight: 700,
-                textDecoration: 'none',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              + Open a Shop
-            </a>
+                {!isSellerLoggedIn && (
+                  <a
+                    href="/vendor/signup"
+                    style={{
+                      background: SIGNAL,
+                      color: SURFACE,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '7px 12px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      textDecoration: 'none',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    + Open a Shop
+                  </a>
+                )}
+              </>
+            )}
 
             <button
               type="button"
@@ -1134,20 +1179,6 @@ export default function MarketplaceClient({
                   >
                     Track order
                   </button>
-                  <a
-                    href={`/s/${confirmedOrder.shopSlug}/orders`}
-                    style={{
-                      padding: '6px 14px',
-                      borderRadius: 999,
-                      background: SIGNAL,
-                      color: SURFACE,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      textDecoration: 'none',
-                    }}
-                  >
-                    Open {confirmedOrder.shopName} Orders →
-                  </a>
                 </div>
               </div>
             )}
@@ -1471,7 +1502,6 @@ export default function MarketplaceClient({
                         opacity: isAvailable ? 1 : 0.68,
                       }}
                     >
-                      {/* Clean Studio Image Container */}
                       <div
                         style={{
                           width: 108,
@@ -1496,7 +1526,6 @@ export default function MarketplaceClient({
                         />
                       </div>
 
-                      {/* Right Content Column */}
                       <div
                         style={{
                           minWidth: 0,
@@ -1740,7 +1769,7 @@ export default function MarketplaceClient({
 
       {renderBottomDock()}
 
-      {/* Optional Buyer Sign-In / Account Modal (Never mandatory to browse or buy) */}
+      {/* Optional Buyer Sign-In / Account Modal (Blocks Seller Accounts) */}
       {isBuyerModalOpen && (
         <div
           onClick={() => setIsBuyerModalOpen(false)}
@@ -1792,7 +1821,7 @@ export default function MarketplaceClient({
                 <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
                   {buyerUser
                     ? buyerUser.email
-                    : 'Browse & order as a guest anytime, or sign in to view your orders.'}
+                    : 'Browse & order as a guest anytime, or sign in with a buyer account.'}
                 </div>
               </div>
 
