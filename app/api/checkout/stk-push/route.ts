@@ -23,38 +23,58 @@ const DARAJA_BASE_URL =
     : 'https://sandbox.safaricom.co.ke';
 
 function formatKenyanPhone(rawPhone: string): string | null {
-  const digits = rawPhone.replace(/\D/g, '');
-  if (digits.startsWith('254') && digits.length === 12) return digits;
-  if (digits.startsWith('0') && digits.length === 10) {
-    return `254${digits.slice(1)}`;
+  const trimmed = rawPhone.trim();
+  if (!/^\+?[\d\s-]+$/.test(trimmed)) return null;
+
+  const digits = trimmed.replace(/\D/g, '');
+  let local10 = '';
+
+  if (/^254[17]\d{8}$/.test(digits)) {
+    local10 = '0' + digits.slice(3);
+  } else if (/^0[17]\d{8}$/.test(digits)) {
+    local10 = digits;
+  } else if (/^[17]\d{8}$/.test(digits)) {
+    local10 = '0' + digits;
+  } else {
+    return null;
   }
-  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
-    return `254${digits}`;
-  }
-  return null;
+
+  // Reject obvious repeated/dummy lines like 0700000000 or 0711111111
+  if (/^(\d)\1{7}$/.test(local10.slice(2))) return null;
+
+  return `254${local10.slice(1)}`;
+}
+
+function getEatTimestamp(): string {
+  // East Africa Time is UTC+3
+  const eatDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  return eatDate.toISOString().replace(/[^0-9]/g, '').slice(0, 14);
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const formattedPhone = formatKenyanPhone(String(body.phone || ''));
-    const amountKes = Math.round(Number(body.amountKes || 0));
     const deliveryZone = String(body.deliveryZone || 'Nairobi CBD');
-    const deliveryFeeKes = Math.round(Number(body.deliveryFeeKes || 0));
+    const deliveryFeeKes = Math.max(0, Math.round(Number(body.deliveryFeeKes || 0)));
     const deliveryAddress = String(body.deliveryAddress || deliveryZone);
-    const items = Array.isArray(body.items) ? body.items : [];
+    const rawItems = Array.isArray(body.items) ? body.items : [];
     const shopId = body.shopId ? String(body.shopId) : null;
 
     if (!formattedPhone) {
       return NextResponse.json(
-        { ok: false, error: 'Please enter a valid Kenyan M-Pesa phone number.' },
+        {
+          ok: false,
+          error:
+            'Enter a valid 10-digit Kenyan M-Pesa number (e.g. 0712345678 or 0112345678).',
+        },
         { status: 400 }
       );
     }
 
-    if (amountKes < 1) {
+    if (rawItems.length === 0) {
       return NextResponse.json(
-        { ok: false, error: 'Invalid order amount.' },
+        { ok: false, error: 'Your bag is empty.' },
         { status: 400 }
       );
     }
@@ -75,6 +95,94 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { ok: false, error: 'MPESA_WEBHOOK_SECRET is missing on the server.' },
         { status: 500 }
+      );
+    }
+
+    const baseUrl = SUPABASE_URL ? SUPABASE_URL.replace(/\/$/, '') : '';
+    const sbHeaders =
+      baseUrl && SUPABASE_SERVICE_ROLE_KEY
+        ? {
+            apikey: SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+          }
+        : null;
+
+    // Look up authoritative product prices from Supabase when possible
+    const priceMap = new Map<string, number>();
+    if (sbHeaders) {
+      const ids = rawItems
+        .map((i: { id?: string; product?: { id?: string } }) => i.id || i.product?.id)
+        .filter((id: unknown): id is string => Boolean(id));
+
+      if (ids.length > 0) {
+        const encodedIds = ids.map((id: string) => `"${id}"`).join(',');
+        const prodRes = await fetch(
+          `${baseUrl}/rest/v1/products?id=in.(${encodeURIComponent(
+            encodedIds
+          )})&select=id,price_kes`,
+          { headers: sbHeaders, cache: 'no-store' }
+        );
+        if (prodRes.ok) {
+          const prodRows = (await prodRes.json()) as Array<{
+            id: string;
+            price_kes?: number | string;
+          }>;
+          for (const p of prodRows) {
+            priceMap.set(String(p.id), Number(p.price_kes || 0));
+          }
+        }
+      }
+    }
+
+    const normalizedItems = rawItems.map(
+      (i: {
+        id?: string;
+        name?: string;
+        quantity?: number;
+        qty?: number;
+        priceKes?: number;
+        price_kes?: number;
+        product?: { id?: string; name?: string; priceKes?: number; price_kes?: number };
+      }) => {
+        const id = String(i.id || i.product?.id || '');
+        const name = String(i.name || i.product?.name || 'Item');
+        const qty = Math.max(1, Math.floor(Number(i.quantity ?? i.qty ?? 1)));
+        const unitPrice =
+          id && priceMap.has(id)
+            ? priceMap.get(id)!
+            : Math.max(
+                0,
+                Number(
+                  i.priceKes ??
+                    i.price_kes ??
+                    i.product?.priceKes ??
+                    i.product?.price_kes ??
+                    0
+                )
+              );
+
+        return {
+          id,
+          name,
+          quantity: qty,
+          qty,
+          priceKes: unitPrice,
+          price_kes: unitPrice,
+        };
+      }
+    );
+
+    const subtotalKes = normalizedItems.reduce(
+      (sum: number, item: { quantity: number; priceKes: number }) =>
+        sum + item.priceKes * item.quantity,
+      0
+    );
+    const amountKes = Math.round(subtotalKes) + deliveryFeeKes;
+
+    if (!Number.isFinite(amountKes) || amountKes < 1) {
+      return NextResponse.json(
+        { ok: false, error: 'Invalid order amount.' },
+        { status: 400 }
       );
     }
 
@@ -112,10 +220,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const timestamp = new Date()
-      .toISOString()
-      .replace(/[^0-9]/g, '')
-      .slice(0, 14);
+    const timestamp = getEatTimestamp();
     const password = Buffer.from(
       `${DARAJA_SHORTCODE}${DARAJA_PASSKEY}${timestamp}`
     ).toString('base64');
@@ -165,21 +270,15 @@ export async function POST(req: NextRequest) {
 
     const checkoutRequestId = stkData.CheckoutRequestID;
 
-    if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
-      const subtotalKes = Math.max(0, amountKes - deliveryFeeKes);
+    if (sbHeaders) {
       let feePercent = 4.0;
 
       if (shopId) {
         const shopRes = await fetch(
-          `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/shops?id=eq.${encodeURIComponent(
+          `${baseUrl}/rest/v1/shops?id=eq.${encodeURIComponent(
             shopId
           )}&select=commission_percent&limit=1`,
-          {
-            headers: {
-              apikey: SUPABASE_SERVICE_ROLE_KEY,
-              Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-            },
-          }
+          { headers: sbHeaders, cache: 'no-store' }
         );
         if (shopRes.ok) {
           const shopRows = (await shopRes.json()) as Array<{
@@ -191,36 +290,27 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const platformFeeKes = Math.round((subtotalKes * feePercent) / 100);
+      const roundedSubtotal = Math.round(subtotalKes);
+      const platformFeeKes = Math.round((roundedSubtotal * feePercent) / 100);
       const merchantPayoutKes = Math.max(0, amountKes - platformFeeKes);
 
-      await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/orders`, {
+      await fetch(`${baseUrl}/rest/v1/orders`, {
         method: 'POST',
         headers: {
+          ...sbHeaders,
           'Content-Type': 'application/json',
-          apikey: SUPABASE_SERVICE_ROLE_KEY,
-          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
           Prefer: 'return=minimal',
         },
         body: JSON.stringify({
           order_ref: checkoutRequestId,
+          tx_ref: checkoutRequestId,
           shop_id: shopId,
           customer_phone: formattedPhone,
           delivery_zone: deliveryZone,
           delivery_address: deliveryAddress,
           delivery_fee_kes: deliveryFeeKes,
-          items: items.map(
-            (i: {
-              product?: { id?: string; name?: string; priceKes?: number };
-              quantity?: number;
-            }) => ({
-              id: i.product?.id || '',
-              name: i.product?.name || '',
-              quantity: Number(i.quantity || 1),
-              priceKes: Number(i.product?.priceKes || 0),
-            })
-          ),
-          subtotal_kes: subtotalKes,
+          items: normalizedItems,
+          subtotal_kes: roundedSubtotal,
           total_kes: amountKes,
           platform_fee_kes: platformFeeKes,
           merchant_payout_kes: merchantPayoutKes,
@@ -232,6 +322,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
+      orderRef: checkoutRequestId,
       checkoutRequestId,
       message:
         stkData.CustomerMessage ||
