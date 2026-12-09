@@ -1,98 +1,76 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SUPABASE_SERVICE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  '';
 
 export async function GET(req: NextRequest) {
-  const rawQuery = req.nextUrl.searchParams.get('q')?.trim() || '';
-
-  if (!rawQuery || rawQuery.length < 4) {
-    return NextResponse.json(
-      { error: 'Please enter a valid Order Reference or Receipt Number.' },
-      { status: 400 }
-    );
-  }
-
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-    return NextResponse.json(
-      { error: 'Order tracking is temporarily unavailable.' },
-      { status: 500 }
-    );
-  }
-
-  // Strip characters that could break PostgREST OR filter syntax
-  const sanitized = rawQuery.replace(/[^a-zA-Z0-9_-]/g, '');
-  if (sanitized.length < 4) {
-    return NextResponse.json(
-      { error: 'Invalid reference format.' },
-      { status: 400 }
-    );
-  }
-
   try {
-    const base = SUPABASE_URL.replace(/\/$/, '');
-    const selectFields =
-      'order_ref,created_at,delivery_zone,items,total_kes,payment_method,status,mpesa_receipt';
-
-    const endpoint = `${base}/rest/v1/orders?or=(order_ref.eq.${encodeURIComponent(
-      sanitized
-    )},mpesa_receipt.eq.${encodeURIComponent(
-      sanitized
-    )},mpesa_receipt.eq.${encodeURIComponent(
-      `CARD-${sanitized}`
-    )})&select=${selectFields}&order=created_at.desc&limit=1`;
-
-    const res = await fetch(endpoint, {
-      headers: {
-        apikey: SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-      },
-      cache: 'no-store',
-    });
-
-    if (!res.ok) {
+    const ref = (req.nextUrl.searchParams.get('ref') || '').trim();
+    if (!ref) {
       return NextResponse.json(
-        { error: 'Could not look up order right now.' },
-        { status: 502 }
+        { error: 'Missing order reference.' },
+        { status: 400 }
       );
     }
 
-    const rows = (await res.json()) as Array<{
-      order_ref: string;
-      created_at: string;
-      delivery_zone: string;
-      items: Array<{ name: string; quantity: number; priceKes: number }>;
-      total_kes: number;
-      payment_method: string;
-      status: string;
-      mpesa_receipt: string | null;
-    }>;
-
-    const order = rows?.[0];
-    if (!order) {
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
       return NextResponse.json(
-        { error: 'No order found with that reference or receipt number.' },
+        { error: 'Supabase configuration missing.' },
+        { status: 500 }
+      );
+    }
+
+    const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+    const { data: rows, error } = await sb
+      .from('orders')
+      .select(
+        'order_ref, tx_ref, mpesa_receipt, status, failure_reason, payment_method, delivery_zone, delivery_address, subtotal_kes, delivery_fee_kes, total_kes, created_at, shop_id, items'
+      )
+      .or(
+        `order_ref.eq.${ref},tx_ref.eq.${ref},mpesa_receipt.eq.${ref}`
+      )
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    const row = rows?.[0];
+    if (!row) {
+      return NextResponse.json(
+        { error: `No order found for "${ref}".` },
         { status: 404 }
       );
+    }
+
+    let shopName: string | null = null;
+    let shopSlug: string | null = null;
+
+    if (row.shop_id) {
+      const { data: shop } = await sb
+        .from('shops')
+        .select('name, slug')
+        .eq('id', row.shop_id)
+        .maybeSingle();
+      shopName = shop?.name || null;
+      shopSlug = shop?.slug || null;
     }
 
     return NextResponse.json({
       ok: true,
       order: {
-        orderRef: order.order_ref,
-        createdAt: order.created_at,
-        deliveryZone: order.delivery_zone,
-        items: Array.isArray(order.items) ? order.items : [],
-        totalKes: Number(order.total_kes || 0),
-        paymentMethod: order.payment_method,
-        status: order.status,
-        mpesaReceipt: order.mpesa_receipt || null,
+        ...row,
+        shop_name: shopName,
+        shop_slug: shopSlug,
       },
     });
-  } catch {
-    return NextResponse.json(
-      { error: 'Unexpected error while tracking order.' },
-      { status: 500 }
-    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to track order';
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
