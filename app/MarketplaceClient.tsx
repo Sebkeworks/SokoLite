@@ -523,6 +523,27 @@ export default function MarketplaceClient({
     });
   }, [products, selectedShopId, selectedCategory, searchQuery]);
 
+  // Group items by category into horizontal shelves when viewing "All" categories
+  const categorizedShelves = useMemo(() => {
+    const groups = new Map<string, Product[]>();
+    for (const p of visibleProducts) {
+      const cat = (p.category || 'Electrical').trim() || 'Electrical';
+      const list = groups.get(cat) || [];
+      list.push(p);
+      groups.set(cat, list);
+    }
+    return Array.from(groups.entries()).map(([category, items]) => ({
+      category,
+      items,
+    }));
+  }, [visibleProducts]);
+
+  const showCategoryShelves =
+    selectedCategory === 'All' &&
+    !searchQuery.trim() &&
+    visibleProducts.length >= 4 &&
+    categorizedShelves.length >= 2;
+
   const paginatedProducts = useMemo(
     () => visibleProducts.slice(0, visibleLimit),
     [visibleProducts, visibleLimit]
@@ -1588,7 +1609,7 @@ export default function MarketplaceClient({
               )}
             </div>
 
-            {/* Product Cards */}
+            {/* Product Display: Categorized Horizontal Shelves OR Detailed Single-Category List */}
             {visibleProducts.length === 0 ? (
               <div
                 style={{
@@ -1602,6 +1623,328 @@ export default function MarketplaceClient({
                 }}
               >
                 No matching electrical products found.
+              </div>
+            ) : showCategoryShelves ? (
+              <div style={{ display: 'grid', gap: 16 }}>
+                {categorizedShelves.map(({ category, items }) => (
+                  <section
+                    key={category}
+                    style={{
+                      background: SIGNAL,
+                      borderRadius: 24,
+                      padding: '14px 12px 16px',
+                      boxShadow: SHADOW,
+                      minWidth: 0,
+                    }}
+                  >
+                    {/* Shelf Header: Bold Category Title + White Pill Arrow Button */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        padding: '0 4px 12px',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <h2
+                          style={{
+                            fontFamily: HEAD,
+                            fontSize: 19,
+                            fontWeight: 800,
+                            color: SURFACE,
+                            margin: 0,
+                            lineHeight: 1.2,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {category}
+                        </h2>
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            color: 'rgba(255,255,255,0.82)',
+                            fontWeight: 600,
+                            marginTop: 2,
+                          }}
+                        >
+                          {items.length} {items.length === 1 ? 'item' : 'items'}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label={`View all ${category}`}
+                        onClick={() => {
+                          setSelectedCategory(category);
+                          setIsBrowseMode(true);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        style={{
+                          background: SURFACE,
+                          color: SIGNAL,
+                          border: 'none',
+                          borderRadius: 999,
+                          padding: '7px 16px',
+                          fontSize: 16,
+                          fontWeight: 800,
+                          lineHeight: 1,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+                        }}
+                      >
+                        →
+                      </button>
+                    </div>
+
+                    {/* Horizontal Scrollable Product Cards inside Green Shelf */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: 10,
+                        overflowX: 'auto',
+                        paddingBottom: 2,
+                        scrollSnapType: 'x mandatory',
+                      }}
+                    >
+                      {items.map((product) => {
+                        const productShop = product.shop_id
+                          ? shopMap.get(product.shop_id)
+                          : null;
+                        const cleanShopName = productShop
+                          ? productShop.name
+                              .replace(/\s*\(demo counter\)\s*/i, '')
+                              .trim()
+                          : '';
+                        const cartItem = cart.find((c) => c.product.id === product.id);
+                        const isAvailable = Boolean(product.in_stock);
+
+                        return (
+                          <div
+                            key={product.id}
+                            onClick={() => setActiveProductId(product.id)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setActiveProductId(product.id);
+                              }
+                            }}
+                            style={{
+                              width: 156,
+                              flexShrink: 0,
+                              scrollSnapAlign: 'start',
+                              background: SURFACE,
+                              borderRadius: 18,
+                              padding: 9,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                              cursor: 'pointer',
+                              opacity: isAvailable ? 1 : 0.72,
+                            }}
+                          >
+                            {/* Image + Floating Dark Circular Quick-Add (+) Button */}
+                            <div
+                              style={{
+                                position: 'relative',
+                                width: '100%',
+                                height: 126,
+                                borderRadius: 13,
+                                overflow: 'hidden',
+                                background: '#f4f1ea',
+                              }}
+                            >
+                              <ProductImage
+                                id={product.id}
+                                name={product.name}
+                                imageUrl={product.image_url}
+                                fullWidth
+                                height={126}
+                                fit="cover"
+                                rounded={13}
+                              />
+
+                              {!isAvailable ? (
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    top: 7,
+                                    left: 7,
+                                    background: 'rgba(15,27,45,0.82)',
+                                    color: SURFACE,
+                                    fontSize: 10,
+                                    fontWeight: 700,
+                                    padding: '3px 8px',
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  Out of stock
+                                </span>
+                              ) : cartItem ? (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  style={{
+                                    position: 'absolute',
+                                    top: 7,
+                                    right: 7,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    background: 'rgba(26, 26, 26, 0.9)',
+                                    color: SURFACE,
+                                    borderRadius: 999,
+                                    padding: '3px 6px',
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    aria-label="Decrease quantity"
+                                    onClick={() => updateQuantity(product.id, -1)}
+                                    style={{
+                                      width: 22,
+                                      height: 22,
+                                      borderRadius: 999,
+                                      border: 'none',
+                                      background: 'rgba(255,255,255,0.18)',
+                                      color: SURFACE,
+                                      fontSize: 13,
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      lineHeight: 1,
+                                    }}
+                                  >
+                                    −
+                                  </button>
+                                  <span
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: 800,
+                                      minWidth: 14,
+                                      textAlign: 'center',
+                                    }}
+                                  >
+                                    {cartItem.quantity}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label="Increase quantity"
+                                    onClick={() => updateQuantity(product.id, 1)}
+                                    style={{
+                                      width: 22,
+                                      height: 22,
+                                      borderRadius: 999,
+                                      border: 'none',
+                                      background: SIGNAL,
+                                      color: SURFACE,
+                                      fontSize: 13,
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      lineHeight: 1,
+                                    }}
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  aria-label={`Add ${product.name} to bag`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    addToCart(product);
+                                  }}
+                                  style={{
+                                    position: 'absolute',
+                                    top: 7,
+                                    right: 7,
+                                    width: 34,
+                                    height: 34,
+                                    borderRadius: 999,
+                                    border: 'none',
+                                    background: 'rgba(28, 28, 30, 0.85)',
+                                    color: SURFACE,
+                                    fontSize: 20,
+                                    fontWeight: 500,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
+                                  }}
+                                >
+                                  +
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Compact Product Details */}
+                            <div style={{ display: 'grid', gap: 4 }}>
+                              <div
+                                style={{
+                                  fontFamily: HEAD,
+                                  fontSize: 13,
+                                  fontWeight: 600,
+                                  color: INK,
+                                  lineHeight: 1.25,
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden',
+                                  minHeight: '2.5em',
+                                }}
+                              >
+                                {product.name}
+                              </div>
+
+                              {!activeShopFilter && cleanShopName && (
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    color: SIGNAL,
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    {cleanShopName}
+                                  </span>
+                                  <BlueVerifiedTick size={12} />
+                                </div>
+                              )}
+
+                              <div
+                                style={{
+                                  fontFamily: HEAD,
+                                  fontSize: 15,
+                                  fontWeight: 800,
+                                  color: isAvailable ? INK : INK_MUTED,
+                                  marginTop: 2,
+                                }}
+                              >
+                                KES {Number(product.price_kes).toLocaleString()}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             ) : (
               <div style={{ display: 'grid', gap: 14 }}>
