@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { ProductImage } from '../ProductImage';
 import {
@@ -20,6 +20,57 @@ import {
   WHATSAPP_NUMBER,
   WhatsAppIcon,
 } from './marketplaceConfig';
+
+function validateKenyanMpesaPhone(rawInput: string): {
+  valid: boolean;
+  normalized?: string; // e.g. "254712345678"
+  localDisplay?: string; // e.g. "0712345678"
+  error?: string;
+} {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Enter your M-Pesa phone number.' };
+  }
+
+  if (!/^\+?[\d\s-]+$/.test(trimmed)) {
+    return {
+      valid: false,
+      error: 'Phone number can only contain digits.',
+    };
+  }
+
+  const digits = trimmed.replace(/\D/g, '');
+  let local10 = '';
+
+  if (/^254[17]\d{8}$/.test(digits)) {
+    local10 = '0' + digits.slice(3);
+  } else if (/^0[17]\d{8}$/.test(digits)) {
+    local10 = digits;
+  } else if (/^[17]\d{8}$/.test(digits)) {
+    local10 = '0' + digits;
+  } else {
+    return {
+      valid: false,
+      error:
+        'Enter a valid 10-digit Kenyan M-Pesa number (e.g. 0712345678 or 0112345678).',
+    };
+  }
+
+  // Reject dummy/repeated patterns like 0700000000 or 0711111111
+  const subscriber8 = local10.slice(2);
+  if (/^(\d)\1{7}$/.test(subscriber8)) {
+    return {
+      valid: false,
+      error: 'Enter a real M-Pesa phone number rather than repeated digits.',
+    };
+  }
+
+  return {
+    valid: true,
+    normalized: `254${local10.slice(1)}`,
+    localDisplay: local10,
+  };
+}
 
 export function BagCheckoutDrawer({
   cart,
@@ -56,19 +107,118 @@ export function BagCheckoutDrawer({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [awaitingStkRef, setAwaitingStkRef] = useState<string | null>(null);
+  const [stkStatusMessage, setStkStatusMessage] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const activeZone =
     DELIVERY_ZONES.find((z) => z.id === selectedZoneId) || DELIVERY_ZONES[0];
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const grandTotalKes = subtotalKes + (totalItems > 0 ? activeZone.feeKes : 0);
 
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+    };
+  }, []);
+
+  function stopPolling() {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }
+
+  function startStkConfirmationPolling(params: {
+    orderRef: string;
+    targetShop: Shop;
+    expectedTotalKes: number;
+  }) {
+    stopPolling();
+    let attempts = 0;
+    const maxAttempts = 24; // ~72 seconds total (every 3s)
+
+    pollTimerRef.current = setInterval(async () => {
+      attempts += 1;
+
+      try {
+        const res = await fetch(
+          `/api/orders/track?ref=${encodeURIComponent(params.orderRef)}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json();
+        const order = data?.order;
+
+        if (order) {
+          const status = String(order.status || '').toLowerCase();
+          const paidAmount = Number(order.total_kes || 0);
+          const hasReceipt = Boolean(order.mpesa_receipt);
+
+          if (
+            status === 'paid' &&
+            hasReceipt &&
+            paidAmount >= params.expectedTotalKes
+          ) {
+            stopPolling();
+            setAwaitingStkRef(null);
+            setStkStatusMessage('');
+            setLoading(false);
+
+            onOrderConfirmed({
+              ref: order.mpesa_receipt || params.orderRef,
+              shopName: params.targetShop.name,
+              shopSlug: params.targetShop.slug,
+              totalKes: paidAmount,
+              methodLabel: 'M-Pesa',
+            });
+            onClearCart();
+            return;
+          }
+
+          if (
+            status === 'failed' ||
+            status === 'cancelled' ||
+            status === 'insufficient_funds'
+          ) {
+            stopPolling();
+            setAwaitingStkRef(null);
+            setStkStatusMessage('');
+            setLoading(false);
+            setCheckoutError(
+              order.failure_reason ||
+                'M-Pesa payment was cancelled or declined (check your M-Pesa balance and PIN).'
+            );
+            return;
+          }
+        }
+      } catch {
+        // Keep polling until maxAttempts
+      }
+
+      if (attempts >= maxAttempts) {
+        stopPolling();
+        setLoading(false);
+        setStkStatusMessage('');
+        setCheckoutError(
+          `Payment not confirmed yet for ${params.orderRef}. If you entered your PIN, check "Track order" once M-Pesa sends your SMS receipt.`
+        );
+      }
+    }, 3000);
+  }
+
   async function handleCheckoutSubmit(e: React.FormEvent) {
     e.preventDefault();
     setCheckoutError('');
+    setStkStatusMessage('');
 
-    if (cart.length === 0) {
+    if (cart.length === 0 || totalItems <= 0) {
       setCheckoutError('Your bag is empty.');
+      return;
+    }
+
+    if (!Number.isFinite(grandTotalKes) || grandTotalKes < 1) {
+      setCheckoutError('Order total must be at least KES 1.');
       return;
     }
 
@@ -93,7 +243,8 @@ export function BagCheckoutDrawer({
         : deliveryAddress.trim() || activeZone.label;
 
     if (paymentMethod === 'card') {
-      if (!customerEmail.trim() || !customerEmail.includes('@')) {
+      const email = customerEmail.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         setCheckoutError('Please enter a valid email address for card checkout.');
         return;
       }
@@ -109,7 +260,7 @@ export function BagCheckoutDrawer({
             amountKes: grandTotalKes,
             subtotalKes,
             deliveryFeeKes: activeZone.feeKes,
-            email: customerEmail.trim(),
+            email,
             phone: customerPhone.trim(),
             orderRef: cardRef,
             shopId: targetShop.id,
@@ -135,59 +286,78 @@ export function BagCheckoutDrawer({
       return;
     }
 
-    if (!customerPhone.trim()) {
-      setCheckoutError('Enter an M-Pesa phone number to continue.');
+    // 1. Strict Kenyan M-Pesa number check before doing anything
+    const phoneCheck = validateKenyanMpesaPhone(customerPhone);
+    if (!phoneCheck.valid || !phoneCheck.normalized) {
+      setCheckoutError(phoneCheck.error || 'Enter a valid Kenyan M-Pesa number.');
       return;
     }
 
     setLoading(true);
-    const ref = `SL_DEMO_${Date.now().toString().slice(-6)}`;
-    const commissionPct = Number(targetShop.commission_percent ?? 4.0);
-    const platformFee = Math.round((subtotalKes * commissionPct) / 100);
-    const merchantPayout = Math.max(0, Math.round(grandTotalKes) - platformFee);
+    const orderRef = `SL_MPESA_${Date.now().toString().slice(-6)}`;
 
-    const { error } = await supabase.from('orders').insert({
-      shop_id: targetShop.id,
-      order_ref: ref,
-      tx_ref: ref,
-      customer_phone: customerPhone.trim(),
-      fulfillment_type: activeZone.id === 'pickup' ? 'pickup' : 'delivery',
-      delivery_zone: activeZone.label,
-      delivery_address: finalAddress,
-      delivery_fee_kes: activeZone.feeKes,
-      items: formattedItems,
-      subtotal_kes: subtotalKes,
-      total_kes: grandTotalKes,
-      platform_fee_kes: platformFee,
-      merchant_payout_kes: merchantPayout,
-      payment_method: 'demo_mpesa',
-      status: 'paid',
-    });
+    try {
+      // 2. Send real STK Push request to backend (never mark paid on the client)
+      const res = await fetch('/api/checkout/mpesa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: phoneCheck.normalized, // 2547XXXXXXXX or 2541XXXXXXXX
+          amountKes: Math.round(grandTotalKes),
+          subtotalKes: Math.round(subtotalKes),
+          deliveryFeeKes: Math.round(activeZone.feeKes),
+          orderRef,
+          shopId: targetShop.id,
+          fulfillmentType: activeZone.id === 'pickup' ? 'pickup' : 'delivery',
+          deliveryZone: activeZone.label,
+          deliveryAddress: finalAddress,
+          items: formattedItems,
+        }),
+      });
 
-    setLoading(false);
+      const data = await res.json();
 
-    if (error) {
-      setCheckoutError('Could not save demo order: ' + error.message);
-      return;
+      if (!res.ok) {
+        setLoading(false);
+        setCheckoutError(
+          data.error ||
+            'Could not send M-Pesa prompt. Ensure your number is active on M-Pesa.'
+        );
+        return;
+      }
+
+      const confirmedRef = String(data.orderRef || orderRef);
+      setAwaitingStkRef(confirmedRef);
+      setStkStatusMessage(
+        `M-Pesa prompt sent to ${phoneCheck.localDisplay}. Enter your M-Pesa PIN to pay KES ${Math.round(
+          grandTotalKes
+        ).toLocaleString()}...`
+      );
+
+      // 3. Wait for real M-Pesa callback confirmation (ResultCode === 0 + receipt + matching amount)
+      startStkConfirmationPolling({
+        orderRef: confirmedRef,
+        targetShop,
+        expectedTotalKes: Math.round(grandTotalKes),
+      });
+    } catch {
+      setLoading(false);
+      setCheckoutError('Network error initiating M-Pesa payment.');
     }
-
-    onOrderConfirmed({
-      ref,
-      shopName: targetShop.name,
-      shopSlug: targetShop.slug,
-      totalKes: grandTotalKes,
-      methodLabel: 'M-Pesa',
-    });
-    onClearCart();
   }
 
   function handleWhatsAppOrder() {
     if (cart.length === 0) return;
     const targetShop = activeBagShop || shops[0];
     const targetWa = (targetShop?.phone || WHATSAPP_NUMBER).replace(/\D/g, '');
+    const phoneCheck = validateKenyanMpesaPhone(customerPhone);
+    const displayPhone = phoneCheck.valid
+      ? phoneCheck.localDisplay
+      : customerPhone.trim();
+
     const lines = [
       `*New SokoLite Order (${targetShop?.name || 'Marketplace'})*`,
-      customerPhone.trim() ? `*Phone:* ${customerPhone.trim()}` : null,
+      displayPhone ? `*Phone:* ${displayPhone}` : null,
       `*Delivery:* ${activeZone.label} (${
         activeZone.feeKes === 0 ? 'Free' : `KES ${activeZone.feeKes.toLocaleString()}`
       })`,
@@ -242,7 +412,10 @@ export function BagCheckoutDrawer({
           <button
             type="button"
             aria-label="Close bag"
-            onClick={onClose}
+            onClick={() => {
+              stopPolling();
+              onClose();
+            }}
             style={{
               width: 42,
               height: 42,
@@ -570,16 +743,21 @@ export function BagCheckoutDrawer({
           ) : (
             <input
               type="tel"
+              inputMode="numeric"
+              maxLength={13}
               required
               placeholder="M-Pesa number (e.g. 0712345678)"
               value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value)}
+              onChange={(e) => {
+                setCustomerPhone(e.target.value);
+                if (checkoutError) setCheckoutError('');
+              }}
               style={{
                 width: '100%',
                 boxSizing: 'border-box',
                 padding: '13px 16px',
                 borderRadius: 14,
-                border: `1px solid ${HAIRLINE}`,
+                border: checkoutError ? '1.5px solid #b91c1c' : `1px solid ${HAIRLINE}`,
                 background: SURFACE,
                 fontSize: 14,
                 color: INK,
@@ -588,8 +766,27 @@ export function BagCheckoutDrawer({
             />
           )}
 
+          {stkStatusMessage && (
+            <div
+              style={{
+                background: '#ecfdf5',
+                border: `1px solid ${SIGNAL}`,
+                borderRadius: 14,
+                padding: '11px 14px',
+                fontSize: 13,
+                fontWeight: 600,
+                color: SIGNAL,
+              }}
+            >
+              {stkStatusMessage}
+              {awaitingStkRef ? ` (Ref: ${awaitingStkRef})` : ''}
+            </div>
+          )}
+
           {checkoutError && (
-            <p style={{ margin: 0, fontSize: 13, color: '#b91c1c' }}>{checkoutError}</p>
+            <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#b91c1c' }}>
+              {checkoutError}
+            </p>
           )}
 
           <button
@@ -663,7 +860,9 @@ export function BagCheckoutDrawer({
             }}
           >
             {loading
-              ? 'Processing...'
+              ? awaitingStkRef
+                ? 'Waiting for M-Pesa PIN...'
+                : 'Sending prompt...'
               : paymentMethod === 'card'
                 ? `Pay with Card · KES ${grandTotalKes.toLocaleString()}`
                 : `Pay with M-Pesa · KES ${grandTotalKes.toLocaleString()}`}
