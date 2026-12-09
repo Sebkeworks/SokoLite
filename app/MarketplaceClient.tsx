@@ -1609,7 +1609,7 @@ export default function MarketplaceClient({
               )}
             </div>
 
-            {/* Product Display: Categorized Horizontal Shelves OR Detailed Single-Category List */}
+            {/* Product Display: Categorized Horizontal #FFFFFF Shelves OR Detailed Single-Category List */}
             {visibleProducts.length === 0 ? (
               <div
                 style={{
@@ -1630,14 +1630,15 @@ export default function MarketplaceClient({
                   <section
                     key={category}
                     style={{
-                      background: SIGNAL,
+                      background: '#FFFFFF',
+                      border: `1px solid ${HAIRLINE}`,
                       borderRadius: 24,
                       padding: '14px 12px 16px',
                       boxShadow: SHADOW,
                       minWidth: 0,
                     }}
                   >
-                    {/* Shelf Header: Bold Category Title + White Pill Arrow Button */}
+                    {/* Shelf Header: Bold Category Title + Pill Arrow Button */}
                     <div
                       style={{
                         display: 'flex',
@@ -1653,7 +1654,7 @@ export default function MarketplaceClient({
                             fontFamily: HEAD,
                             fontSize: 19,
                             fontWeight: 800,
-                            color: SURFACE,
+                            color: INK,
                             margin: 0,
                             lineHeight: 1.2,
                             overflow: 'hidden',
@@ -1666,7 +1667,7 @@ export default function MarketplaceClient({
                         <div
                           style={{
                             fontSize: 11.5,
-                            color: 'rgba(255,255,255,0.82)',
+                            color: INK_MUTED,
                             fontWeight: 600,
                             marginTop: 2,
                           }}
@@ -1684,9 +1685,9 @@ export default function MarketplaceClient({
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
                         style={{
-                          background: SURFACE,
+                          background: PAPER,
                           color: SIGNAL,
-                          border: 'none',
+                          border: `1px solid ${HAIRLINE}`,
                           borderRadius: 999,
                           padding: '7px 16px',
                           fontSize: 16,
@@ -1694,14 +1695,13 @@ export default function MarketplaceClient({
                           lineHeight: 1,
                           cursor: 'pointer',
                           flexShrink: 0,
-                          boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
                         }}
                       >
                         →
                       </button>
                     </div>
 
-                    {/* Horizontal Scrollable Product Cards inside Green Shelf */}
+                    {/* Horizontal Scrollable Product Cards inside #FFFFFF Shelf */}
                     <div
                       style={{
                         display: 'flex',
@@ -1739,7 +1739,8 @@ export default function MarketplaceClient({
                               width: 156,
                               flexShrink: 0,
                               scrollSnapAlign: 'start',
-                              background: SURFACE,
+                              background: PAPER,
+                              border: `1px solid ${HAIRLINE}`,
                               borderRadius: 18,
                               padding: 9,
                               display: 'flex',
@@ -1758,7 +1759,7 @@ export default function MarketplaceClient({
                                 height: 126,
                                 borderRadius: 13,
                                 overflow: 'hidden',
-                                background: '#f4f1ea',
+                                background: '#FFFFFF',
                               }}
                             >
                               <ProductImage
