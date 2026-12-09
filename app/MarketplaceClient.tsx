@@ -22,8 +22,9 @@ import {
   SURFACE,
   Shop,
   TrackedOrder,
+  buildPromoSlides,
 } from './marketplace/marketplaceConfig';
-import { ShopsDirectoryView } from './marketplace/PromoAndShops';
+import { PromoCarousel, ShopsDirectoryView } from './marketplace/PromoAndShops';
 import { ProductDetailView } from './marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from './marketplace/BagCheckoutDrawer';
 
@@ -108,6 +109,7 @@ export default function MarketplaceClient({
   products: Product[];
 }) {
   const [activeTab, setActiveTab] = useState<BottomTab>('browse');
+  const [isBrowseMode, setIsBrowseMode] = useState(false);
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -158,6 +160,7 @@ export default function MarketplaceClient({
 
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const promoSlides = useMemo(() => buildPromoSlides(products), [products]);
 
   const activeShopFilter =
     selectedShopId !== 'all' ? shopMap.get(selectedShopId) || null : null;
@@ -630,12 +633,25 @@ export default function MarketplaceClient({
     return isSellerLoggedIn ? '/vendor?tab=orders' : '/vendor/login';
   };
 
+  const handleReturnHome = () => {
+    setActiveProductId(null);
+    setIsUserMenuOpen(false);
+    setActiveTab('browse');
+    setIsBrowseMode(false);
+    setSelectedShopId('all');
+    setSelectedCategory('All');
+    setSearchQuery('');
+    setIsTrackOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleTabClick = (tab: BottomTab) => {
     setActiveProductId(null);
     setIsUserMenuOpen(false);
     setActiveTab(tab);
 
     if (tab === 'browse') {
+      setIsBrowseMode(true);
       setSelectedShopId('all');
       setSelectedCategory('All');
       setSearchQuery('');
@@ -876,13 +892,13 @@ export default function MarketplaceClient({
           }}
         >
           <div
-            onClick={() => handleTabClick('browse')}
+            onClick={handleReturnHome}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                handleTabClick('browse');
+                handleReturnHome();
               }
             }}
             style={{
@@ -1363,80 +1379,88 @@ export default function MarketplaceClient({
               </div>
             )}
 
-            {/* Horizontal Shop Filter Pills */}
-            <div
-              style={{
-                display: 'flex',
-                gap: 8,
-                overflowX: 'auto',
-                paddingBottom: 2,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedShopId('all');
-                  setSelectedCategory('All');
-                }}
+            {/* Default Landing View: Promo Carousel (until "Browse" is pressed) */}
+            {!isBrowseMode && !activeShopFilter && (
+              <PromoCarousel
+                slides={promoSlides}
+                onSelectProduct={(id) => setActiveProductId(id)}
+              />
+            )}
+
+            {/* Browse View: Horizontal Shop Filter Pills with BlueVerifiedTick */}
+            {isBrowseMode && (
+              <div
                 style={{
-                  flexShrink: 0,
-                  padding: '8px 16px',
-                  borderRadius: 999,
-                  border:
-                    selectedShopId === 'all'
-                      ? `1.5px solid ${INK}`
-                      : `1px solid ${HAIRLINE}`,
-                  background: SURFACE,
-                  color: INK,
-                  fontSize: 13,
-                  fontWeight: selectedShopId === 'all' ? 700 : 600,
-                  whiteSpace: 'nowrap',
-                  cursor: 'pointer',
+                  display: 'flex',
+                  gap: 8,
+                  overflowX: 'auto',
+                  paddingBottom: 2,
                 }}
               >
-                All shops
-              </button>
-
-              {shops.map((shop) => {
-                const isSelected = selectedShopId === shop.id;
-                const cleanName = shop.name
-                  .replace(/\s*\(demo counter\)\s*/i, '')
-                  .trim();
-
-                return (
-                  <button
-                    key={shop.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedShopId(isSelected ? 'all' : shop.id);
-                      setSelectedCategory('All');
-                    }}
-                    style={{
-                      flexShrink: 0,
-                      padding: '8px 16px',
-                      borderRadius: 999,
-                      border: isSelected
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedShopId('all');
+                    setSelectedCategory('All');
+                  }}
+                  style={{
+                    flexShrink: 0,
+                    padding: '8px 16px',
+                    borderRadius: 999,
+                    border:
+                      selectedShopId === 'all'
                         ? `1.5px solid ${INK}`
                         : `1px solid ${HAIRLINE}`,
-                      background: SURFACE,
-                      color: INK,
-                      fontSize: 13,
-                      fontWeight: isSelected ? 700 : 600,
-                      whiteSpace: 'nowrap',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                    }}
-                  >
-                    <span>{cleanName}</span>
-                    <span aria-hidden="true" style={{ fontSize: 12 }}>
-                      ✓
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                    background: SURFACE,
+                    color: INK,
+                    fontSize: 13,
+                    fontWeight: selectedShopId === 'all' ? 700 : 600,
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                  }}
+                >
+                  All shops
+                </button>
+
+                {shops.map((shop) => {
+                  const isSelected = selectedShopId === shop.id;
+                  const cleanName = shop.name
+                    .replace(/\s*\(demo counter\)\s*/i, '')
+                    .trim();
+
+                  return (
+                    <button
+                      key={shop.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedShopId(isSelected ? 'all' : shop.id);
+                        setSelectedCategory('All');
+                      }}
+                      style={{
+                        flexShrink: 0,
+                        padding: '8px 16px',
+                        borderRadius: 999,
+                        border: isSelected
+                          ? `1.5px solid ${INK}`
+                          : `1px solid ${HAIRLINE}`,
+                        background: SURFACE,
+                        color: INK,
+                        fontSize: 13,
+                        fontWeight: isSelected ? 700 : 600,
+                        whiteSpace: 'nowrap',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <span>{cleanName}</span>
+                      <BlueVerifiedTick size={14} />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Search Input Pill */}
             <div
