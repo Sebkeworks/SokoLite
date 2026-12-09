@@ -98,6 +98,24 @@ export default function MarketplaceClient({
   const [ownedShopSlug, setOwnedShopSlug] = useState<string | null>(null);
   const [isSellerLoggedIn, setIsSellerLoggedIn] = useState<boolean>(false);
 
+  // Optional Buyer Account State (never mandatory to browse or buy)
+  const [buyerUser, setBuyerUser] = useState<{
+    id: string;
+    email?: string;
+    name?: string;
+    phone?: string;
+  } | null>(null);
+  const [isBuyerModalOpen, setIsBuyerModalOpen] = useState(false);
+  const [buyerAuthMode, setBuyerAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [buyerNameInput, setBuyerNameInput] = useState('');
+  const [buyerPhoneInput, setBuyerPhoneInput] = useState('');
+  const [buyerEmailInput, setBuyerEmailInput] = useState('');
+  const [buyerPasswordInput, setBuyerPasswordInput] = useState('');
+  const [buyerAuthLoading, setBuyerAuthLoading] = useState(false);
+  const [buyerAuthError, setBuyerAuthError] = useState('');
+  const [buyerOrders, setBuyerOrders] = useState<TrackedOrder[]>([]);
+  const [buyerOrdersLoading, setBuyerOrdersLoading] = useState(false);
+
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -213,21 +231,29 @@ export default function MarketplaceClient({
   useEffect(() => {
     let cancelled = false;
 
-    async function loadOwnedShop() {
+    async function loadUserAndShop() {
       try {
         const {
           data: { user },
         } = await supabase.auth.getUser();
+
         if (!user?.id || cancelled) {
           if (!cancelled) {
             setIsSellerLoggedIn(false);
             setOwnedShopSlug(null);
+            setBuyerUser(null);
           }
           return;
         }
 
+        const meta = user.user_metadata || {};
         if (!cancelled) {
-          setIsSellerLoggedIn(true);
+          setBuyerUser({
+            id: user.id,
+            email: user.email,
+            name: meta.full_name || meta.name || user.email?.split('@')[0] || 'Buyer',
+            phone: meta.phone || '',
+          });
         }
 
         const { data } = await supabase
@@ -239,15 +265,21 @@ export default function MarketplaceClient({
           .limit(1)
           .maybeSingle();
 
-        if (!cancelled && data?.slug) {
-          setOwnedShopSlug(String(data.slug));
+        if (!cancelled) {
+          if (data?.slug) {
+            setIsSellerLoggedIn(true);
+            setOwnedShopSlug(String(data.slug));
+          } else {
+            setIsSellerLoggedIn(false);
+            setOwnedShopSlug(null);
+          }
         }
       } catch {
         // Ignore session lookup errors
       }
     }
 
-    void loadOwnedShop();
+    void loadUserAndShop();
 
     const {
       data: { subscription },
@@ -256,9 +288,10 @@ export default function MarketplaceClient({
       if (!session?.user?.id) {
         setIsSellerLoggedIn(false);
         setOwnedShopSlug(null);
+        setBuyerUser(null);
+        setBuyerOrders([]);
       } else {
-        setIsSellerLoggedIn(true);
-        void loadOwnedShop();
+        void loadUserAndShop();
       }
     });
 
@@ -267,6 +300,117 @@ export default function MarketplaceClient({
       subscription.unsubscribe();
     };
   }, []);
+
+  async function loadBuyerOrders(phone?: string) {
+    const cleanPhone = (phone || buyerUser?.phone || '').trim();
+    if (!cleanPhone) {
+      setBuyerOrders([]);
+      return;
+    }
+    setBuyerOrdersLoading(true);
+    try {
+      const digits = cleanPhone.replace(/\D/g, '').slice(-9);
+      if (!digits) {
+        setBuyerOrders([]);
+        return;
+      }
+      const { data: rows } = await supabase
+        .from('orders')
+        .select(
+          'order_ref, mpesa_receipt, status, payment_method, delivery_zone, delivery_address, total_kes, created_at, shop_id'
+        )
+        .ilike('customer_phone', `%${digits}`)
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      const mapped: TrackedOrder[] = (rows || []).map((row) => {
+        const matchedShop = row.shop_id ? shopMap.get(row.shop_id) : null;
+        return {
+          order_ref: row.order_ref,
+          mpesa_receipt: row.mpesa_receipt,
+          status: row.status || 'paid',
+          payment_method: row.payment_method,
+          delivery_zone: row.delivery_zone,
+          delivery_address: row.delivery_address,
+          total_kes: Number(row.total_kes || 0),
+          created_at: row.created_at,
+          shop_name: matchedShop?.name || null,
+          shop_slug: matchedShop?.slug || null,
+        };
+      });
+      setBuyerOrders(mapped);
+    } finally {
+      setBuyerOrdersLoading(false);
+    }
+  }
+
+  async function handleBuyerAuthSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setBuyerAuthError('');
+    setBuyerAuthLoading(true);
+
+    try {
+      if (buyerAuthMode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({
+          email: buyerEmailInput.trim().toLowerCase(),
+          password: buyerPasswordInput,
+          options: {
+            data: {
+              role: 'buyer',
+              full_name: buyerNameInput.trim(),
+              phone: buyerPhoneInput.trim(),
+            },
+          },
+        });
+        if (error) {
+          setBuyerAuthError(error.message);
+          setBuyerAuthLoading(false);
+          return;
+        }
+        if (data.user) {
+          setBuyerUser({
+            id: data.user.id,
+            email: data.user.email,
+            name: buyerNameInput.trim() || data.user.email?.split('@')[0] || 'Buyer',
+            phone: buyerPhoneInput.trim(),
+          });
+          void loadBuyerOrders(buyerPhoneInput.trim());
+        }
+      } else {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: buyerEmailInput.trim().toLowerCase(),
+          password: buyerPasswordInput,
+        });
+        if (error) {
+          setBuyerAuthError(error.message);
+          setBuyerAuthLoading(false);
+          return;
+        }
+        if (data.user) {
+          const meta = data.user.user_metadata || {};
+          setBuyerUser({
+            id: data.user.id,
+            email: data.user.email,
+            name: meta.full_name || meta.name || data.user.email?.split('@')[0] || 'Buyer',
+            phone: meta.phone || '',
+          });
+          void loadBuyerOrders(meta.phone);
+        }
+      }
+      setBuyerPasswordInput('');
+    } catch {
+      setBuyerAuthError('Could not complete sign in. Please try again.');
+    } finally {
+      setBuyerAuthLoading(false);
+    }
+  }
+
+  async function handleBuyerSignOut() {
+    await supabase.auth.signOut();
+    setBuyerUser(null);
+    setBuyerOrders([]);
+    setIsBuyerModalOpen(false);
+  }
 
   useEffect(() => {
     try {
@@ -654,7 +798,7 @@ export default function MarketplaceClient({
           minWidth: 0,
         }}
       >
-        {/* Merged Header: SokoLiteLogo + Seller Login, + Open a Shop & Track order */}
+        {/* Header: SokoLiteLogo + Optional Buyer Sign In, Seller Login, + Open a Shop & Track order */}
         <header
           style={{
             display: 'flex',
@@ -690,6 +834,30 @@ export default function MarketplaceClient({
               flexWrap: 'wrap',
             }}
           >
+            <button
+              type="button"
+              onClick={() => {
+                setBuyerAuthError('');
+                setIsBuyerModalOpen(true);
+                if (buyerUser?.phone) {
+                  void loadBuyerOrders(buyerUser.phone);
+                }
+              }}
+              style={{
+                background: buyerUser ? '#eff6ff' : SURFACE,
+                color: buyerUser ? '#1d4ed8' : INK,
+                border: buyerUser ? '1.5px solid #93c5fd' : `1px solid ${HAIRLINE}`,
+                borderRadius: 999,
+                padding: '7px 12px',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {buyerUser ? `Hi, ${buyerUser.name}` : 'Buyer Sign In'}
+            </button>
+
             <a
               href={isSellerLoggedIn ? '/vendor' : '/vendor/login'}
               style={{
@@ -1303,7 +1471,7 @@ export default function MarketplaceClient({
                         opacity: isAvailable ? 1 : 0.68,
                       }}
                     >
-                      {/* Clean Studio Image Container (no cream ring) */}
+                      {/* Clean Studio Image Container */}
                       <div
                         style={{
                           width: 108,
@@ -1340,7 +1508,6 @@ export default function MarketplaceClient({
                         }}
                       >
                         <div>
-                          {/* Top Row: Category Type & In Stock Pill */}
                           <div
                             style={{
                               display: 'flex',
@@ -1379,7 +1546,6 @@ export default function MarketplaceClient({
                             </span>
                           </div>
 
-                          {/* Product Name */}
                           <div
                             style={{
                               fontFamily: HEAD,
@@ -1393,7 +1559,6 @@ export default function MarketplaceClient({
                             {product.name}
                           </div>
 
-                          {/* Regular-weight Green Shop Name + BlueVerifiedTick */}
                           {cleanShopName && (
                             <div
                               style={{
@@ -1420,7 +1585,6 @@ export default function MarketplaceClient({
                           )}
                         </div>
 
-                        {/* Bottom Row: Navy Price (or grey when out of stock) & Action Button */}
                         <div
                           style={{
                             display: 'flex',
@@ -1575,6 +1739,413 @@ export default function MarketplaceClient({
       </div>
 
       {renderBottomDock()}
+
+      {/* Optional Buyer Sign-In / Account Modal (Never mandatory to browse or buy) */}
+      {isBuyerModalOpen && (
+        <div
+          onClick={() => setIsBuyerModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 27, 45, 0.55)',
+            zIndex: 60,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              maxHeight: '88vh',
+              overflowY: 'auto',
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 24,
+              boxShadow: SHADOW,
+              padding: 20,
+              display: 'grid',
+              gap: 14,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    fontFamily: HEAD,
+                    fontSize: 19,
+                    fontWeight: 800,
+                    color: INK,
+                  }}
+                >
+                  {buyerUser ? 'Your Buyer Account' : 'Buyer Sign In (Optional)'}
+                </div>
+                <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
+                  {buyerUser
+                    ? buyerUser.email
+                    : 'Browse & order as a guest anytime, or sign in to view your orders.'}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Close buyer sign in"
+                onClick={() => setIsBuyerModalOpen(false)}
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 999,
+                  border: `1px solid ${HAIRLINE}`,
+                  background: PAPER,
+                  color: INK,
+                  fontSize: 15,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {buyerUser ? (
+              <div style={{ display: 'grid', gap: 12 }}>
+                <div
+                  style={{
+                    background: PAPER,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 16,
+                    padding: 12,
+                    fontSize: 13,
+                    display: 'grid',
+                    gap: 4,
+                  }}
+                >
+                  <div>
+                    <strong>Name:</strong> {buyerUser.name}
+                  </div>
+                  {buyerUser.phone && (
+                    <div>
+                      <strong>Phone:</strong> {buyerUser.phone}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 8,
+                    }}
+                  >
+                    <strong style={{ fontSize: 13.5, color: INK }}>
+                      Your Recent Orders
+                    </strong>
+                    {buyerUser.phone && (
+                      <button
+                        type="button"
+                        onClick={() => void loadBuyerOrders(buyerUser.phone)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: SIGNAL,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Refresh
+                      </button>
+                    )}
+                  </div>
+
+                  {buyerOrdersLoading ? (
+                    <div style={{ fontSize: 12.5, color: INK_MUTED }}>
+                      Loading your orders...
+                    </div>
+                  ) : buyerOrders.length === 0 ? (
+                    <div
+                      style={{
+                        background: PAPER,
+                        border: `1px solid ${HAIRLINE}`,
+                        borderRadius: 14,
+                        padding: 12,
+                        fontSize: 12.5,
+                        color: INK_MUTED,
+                      }}
+                    >
+                      No saved orders matched yet. Use <strong>Track order</strong> with any
+                      order reference anytime.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {buyerOrders.map((ord) => (
+                        <div
+                          key={ord.order_ref}
+                          style={{
+                            background: PAPER,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 14,
+                            padding: 10,
+                            fontSize: 12.5,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 700, color: INK }}>
+                              {ord.order_ref}
+                            </div>
+                            <div style={{ color: INK_MUTED }}>
+                              {ord.shop_name || 'Verified Shop'} · KES{' '}
+                              {ord.total_kes.toLocaleString()}
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              background: '#ecfdf5',
+                              color: SIGNAL,
+                              fontWeight: 700,
+                              fontSize: 11,
+                              padding: '3px 9px',
+                              borderRadius: 999,
+                              textTransform: 'uppercase',
+                            }}
+                          >
+                            {ord.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsBuyerModalOpen(false)}
+                    style={{
+                      flex: 1,
+                      background: SIGNAL,
+                      color: SURFACE,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '11px 16px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Continue Shopping
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleBuyerSignOut()}
+                    style={{
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      border: '1px solid #fecaca',
+                      borderRadius: 999,
+                      padding: '11px 16px',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div
+                  style={{
+                    background: PAPER,
+                    borderRadius: 999,
+                    padding: 4,
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 4,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBuyerAuthMode('signin');
+                      setBuyerAuthError('');
+                    }}
+                    style={{
+                      background: buyerAuthMode === 'signin' ? INK : 'transparent',
+                      color: buyerAuthMode === 'signin' ? SURFACE : INK,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '8px 12px',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBuyerAuthMode('signup');
+                      setBuyerAuthError('');
+                    }}
+                    style={{
+                      background: buyerAuthMode === 'signup' ? INK : 'transparent',
+                      color: buyerAuthMode === 'signup' ? SURFACE : INK,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '8px 12px',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Create Account
+                  </button>
+                </div>
+
+                <form onSubmit={handleBuyerAuthSubmit} style={{ display: 'grid', gap: 10 }}>
+                  {buyerAuthMode === 'signup' && (
+                    <>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Your Name"
+                        value={buyerNameInput}
+                        onChange={(e) => setBuyerNameInput(e.target.value)}
+                        style={{
+                          padding: '11px 14px',
+                          borderRadius: 12,
+                          border: `1px solid ${HAIRLINE}`,
+                          background: PAPER,
+                          fontSize: 14,
+                          color: INK,
+                        }}
+                      />
+                      <input
+                        type="tel"
+                        required
+                        placeholder="Phone / M-Pesa Number (e.g. 0712345678)"
+                        value={buyerPhoneInput}
+                        onChange={(e) => setBuyerPhoneInput(e.target.value)}
+                        style={{
+                          padding: '11px 14px',
+                          borderRadius: 12,
+                          border: `1px solid ${HAIRLINE}`,
+                          background: PAPER,
+                          fontSize: 14,
+                          color: INK,
+                        }}
+                      />
+                    </>
+                  )}
+
+                  <input
+                    type="email"
+                    required
+                    placeholder="Email address"
+                    value={buyerEmailInput}
+                    onChange={(e) => setBuyerEmailInput(e.target.value)}
+                    style={{
+                      padding: '11px 14px',
+                      borderRadius: 12,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: PAPER,
+                      fontSize: 14,
+                      color: INK,
+                    }}
+                  />
+
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Password"
+                    value={buyerPasswordInput}
+                    onChange={(e) => setBuyerPasswordInput(e.target.value)}
+                    style={{
+                      padding: '11px 14px',
+                      borderRadius: 12,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: PAPER,
+                      fontSize: 14,
+                      color: INK,
+                    }}
+                  />
+
+                  {buyerAuthError && (
+                    <div
+                      style={{
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        color: '#dc2626',
+                        borderRadius: 12,
+                        padding: '9px 12px',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {buyerAuthError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={buyerAuthLoading}
+                    style={{
+                      background: SIGNAL,
+                      color: SURFACE,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '12px 18px',
+                      fontSize: 14,
+                      fontWeight: 700,
+                      cursor: buyerAuthLoading ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {buyerAuthLoading
+                      ? 'Please wait...'
+                      : buyerAuthMode === 'signup'
+                        ? 'Create Buyer Account'
+                        : 'Sign In as Buyer'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsBuyerModalOpen(false)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: INK_MUTED,
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: '4px 0',
+                    }}
+                  >
+                    Skip for now — Continue as Guest →
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {isCheckoutOpen && (
         <BagCheckoutDrawer
