@@ -5,6 +5,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { ProductImage } from '../ProductImage';
 import {
   AMBER,
+  BlueVerifiedTick,
   CartItem,
   DELIVERY_ZONES,
   HAIRLINE,
@@ -330,7 +331,7 @@ export function BagCheckoutDrawer({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/checkout/mpesa', {
+      const res = await fetch('/api/checkout/stk-push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -360,7 +361,7 @@ export function BagCheckoutDrawer({
       } catch {
         setLoading(false);
         setCheckoutError(
-          `M-Pesa endpoint error (${res.status}): ${rawText.slice(0, 120) || 'Invalid server response'}`
+          `STK Push endpoint error (${res.status}): ${rawText.slice(0, 120) || 'Invalid server response'}`
         );
         return;
       }
@@ -515,6 +516,9 @@ export function BagCheckoutDrawer({
             const itemShop = item.product.shop_id
               ? shopMap.get(item.product.shop_id)
               : shops[0];
+            const cleanShopName = (itemShop?.name || 'SokoLite Electricals')
+              .replace(/\s*\(demo counter\)\s*/i, '')
+              .trim();
 
             return (
               <div
@@ -569,8 +573,19 @@ export function BagCheckoutDrawer({
                     >
                       {item.product.name}
                     </div>
-                    <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
-                      {itemShop?.name || 'SokoLite Electricals'}
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        color: SIGNAL,
+                        marginTop: 3,
+                      }}
+                    >
+                      <span>{cleanShopName}</span>
+                      <BlueVerifiedTick size={13} />
                     </div>
                   </div>
                 </div>
@@ -800,53 +815,24 @@ export function BagCheckoutDrawer({
           style={{ display: 'grid', gap: 12 }}
         >
           {paymentMethod === 'card' ? (
-            <>
-              <input
-                type="email"
-                required
-                placeholder="Email for card receipt (e.g. buyer@example.com)"
-                value={customerEmail}
-                onChange={(e) => {
-                  setCustomerEmail(e.target.value);
-                  if (checkoutError) setCheckoutError('');
-                }}
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '13px 16px',
-                  borderRadius: 14,
-                  border: checkoutError
-                    ? '1.5px solid #b91c1c'
-                    : `1px solid ${HAIRLINE}`,
-                  background: SURFACE,
-                  fontSize: 14,
-                  color: INK,
-                  outline: 'none',
-                }}
-              />
-              <input
-                type="tel"
-                inputMode="numeric"
-                maxLength={13}
-                placeholder="Optional phone number (e.g. 0712345678)"
-                value={customerPhone}
-                onChange={(e) => {
-                  setCustomerPhone(e.target.value);
-                  if (checkoutError) setCheckoutError('');
-                }}
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '13px 16px',
-                  borderRadius: 14,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: SURFACE,
-                  fontSize: 14,
-                  color: INK,
-                  outline: 'none',
-                }}
-              />
-            </>
+            <input
+              type="email"
+              required
+              placeholder="Email for card receipt (e.g. buyer@example.com)"
+              value={customerEmail}
+              onChange={(e) => setCustomerEmail(e.target.value)}
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '13px 16px',
+                borderRadius: 14,
+                border: `1px solid ${HAIRLINE}`,
+                background: SURFACE,
+                fontSize: 14,
+                color: INK,
+                outline: 'none',
+              }}
+            />
           ) : (
             <input
               type="tel"
