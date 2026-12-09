@@ -56,7 +56,6 @@ function validateKenyanMpesaPhone(rawInput: string): {
     };
   }
 
-  // Reject dummy/repeated patterns like 0700000000 or 0711111111
   const subscriber8 = local10.slice(2);
   if (/^(\d)\1{7}$/.test(subscriber8)) {
     return {
@@ -137,7 +136,7 @@ export function BagCheckoutDrawer({
   }) {
     stopPolling();
     let attempts = 0;
-    const maxAttempts = 24; // ~72 seconds total (every 3s)
+    const maxAttempts = 24;
 
     pollTimerRef.current = setInterval(async () => {
       attempts += 1;
@@ -147,7 +146,21 @@ export function BagCheckoutDrawer({
           `/api/orders/track?ref=${encodeURIComponent(params.orderRef)}`,
           { cache: 'no-store' }
         );
-        const data = await res.json();
+        const rawText = await res.text();
+        let data: {
+          order?: {
+            status?: string;
+            total_kes?: number;
+            mpesa_receipt?: string | null;
+            failure_reason?: string | null;
+          };
+        } = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          data = {};
+        }
+
         const order = data?.order;
 
         if (order) {
@@ -249,6 +262,16 @@ export function BagCheckoutDrawer({
         return;
       }
 
+      if (customerPhone.trim()) {
+        const phoneCheck = validateKenyanMpesaPhone(customerPhone);
+        if (!phoneCheck.valid) {
+          setCheckoutError(
+            phoneCheck.error || 'Enter a valid phone number or leave it blank.'
+          );
+          return;
+        }
+      }
+
       setLoading(true);
       const cardRef = `SL_CARD_${Date.now().toString().slice(-6)}`;
 
@@ -257,9 +280,9 @@ export function BagCheckoutDrawer({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            amountKes: grandTotalKes,
-            subtotalKes,
-            deliveryFeeKes: activeZone.feeKes,
+            amountKes: Math.round(grandTotalKes),
+            subtotalKes: Math.round(subtotalKes),
+            deliveryFeeKes: Math.round(activeZone.feeKes),
             email,
             phone: customerPhone.trim(),
             orderRef: cardRef,
@@ -270,7 +293,18 @@ export function BagCheckoutDrawer({
           }),
         });
 
-        const data = await res.json();
+        const rawText = await res.text();
+        let data: { authorizationUrl?: string; error?: string } = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          setLoading(false);
+          setCheckoutError(
+            `Card endpoint error (${res.status}): ${rawText.slice(0, 120) || 'Invalid server response'}`
+          );
+          return;
+        }
+
         setLoading(false);
 
         if (!res.ok || !data.authorizationUrl) {
@@ -279,14 +313,14 @@ export function BagCheckoutDrawer({
         }
 
         window.location.href = data.authorizationUrl;
-      } catch {
+      } catch (err) {
         setLoading(false);
-        setCheckoutError('Network error starting card checkout.');
+        const detail = err instanceof Error ? err.message : 'Request failed';
+        setCheckoutError(`Network error starting card checkout: ${detail}`);
       }
       return;
     }
 
-    // 1. Strict Kenyan M-Pesa number check before doing anything
     const phoneCheck = validateKenyanMpesaPhone(customerPhone);
     if (!phoneCheck.valid || !phoneCheck.normalized) {
       setCheckoutError(phoneCheck.error || 'Enter a valid Kenyan M-Pesa number.');
@@ -294,19 +328,16 @@ export function BagCheckoutDrawer({
     }
 
     setLoading(true);
-    const orderRef = `SL_MPESA_${Date.now().toString().slice(-6)}`;
 
     try {
-      // 2. Send real STK Push request to backend (never mark paid on the client)
       const res = await fetch('/api/checkout/mpesa', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: phoneCheck.normalized, // 2547XXXXXXXX or 2541XXXXXXXX
+          phone: phoneCheck.normalized,
           amountKes: Math.round(grandTotalKes),
           subtotalKes: Math.round(subtotalKes),
           deliveryFeeKes: Math.round(activeZone.feeKes),
-          orderRef,
           shopId: targetShop.id,
           fulfillmentType: activeZone.id === 'pickup' ? 'pickup' : 'delivery',
           deliveryZone: activeZone.label,
@@ -315,34 +346,56 @@ export function BagCheckoutDrawer({
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+        orderRef?: string;
+        checkoutRequestId?: string;
+      } = {};
 
-      if (!res.ok) {
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
         setLoading(false);
         setCheckoutError(
-          data.error ||
-            'Could not send M-Pesa prompt. Ensure your number is active on M-Pesa.'
+          `M-Pesa endpoint error (${res.status}): ${rawText.slice(0, 120) || 'Invalid server response'}`
         );
         return;
       }
 
-      const confirmedRef = String(data.orderRef || orderRef);
-      setAwaitingStkRef(confirmedRef);
+      if (!res.ok || !data.ok) {
+        setLoading(false);
+        setCheckoutError(
+          data.error ||
+            `Could not send M-Pesa prompt (HTTP ${res.status}). Ensure your number is active on M-Pesa.`
+        );
+        return;
+      }
+
+      const trackedRef = String(data.orderRef || data.checkoutRequestId || '');
+      setAwaitingStkRef(trackedRef || null);
       setStkStatusMessage(
-        `M-Pesa prompt sent to ${phoneCheck.localDisplay}. Enter your M-Pesa PIN to pay KES ${Math.round(
-          grandTotalKes
-        ).toLocaleString()}...`
+        data.message ||
+          `M-Pesa prompt sent to ${phoneCheck.localDisplay}. Enter your M-Pesa PIN to pay KES ${Math.round(
+            grandTotalKes
+          ).toLocaleString()}...`
       );
 
-      // 3. Wait for real M-Pesa callback confirmation (ResultCode === 0 + receipt + matching amount)
-      startStkConfirmationPolling({
-        orderRef: confirmedRef,
-        targetShop,
-        expectedTotalKes: Math.round(grandTotalKes),
-      });
-    } catch {
+      if (trackedRef) {
+        startStkConfirmationPolling({
+          orderRef: trackedRef,
+          targetShop,
+          expectedTotalKes: Math.round(grandTotalKes),
+        });
+      } else {
+        setLoading(false);
+      }
+    } catch (err) {
       setLoading(false);
-      setCheckoutError('Network error initiating M-Pesa payment.');
+      const detail = err instanceof Error ? err.message : 'Request failed';
+      setCheckoutError(`Network error initiating M-Pesa payment: ${detail}`);
     }
   }
 
@@ -476,7 +529,15 @@ export function BagCheckoutDrawer({
                     idx < cart.length - 1 ? `1px solid ${HAIRLINE}` : 'none',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    minWidth: 0,
+                    flex: 1,
+                  }}
+                >
                   <div
                     style={{
                       width: 64,
@@ -514,7 +575,14 @@ export function BagCheckoutDrawer({
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    flexShrink: 0,
+                  }}
+                >
                   <button
                     type="button"
                     aria-label="Decrease quantity"
@@ -686,7 +754,10 @@ export function BagCheckoutDrawer({
               }}
               style={{
                 background: SURFACE,
-                border: paymentMethod === 'mpesa' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                border:
+                  paymentMethod === 'mpesa'
+                    ? `1.5px solid ${SIGNAL}`
+                    : `1px solid ${HAIRLINE}`,
                 borderRadius: 16,
                 padding: '14px 16px',
                 fontSize: 15,
@@ -706,7 +777,10 @@ export function BagCheckoutDrawer({
               }}
               style={{
                 background: SURFACE,
-                border: paymentMethod === 'card' ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                border:
+                  paymentMethod === 'card'
+                    ? `1.5px solid ${SIGNAL}`
+                    : `1px solid ${HAIRLINE}`,
                 borderRadius: 16,
                 padding: '14px 16px',
                 fontSize: 15,
@@ -720,26 +794,59 @@ export function BagCheckoutDrawer({
           </div>
         </div>
 
-        <form id="bag-checkout-form" onSubmit={handleCheckoutSubmit} style={{ display: 'grid', gap: 12 }}>
+        <form
+          id="bag-checkout-form"
+          onSubmit={handleCheckoutSubmit}
+          style={{ display: 'grid', gap: 12 }}
+        >
           {paymentMethod === 'card' ? (
-            <input
-              type="email"
-              required
-              placeholder="Email for card receipt (e.g. buyer@example.com)"
-              value={customerEmail}
-              onChange={(e) => setCustomerEmail(e.target.value)}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '13px 16px',
-                borderRadius: 14,
-                border: `1px solid ${HAIRLINE}`,
-                background: SURFACE,
-                fontSize: 14,
-                color: INK,
-                outline: 'none',
-              }}
-            />
+            <>
+              <input
+                type="email"
+                required
+                placeholder="Email for card receipt (e.g. buyer@example.com)"
+                value={customerEmail}
+                onChange={(e) => {
+                  setCustomerEmail(e.target.value);
+                  if (checkoutError) setCheckoutError('');
+                }}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '13px 16px',
+                  borderRadius: 14,
+                  border: checkoutError
+                    ? '1.5px solid #b91c1c'
+                    : `1px solid ${HAIRLINE}`,
+                  background: SURFACE,
+                  fontSize: 14,
+                  color: INK,
+                  outline: 'none',
+                }}
+              />
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={13}
+                placeholder="Optional phone number (e.g. 0712345678)"
+                value={customerPhone}
+                onChange={(e) => {
+                  setCustomerPhone(e.target.value);
+                  if (checkoutError) setCheckoutError('');
+                }}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '13px 16px',
+                  borderRadius: 14,
+                  border: `1px solid ${HAIRLINE}`,
+                  background: SURFACE,
+                  fontSize: 14,
+                  color: INK,
+                  outline: 'none',
+                }}
+              />
+            </>
           ) : (
             <input
               type="tel"
@@ -757,7 +864,9 @@ export function BagCheckoutDrawer({
                 boxSizing: 'border-box',
                 padding: '13px 16px',
                 borderRadius: 14,
-                border: checkoutError ? '1.5px solid #b91c1c' : `1px solid ${HAIRLINE}`,
+                border: checkoutError
+                  ? '1.5px solid #b91c1c'
+                  : `1px solid ${HAIRLINE}`,
                 background: SURFACE,
                 fontSize: 14,
                 color: INK,
@@ -784,7 +893,14 @@ export function BagCheckoutDrawer({
           )}
 
           {checkoutError && (
-            <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#b91c1c' }}>
+            <p
+              style={{
+                margin: 0,
+                fontSize: 13,
+                fontWeight: 600,
+                color: '#b91c1c',
+              }}
+            >
               {checkoutError}
             </p>
           )}
@@ -832,13 +948,27 @@ export function BagCheckoutDrawer({
           }}
         >
           <div style={{ display: 'grid', gap: 6, fontSize: 14.5 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#cbd5e1' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                color: '#cbd5e1',
+              }}
+            >
               <span>Subtotal</span>
               <span>KES {subtotalKes.toLocaleString()}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#cbd5e1' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                color: '#cbd5e1',
+              }}
+            >
               <span>Delivery ({activeZone.label})</span>
-              <span>{activeZone.feeKes === 0 ? 'Free' : `KES ${activeZone.feeKes}`}</span>
+              <span>
+                {activeZone.feeKes === 0 ? 'Free' : `KES ${activeZone.feeKes}`}
+              </span>
             </div>
           </div>
 
