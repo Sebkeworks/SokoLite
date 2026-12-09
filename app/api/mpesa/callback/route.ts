@@ -1,210 +1,105 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
+import { createClient } from '@supabase/supabase-js';
 
+const MPESA_WEBHOOK_SECRET = process.env.MPESA_WEBHOOK_SECRET || '';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-const MPESA_WEBHOOK_SECRET = process.env.MPESA_WEBHOOK_SECRET || '';
-const DARAJA_CONSUMER_KEY =
-  process.env.DARAJA_CONSUMER_KEY || process.env.MPESA_CONSUMER_KEY || '';
-const DARAJA_CONSUMER_SECRET =
-  process.env.DARAJA_CONSUMER_SECRET || process.env.MPESA_CONSUMER_SECRET || '';
-const DARAJA_SHORTCODE =
-  process.env.DARAJA_SHORTCODE ||
-  process.env.DARAJA_BUSINESS_SHORTCODE ||
-  process.env.MPESA_SHORTCODE ||
-  '';
-const DARAJA_PASSKEY =
-  process.env.DARAJA_PASSKEY || process.env.MPESA_PASSKEY || '';
-const DARAJA_ENV =
-  process.env.DARAJA_ENV || process.env.MPESA_ENV || 'sandbox';
 
-const DARAJA_BASE_URL =
-  DARAJA_ENV === 'production'
-    ? 'https://api.safaricom.co.ke'
-    : 'https://sandbox.safaricom.co.ke';
-
-function isValidSecretToken(providedToken: string | null): boolean {
-  if (!MPESA_WEBHOOK_SECRET || !providedToken) return false;
-  const expectedBuf = Buffer.from(MPESA_WEBHOOK_SECRET, 'utf8');
-  const providedBuf = Buffer.from(providedToken, 'utf8');
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, providedBuf);
-}
-
-async function verifyTransactionWithSafaricom(
-  checkoutRequestId: string
-): Promise<{ verified: boolean; resultCode?: string }> {
-  if (
-    !DARAJA_CONSUMER_KEY ||
-    !DARAJA_CONSUMER_SECRET ||
-    !DARAJA_SHORTCODE ||
-    !DARAJA_PASSKEY
-  ) {
-    return { verified: true };
-  }
-
-  try {
-    const auth = Buffer.from(
-      `${DARAJA_CONSUMER_KEY}:${DARAJA_CONSUMER_SECRET}`
-    ).toString('base64');
-
-    const tokenRes = await fetch(
-      `${DARAJA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
-      {
-        headers: { Authorization: `Basic ${auth}` },
-        cache: 'no-store',
-      }
-    );
-
-    if (!tokenRes.ok) return { verified: false };
-    const { access_token } = (await tokenRes.json()) as { access_token?: string };
-    if (!access_token) return { verified: false };
-
-    const timestamp = new Date()
-      .toISOString()
-      .replace(/[^0-9]/g, '')
-      .slice(0, 14);
-    const password = Buffer.from(
-      `${DARAJA_SHORTCODE}${DARAJA_PASSKEY}${timestamp}`
-    ).toString('base64');
-
-    const queryRes = await fetch(
-      `${DARAJA_BASE_URL}/mpesa/stkpushquery/v1/query`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          BusinessShortCode: DARAJA_SHORTCODE,
-          Password: password,
-          Timestamp: timestamp,
-          CheckoutRequestID: checkoutRequestId,
-        }),
-      }
-    );
-
-    if (!queryRes.ok) return { verified: false };
-    const queryData = (await queryRes.json()) as { ResultCode?: string | number };
-
-    return {
-      verified: String(queryData.ResultCode) === '0',
-      resultCode: String(queryData.ResultCode),
-    };
-  } catch {
-    return { verified: false };
-  }
+interface CallbackItem {
+  Name: string;
+  Value?: string | number;
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const token = req.nextUrl.searchParams.get('token');
-    if (!isValidSecretToken(token)) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    const token = req.nextUrl.searchParams.get('token') || '';
+    if (!MPESA_WEBHOOK_SECRET || token !== MPESA_WEBHOOK_SECRET) {
+      return NextResponse.json({ error: 'Unauthorized callback' }, { status: 401 });
     }
-
-    const body = await req.json();
-    const stkCallback = body?.Body?.stkCallback;
-
-    if (!stkCallback || typeof stkCallback.CheckoutRequestID !== 'string') {
-      return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
-    }
-
-    const checkoutRequestId: string = stkCallback.CheckoutRequestID;
-    const resultCode = Number(stkCallback.ResultCode);
-
-    const items: Array<{ Name: string; Value?: string | number }> =
-      stkCallback.CallbackMetadata?.Item || [];
-    const paidAmount = Number(
-      items.find((i) => i.Name === 'Amount')?.Value ?? 0
-    );
-    const mpesaReceipt = String(
-      items.find((i) => i.Name === 'MpesaReceiptNumber')?.Value ?? ''
-    );
 
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
       return NextResponse.json(
-        { error: 'Server database configuration missing' },
+        { error: 'Supabase service credentials missing' },
         { status: 500 }
       );
     }
 
-    const supabaseHeaders = {
-      'Content-Type': 'application/json',
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-    };
+    const payload = await req.json();
+    const stk = payload?.Body?.stkCallback;
+    if (!stk?.CheckoutRequestID) {
+      return NextResponse.json({ ok: true, ignored: true });
+    }
 
-    const orderRes = await fetch(
-      `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/orders?order_ref=eq.${encodeURIComponent(
-        checkoutRequestId
-      )}&select=*`,
-      { headers: supabaseHeaders, cache: 'no-store' }
-    );
+    const checkoutRequestId = String(stk.CheckoutRequestID);
+    const resultCode = Number(stk.ResultCode);
+    const resultDesc = String(stk.ResultDesc || '');
 
-    const orders = (await orderRes.json()) as Array<{
-      id: string;
-      order_ref: string;
-      total_kes: number;
-      status: string;
-    }>;
+    const metadataItems: CallbackItem[] = Array.isArray(stk?.CallbackMetadata?.Item)
+      ? stk.CallbackMetadata.Item
+      : [];
 
-    const existingOrder = orders?.[0];
+    const getMetaValue = (name: string) =>
+      metadataItems.find((item) => item.Name === name)?.Value;
+
+    const paidAmount = Number(getMetaValue('Amount') ?? 0);
+    const mpesaReceipt = getMetaValue('MpesaReceiptNumber')
+      ? String(getMetaValue('MpesaReceiptNumber'))
+      : null;
+
+    const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+    const { data: existingOrder } = await sb
+      .from('orders')
+      .select('id, order_ref, total_kes, status, shop_id, customer_phone')
+      .eq('order_ref', checkoutRequestId)
+      .maybeSingle();
+
     if (!existingOrder) {
-      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      return NextResponse.json({ ok: true, message: 'Order not found' });
     }
 
+    // Already settled idempotently
     if (existingOrder.status === 'paid') {
-      return NextResponse.json({ ResultCode: 0, ResultDesc: 'Already processed' });
+      return NextResponse.json({ ok: true, alreadyPaid: true });
     }
 
-    if (resultCode !== 0) {
-      await fetch(
-        `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/orders?id=eq.${existingOrder.id}`,
-        {
-          method: 'PATCH',
-          headers: supabaseHeaders,
-          body: JSON.stringify({ status: 'payment_failed' }),
-        }
-      );
-      return NextResponse.json({ ResultCode: 0, ResultDesc: 'Failure recorded' });
-    }
+    const expectedTotal = Number(existingOrder.total_kes || 0);
 
-    if (paidAmount < existingOrder.total_kes) {
-      await fetch(
-        `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/orders?id=eq.${existingOrder.id}`,
-        {
-          method: 'PATCH',
-          headers: supabaseHeaders,
-          body: JSON.stringify({ status: 'underpaid_flagged' }),
-        }
-      );
-      return NextResponse.json({ error: 'Amount mismatch' }, { status: 400 });
-    }
-
-    const verification = await verifyTransactionWithSafaricom(checkoutRequestId);
-    if (!verification.verified) {
-      return NextResponse.json(
-        { error: 'Transaction could not be verified with Safaricom' },
-        { status: 403 }
-      );
-    }
-
-    await fetch(
-      `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/orders?id=eq.${existingOrder.id}`,
-      {
-        method: 'PATCH',
-        headers: supabaseHeaders,
-        body: JSON.stringify({
+    if (resultCode === 0 && mpesaReceipt && paidAmount >= expectedTotal) {
+      await sb
+        .from('orders')
+        .update({
           status: 'paid',
-          mpesa_receipt: mpesaReceipt || null,
-        }),
-      }
-    );
+          mpesa_receipt: mpesaReceipt,
+          tx_ref: mpesaReceipt,
+        })
+        .eq('order_ref', checkoutRequestId);
 
-    return NextResponse.json({ ResultCode: 0, ResultDesc: 'Accepted' });
-  } catch {
-    return NextResponse.json({ error: 'Callback processing error' }, { status: 500 });
+      // Optional: trigger your notify helper here once payment is confirmed
+      return NextResponse.json({ ok: true, status: 'paid', receipt: mpesaReceipt });
+    }
+
+    const failureStatus =
+      resultCode === 1032
+        ? 'cancelled'
+        : resultCode === 1
+          ? 'insufficient_funds'
+          : 'failed';
+
+    await sb
+      .from('orders')
+      .update({
+        status: failureStatus,
+        failure_reason:
+          resultCode === 0 && paidAmount < expectedTotal
+            ? `Amount mismatch: expected KES ${expectedTotal}, received KES ${paidAmount}`
+            : resultDesc || 'Payment not completed',
+      })
+      .eq('order_ref', checkoutRequestId);
+
+    return NextResponse.json({ ok: true, status: failureStatus });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Callback error';
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
