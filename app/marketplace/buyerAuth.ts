@@ -6,15 +6,113 @@ export type EmailAccountStatus = {
   exists: boolean;
 };
 
+const BLOCKED_EMAIL_DOMAINS = new Set([
+  'example.com',
+  'example.org',
+  'example.net',
+  'test.com',
+  'localhost',
+  'invalid.com',
+  'mailinator.com',
+  'tempmail.com',
+  '10minutemail.com',
+  'guerrillamail.com',
+  'yopmail.com',
+  'throwaway.email',
+]);
+
+const BLOCKED_LOCAL_PARTS = new Set([
+  'test',
+  'testing',
+  'fake',
+  'dummy',
+  'asdf',
+  'qwerty',
+  'nobody',
+  'no-reply',
+  'noreply',
+]);
+
+const BLOCKED_KENYAN_NUMBERS = new Set([
+  '0700000000',
+  '0711111111',
+  '0722222222',
+  '0712345678',
+  '0723456789',
+  '0798765432',
+  '0100000000',
+  '0111111111',
+]);
+
+export function validateEmailAddress(raw: string): {
+  valid: boolean;
+  normalized: string;
+  reason?: string;
+} {
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized || normalized.length > 254) {
+    return { valid: false, normalized, reason: 'Enter a valid email address.' };
+  }
+
+  // Standard email structure with a 2+ char TLD and no consecutive dots
+  const emailRegex =
+    /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+  if (!emailRegex.test(normalized) || normalized.includes('..')) {
+    return {
+      valid: false,
+      normalized,
+      reason: 'Enter a valid email address (for example, name@gmail.com).',
+    };
+  }
+
+  const [localPart, domain] = normalized.split('@');
+  const tld = domain.split('.').pop() || '';
+
+  if (tld.length < 2 || BLOCKED_EMAIL_DOMAINS.has(domain)) {
+    return {
+      valid: false,
+      normalized,
+      reason: 'Please enter a real email address rather than a test or temporary domain.',
+    };
+  }
+
+  if (BLOCKED_LOCAL_PARTS.has(localPart)) {
+    return {
+      valid: false,
+      normalized,
+      reason: 'Please enter your own personal email address.',
+    };
+  }
+
+  return { valid: true, normalized };
+}
+
 export function validateKenyanPhone(raw: string): string | null {
   const digits = raw.replace(/\D/g, '');
   let local10 = '';
-  if (/^254[17]\d{8}$/.test(digits)) local10 = '0' + digits.slice(3);
-  else if (/^0[17]\d{8}$/.test(digits)) local10 = digits;
-  else if (/^[17]\d{8}$/.test(digits)) local10 = '0' + digits;
-  else return null;
 
-  if (/^(\d)\1{7}$/.test(local10.slice(2))) return null;
+  if (/^254(7\d{8}|1[01]\d{7})$/.test(digits)) {
+    local10 = '0' + digits.slice(3);
+  } else if (/^0(7\d{8}|1[01]\d{7})$/.test(digits)) {
+    local10 = digits;
+  } else if (/^(7\d{8}|1[01]\d{7})$/.test(digits)) {
+    local10 = '0' + digits;
+  } else {
+    return null;
+  }
+
+  if (BLOCKED_KENYAN_NUMBERS.has(local10)) return null;
+
+  // Reject all-identical subscriber digits after prefix (e.g. 0722222222 -> check last 7 digits)
+  const subscriber = local10.slice(2);
+  if (/^(\d)\1{7}$/.test(subscriber)) return null;
+
+  // Reject simple ascending or descending sequences in subscriber digits
+  const isAsc = '0123456789'.includes(subscriber);
+  const isDesc = '9876543210'.includes(subscriber);
+  if (isAsc || isDesc) return null;
+
   return local10;
 }
 
@@ -62,27 +160,60 @@ export async function signUpBuyerWithGuard(params: {
   fullName: string;
   phone: string;
 }): Promise<
-  | { ok: true; user: NonNullable<Awaited<ReturnType<SupabaseClient['auth']['signUp']>>['data']['user']>; hasSession: boolean; phone: string }
+  | {
+      ok: true;
+      user: NonNullable<
+        Awaited<ReturnType<SupabaseClient['auth']['signUp']>>['data']['user']
+      >;
+      hasSession: boolean;
+      phone: string;
+      email: string;
+    }
   | { ok: false; error: string }
 > {
   const { supabase, email, password, fullName, phone } = params;
-  const cleanEmail = email.trim().toLowerCase();
-  const cleanPhone = validateKenyanPhone(phone);
 
-  if (!cleanPhone) {
+  const cleanName = fullName.trim();
+  if (cleanName.length < 2 || !/[a-zA-Z]/.test(cleanName)) {
     return {
       ok: false,
-      error: 'Enter a valid 10-digit Kenyan phone number (e.g. 0712345678).',
+      error: 'Enter your full name (at least 2 letters).',
     };
   }
 
+  const emailCheck = validateEmailAddress(email);
+  if (!emailCheck.valid) {
+    return {
+      ok: false,
+      error: emailCheck.reason || 'Enter a valid email address.',
+    };
+  }
+
+  const cleanPhone = validateKenyanPhone(phone);
+  if (!cleanPhone) {
+    return {
+      ok: false,
+      error:
+        'Enter a valid Kenyan mobile number (e.g. 0712345678 or 0112345678) without dummy or repeated digits.',
+    };
+  }
+
+  if (password.length < 6) {
+    return {
+      ok: false,
+      error: 'Password must be at least 6 characters.',
+    };
+  }
+
+  const cleanEmail = emailCheck.normalized;
   await supabase.auth.signOut();
 
   const accountCheck = await checkEmailAccountStatus(supabase, cleanEmail);
   if (!accountCheck.checked) {
     return {
       ok: false,
-      error: 'Could not verify whether this email is already in use. Please try again in a moment.',
+      error:
+        'Could not verify whether this email is already in use. Please try again in a moment.',
     };
   }
 
@@ -110,7 +241,7 @@ export async function signUpBuyerWithGuard(params: {
     options: {
       data: {
         role: 'buyer',
-        full_name: fullName.trim(),
+        full_name: cleanName,
         phone: cleanPhone,
       },
     },
@@ -147,5 +278,6 @@ export async function signUpBuyerWithGuard(params: {
     user: data.user,
     hasSession: Boolean(data.session),
     phone: cleanPhone,
+    email: cleanEmail,
   };
 }
