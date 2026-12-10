@@ -35,7 +35,7 @@ function toFriendlyBuyerError(raw: string): string {
     return 'Incorrect email or password. Please check your details and try again.';
   }
   if (msg.includes('already registered') || msg.includes('already exists')) {
-    return 'This email is already registered with another account. Please sign in instead or use a different email.';
+    return 'This email is already registered with another account. Switch to "Sign In" above or use a different email.';
   }
   if (msg.includes('email not confirmed')) {
     return 'Please check your inbox and confirm your email address before signing in.';
@@ -47,26 +47,23 @@ function toFriendlyBuyerError(raw: string): string {
 }
 
 async function checkEmailAccountStatus(email: string): Promise<{
-  checked?: boolean;
-  isSeller?: boolean;
-  exists?: boolean;
+  checked: boolean;
+  isSeller: boolean;
+  exists: boolean;
 }> {
-  try {
-    const res = await fetch('/api/auth/check-role', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
-    });
-    if (!res.ok) return { checked: false };
-    const data = await res.json();
-    return {
-      checked: true,
-      isSeller: Boolean(data?.isSeller),
-      exists: Boolean(data?.exists),
-    };
-  } catch {
-    return { checked: false };
+  const { data, error } = await supabase.rpc('check_email_role', {
+    target_email: email.trim().toLowerCase(),
+  });
+
+  if (error || !data) {
+    return { checked: false, isSeller: false, exists: false };
   }
+
+  return {
+    checked: true,
+    isSeller: Boolean((data as { isSeller?: boolean }).isSeller),
+    exists: Boolean((data as { exists?: boolean }).exists),
+  };
 }
 
 export default function BuyerLoginPage() {
@@ -110,7 +107,7 @@ export default function BuyerLoginPage() {
         if (accountCheck.exists) {
           await supabase.auth.signOut();
           setError(
-            'This email is already registered to another account. Please sign in or use a different email.'
+            'This email is already registered to another buyer or account. Switch to "Sign In" above or use a different email.'
           );
           setLoading(false);
           return;
@@ -138,7 +135,7 @@ export default function BuyerLoginPage() {
           await supabase.auth.signOut();
           setError(
             isAlreadyRegisteredObfuscated
-              ? 'This email is already registered to another account. Please sign in or use a different email.'
+              ? 'This email is already registered to another account. Switch to "Sign In" above or use a different email.'
               : toFriendlyBuyerError(signUpError?.message || '')
           );
           setLoading(false);
@@ -155,7 +152,6 @@ export default function BuyerLoginPage() {
           return;
         }
 
-        // If the account already existed before this signUp call, its created_at timestamp will be older than a few seconds ago
         const createdAtMs = data.user?.created_at
           ? new Date(data.user.created_at).getTime()
           : Date.now();
@@ -164,7 +160,7 @@ export default function BuyerLoginPage() {
         if (isPreExistingAccount) {
           await supabase.auth.signOut();
           setError(
-            'This email is already registered to another account. Please sign in instead or use a different email.'
+            'This email is already registered to another account. Switch to "Sign In" above or use a different email.'
           );
           setLoading(false);
           return;
