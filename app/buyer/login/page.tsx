@@ -59,10 +59,11 @@ async function checkEmailAccountStatus(email: string): Promise<{
     return { checked: false, isSeller: false, exists: false };
   }
 
+  const parsed = typeof data === 'string' ? JSON.parse(data) : data;
   return {
     checked: true,
-    isSeller: Boolean((data as { isSeller?: boolean }).isSeller),
-    exists: Boolean((data as { exists?: boolean }).exists),
+    isSeller: Boolean(parsed?.isSeller),
+    exists: Boolean(parsed?.exists),
   };
 }
 
@@ -96,6 +97,14 @@ export default function BuyerLoginPage() {
         }
 
         const accountCheck = await checkEmailAccountStatus(cleanEmail);
+        if (!accountCheck.checked) {
+          setError(
+            'Could not verify if this email is already in use. Please try again in a moment.'
+          );
+          setLoading(false);
+          return;
+        }
+
         if (accountCheck.isSeller) {
           await supabase.auth.signOut();
           setError(
@@ -104,6 +113,7 @@ export default function BuyerLoginPage() {
           setLoading(false);
           return;
         }
+
         if (accountCheck.exists) {
           await supabase.auth.signOut();
           setError(
@@ -147,20 +157,6 @@ export default function BuyerLoginPage() {
           await supabase.auth.signOut();
           setError(
             'This email is already registered to a Seller shop account and cannot be used to create a buyer account.'
-          );
-          setLoading(false);
-          return;
-        }
-
-        const createdAtMs = data.user?.created_at
-          ? new Date(data.user.created_at).getTime()
-          : Date.now();
-        const isPreExistingAccount = Date.now() - createdAtMs > 15000;
-
-        if (isPreExistingAccount) {
-          await supabase.auth.signOut();
-          setError(
-            'This email is already registered to another account. Switch to "Sign In" above or use a different email.'
           );
           setLoading(false);
           return;
