@@ -38,7 +38,7 @@ function toFriendlyShopSetupError(raw: string): string {
     return 'Please confirm your email link first (or sign in to your existing account), then launch your shop.';
   }
   if (msg.includes('already registered') || msg.includes('already exists')) {
-    return 'This email is already registered. Click "Already have a shop? Sign in" below or use a different email.';
+    return 'This email is already registered. Click "Already have a shop? Sign in" below or use a new email address.';
   }
   if (msg.includes('email not confirmed')) {
     return 'Please open the confirmation link sent to your email before launching your shop.';
@@ -108,7 +108,6 @@ export default function VendorSignupPage() {
         signUpError?.message?.match(/already registered|already exists/i) ||
         isAlreadyRegisteredObfuscated
       ) {
-        // Email already exists — try signing in with the entered password so an incomplete shop can still finish launching
         const { data: signInData, error: signInErr } =
           await supabase.auth.signInWithPassword({
             email: cleanEmail,
@@ -136,7 +135,7 @@ export default function VendorSignupPage() {
 
       if (!activeUserId) {
         setLoading(false);
-        setError('Could not create your seller account. Please try again.');
+        setError('Could not create seller account.');
         return;
       }
 
@@ -158,7 +157,7 @@ export default function VendorSignupPage() {
       if (existingShop && existingShop.is_active === false) {
         await supabase.auth.signOut();
         setLoading(false);
-        setError('This shop account is inactive. Please contact SokoLite support.');
+        setError('This shop account has been deleted. You cannot log in with these details.');
         return;
       }
 
