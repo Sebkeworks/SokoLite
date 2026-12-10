@@ -703,6 +703,24 @@ export default function MarketplaceClient({
     }
   };
 
+  const handleOrderConfirmed = (info: {
+    ref: string;
+    shopName: string;
+    shopSlug: string;
+    totalKes: number;
+    methodLabel: string;
+  }) => {
+    setCart([]);
+    setIsCheckoutOpen(false);
+    setConfirmedOrder(info);
+    setTrackRefInput(info.ref);
+    try {
+      window.localStorage.removeItem(CART_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  };
+
   const goToShopStorefront = (shopId: string) => {
     const targetShop = shopMap.get(shopId);
     if (targetShop?.slug) {
@@ -964,10 +982,7 @@ export default function MarketplaceClient({
             onClose={() => setIsCheckoutOpen(false)}
             onUpdateQuantity={updateQuantity}
             onClearCart={clearCart}
-            onOrderConfirmed={(info) => {
-              setConfirmedOrder(info);
-              setTrackRefInput(info.ref);
-            }}
+            onOrderConfirmed={handleOrderConfirmed}
           />
         )}
       </>
@@ -2765,10 +2780,7 @@ export default function MarketplaceClient({
           onClose={() => setIsCheckoutOpen(false)}
           onUpdateQuantity={updateQuantity}
           onClearCart={clearCart}
-          onOrderConfirmed={(info) => {
-            setConfirmedOrder(info);
-            setTrackRefInput(info.ref);
-          }}
+          onOrderConfirmed={handleOrderConfirmed}
         />
       )}
     </div>
