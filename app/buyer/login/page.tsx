@@ -35,7 +35,7 @@ function toFriendlyBuyerError(raw: string): string {
     return 'Incorrect email or password. Please check your details and try again.';
   }
   if (msg.includes('already registered') || msg.includes('already exists')) {
-    return 'An account with this email already exists. Switch to "Sign In" above.';
+    return 'This email is already registered with another account. Please sign in instead or use a different email.';
   }
   if (msg.includes('email not confirmed')) {
     return 'Please check your inbox and confirm your email address before signing in.';
@@ -44,6 +44,23 @@ function toFriendlyBuyerError(raw: string): string {
     return 'Please use a stronger password with at least 6 characters.';
   }
   return 'Could not complete your request right now. Please try again.';
+}
+
+async function checkEmailAccountStatus(email: string): Promise<{
+  isSeller?: boolean;
+  exists?: boolean;
+}> {
+  try {
+    const res = await fetch('/api/auth/check-role', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    if (!res.ok) return {};
+    return await res.json();
+  } catch {
+    return {};
+  }
 }
 
 export default function BuyerLoginPage() {
@@ -62,6 +79,8 @@ export default function BuyerLoginPage() {
     setNotice('');
     setLoading(true);
 
+    const cleanEmail = email.trim().toLowerCase();
+
     try {
       await supabase.auth.signOut();
 
@@ -73,8 +92,27 @@ export default function BuyerLoginPage() {
           return;
         }
 
+        // Reject before sign-up if email already belongs to a seller or existing account
+        const accountCheck = await checkEmailAccountStatus(cleanEmail);
+        if (accountCheck.isSeller) {
+          await supabase.auth.signOut();
+          setError(
+            'This email is already registered to a Seller shop account. Use a different email for buyer sign-up or sign in via Seller Login.'
+          );
+          setLoading(false);
+          return;
+        }
+        if (accountCheck.exists) {
+          await supabase.auth.signOut();
+          setError(
+            'This email is already registered to another account. Please sign in or use a different email.'
+          );
+          setLoading(false);
+          return;
+        }
+
         const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim().toLowerCase(),
+          email: cleanEmail,
           password,
           options: {
             data: {
@@ -92,10 +130,22 @@ export default function BuyerLoginPage() {
           data.user.identities.length === 0;
 
         if (signUpError || isAlreadyRegisteredObfuscated) {
+          await supabase.auth.signOut();
           setError(
             isAlreadyRegisteredObfuscated
-              ? 'An account with this email already exists. Switch to "Sign In" above.'
+              ? 'This email is already registered to another account. Please sign in or use a different email.'
               : toFriendlyBuyerError(signUpError?.message || '')
+          );
+          setLoading(false);
+          return;
+        }
+
+        // Double-check after signUp in case an existing user's metadata already marks them as a seller
+        const meta = data.user?.user_metadata || {};
+        if (meta.shop_name || meta.role === 'seller') {
+          await supabase.auth.signOut();
+          setError(
+            'This email is already registered to a Seller shop account and cannot be used to create a buyer account.'
           );
           setLoading(false);
           return;
@@ -111,7 +161,7 @@ export default function BuyerLoginPage() {
         }
       } else {
         const { data, error: signInError } = await supabase.auth.signInWithPassword({
-          email: email.trim().toLowerCase(),
+          email: cleanEmail,
           password,
         });
         if (signInError || !data.user) {
@@ -120,7 +170,6 @@ export default function BuyerLoginPage() {
           return;
         }
 
-        // Block Seller accounts from logging in on the Buyer screen
         const { data: ownedShop } = await supabase
           .from('shops')
           .select('id')
