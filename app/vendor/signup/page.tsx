@@ -38,7 +38,7 @@ function toFriendlyShopSetupError(raw: string): string {
     return 'Please confirm your email link first (or sign in to your existing account), then launch your shop.';
   }
   if (msg.includes('already registered') || msg.includes('already exists')) {
-    return 'An account with this email already exists. Please sign in or use a different email address.';
+    return 'This email is already registered. Click "Already have a shop? Sign in" below or use a different email.';
   }
   if (msg.includes('email not confirmed')) {
     return 'Please open the confirmation link sent to your email before launching your shop.';
@@ -98,28 +98,37 @@ export default function VendorSignupPage() {
         },
       });
 
-      if (signUpError) {
-        // If this email was already created on a prior attempt, try signing in with the same password
-        if (/already registered|already exists/i.test(signUpError.message)) {
-          const { data: signInData, error: signInErr } =
-            await supabase.auth.signInWithPassword({
-              email: cleanEmail,
-              password,
-            });
+      const isAlreadyRegisteredObfuscated =
+        !signUpError &&
+        data.user &&
+        Array.isArray(data.user.identities) &&
+        data.user.identities.length === 0;
 
-          if (signInErr || !signInData.user) {
-            setLoading(false);
-            setError(toFriendlyShopSetupError(signInErr?.message || signUpError.message));
-            return;
-          }
+      if (
+        signUpError?.message?.match(/already registered|already exists/i) ||
+        isAlreadyRegisteredObfuscated
+      ) {
+        // Email already exists — try signing in with the entered password so an incomplete shop can still finish launching
+        const { data: signInData, error: signInErr } =
+          await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
 
-          activeUserId = signInData.user.id;
-          hasActiveSession = Boolean(signInData.session);
-        } else {
+        if (signInErr || !signInData.user) {
           setLoading(false);
-          setError(toFriendlyShopSetupError(signUpError.message));
+          setError(
+            'This email is already registered. Click "Already have a shop? Sign in" below, or use a new email address.'
+          );
           return;
         }
+
+        activeUserId = signInData.user.id;
+        hasActiveSession = Boolean(signInData.session);
+      } else if (signUpError) {
+        setLoading(false);
+        setError(toFriendlyShopSetupError(signUpError.message));
+        return;
       } else if (data.user) {
         activeUserId = data.user.id;
         hasActiveSession = Boolean(data.session);
@@ -131,7 +140,6 @@ export default function VendorSignupPage() {
         return;
       }
 
-      // If Supabase requires email confirmation before creating a session, don't run shops.insert yet
       if (!hasActiveSession) {
         setLoading(false);
         setNotice(
