@@ -65,7 +65,6 @@ export default function VendorLoginPage() {
         return;
       }
 
-      // If seller signed up with email confirmation and is logging in for the first time, create their shop now
       if (!ownedShop) {
         const meta = data.user.user_metadata || {};
         const pendingShopName = String(meta.shop_name || '').trim();
@@ -74,7 +73,7 @@ export default function VendorLoginPage() {
           await supabase.auth.signOut();
           setLoading(false);
           setError(
-            'No seller shop is linked to this email. Use "New seller? Create shop" below or Buyer Login.'
+            'This shop has been deleted or deactivated. You cannot log in with these details.'
           );
           return;
         }
@@ -105,7 +104,9 @@ export default function VendorLoginPage() {
       } else if (ownedShop.is_active === false) {
         await supabase.auth.signOut();
         setLoading(false);
-        setError('This shop is currently inactive. Please contact SokoLite support.');
+        setError(
+          'This shop has been deleted or deactivated. You cannot log in with these details.'
+        );
         return;
       }
 
