@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
+const INTASEND_PUBLISHABLE_KEY =
+  process.env.NEXT_PUBLIC_INTASEND_PUBLISHABLE_KEY || '';
+const INTASEND_SECRET_KEY = process.env.INTASEND_SECRET_KEY || '';
+const INTASEND_CHECKOUT_URL = 'https://api.intasend.com/api/v1/checkout/';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_SERVICE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -10,9 +13,9 @@ const SUPABASE_SERVICE_KEY =
 
 export async function POST(req: NextRequest) {
   try {
-    if (!PAYSTACK_SECRET_KEY) {
+    if (!INTASEND_PUBLISHABLE_KEY && !INTASEND_SECRET_KEY) {
       return NextResponse.json(
-        { error: 'PAYSTACK_SECRET_KEY is not configured on the server yet.' },
+        { error: 'IntaSend API keys are not configured on the server yet.' },
         { status: 500 }
       );
     }
@@ -27,7 +30,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const email = String(body.email || '').trim();
     const phone = String(body.phone || '').trim();
-    const orderRef = String(body.orderRef || '').trim() || `SL_CARD_${Date.now()}`;
+    const orderRef =
+      String(body.orderRef || '').trim() || `SL_CARD_${Date.now()}`;
     const shopId = body.shopId ? String(body.shopId) : null;
     const rawItems = Array.isArray(body.items) ? body.items : [];
 
@@ -67,7 +71,10 @@ export async function POST(req: NextRequest) {
         qty?: number;
         priceKes?: number;
       }) => {
-        const qty = Math.max(1, Math.floor(Number(item.quantity ?? item.qty ?? 1)));
+        const qty = Math.max(
+          1,
+          Math.floor(Number(item.quantity ?? item.qty ?? 1))
+        );
         const unitPrice =
           item.id && priceMap.has(String(item.id))
             ? priceMap.get(String(item.id))!
@@ -84,8 +91,14 @@ export async function POST(req: NextRequest) {
       }
     );
 
-    const deliveryFeeKes = Math.max(0, Math.round(Number(body.deliveryFeeKes ?? 0)));
-    const amountKes = Math.max(1, Math.round(computedSubtotal) + deliveryFeeKes);
+    const deliveryFeeKes = Math.max(
+      0,
+      Math.round(Number(body.deliveryFeeKes ?? 0))
+    );
+    const amountKes = Math.max(
+      1,
+      Math.round(computedSubtotal) + deliveryFeeKes
+    );
 
     let feePercent = 4.0;
     if (shopId) {
@@ -119,7 +132,7 @@ export async function POST(req: NextRequest) {
         total_kes: amountKes,
         platform_fee_kes: platformFeeKes,
         merchant_payout_kes: merchantPayoutKes,
-        payment_method: 'card',
+        payment_method: 'INTASEND_CARD',
         status: 'card_initiated',
       },
       { onConflict: 'order_ref' }
@@ -132,52 +145,68 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const origin = req.nextUrl.origin;
+    const origin =
+      process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') ||
+      req.nextUrl.origin;
 
-    // Paystack expects KES in lowest subunit (KES * 100)
-    const paystackRes = await fetch('https://api.paystack.co/transaction/initialize', {
+    // IntaSend expects KES directly (not multiplied by 100)
+    const intasendRes = await fetch(INTASEND_CHECKOUT_URL, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
+        ...(INTASEND_SECRET_KEY
+          ? { Authorization: `Bearer ${INTASEND_SECRET_KEY}` }
+          : {}),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
+        ...(INTASEND_PUBLISHABLE_KEY
+          ? { public_key: INTASEND_PUBLISHABLE_KEY }
+          : {}),
         email,
-        amount: amountKes * 100,
+        ...(phone ? { phone_number: phone } : {}),
+        amount: amountKes,
         currency: 'KES',
-        reference: orderRef,
-        channels: ['card'],
-        callback_url: `${origin}/?card_ref=${encodeURIComponent(orderRef)}`,
-        metadata: {
-          phone,
-          shop_id: shopId,
-          delivery_zone: body.deliveryZone || '',
-          delivery_address: body.deliveryAddress || '',
-        },
+        api_ref: orderRef,
+        method: 'CARD-PAYMENT',
+        redirect_url: `${origin}/?card_ref=${encodeURIComponent(orderRef)}`,
       }),
     });
 
-    const data = await paystackRes.json();
+    const data = (await intasendRes.json()) as {
+      id?: string;
+      url?: string;
+      checkout_url?: string;
+      detail?: string;
+      message?: string;
+    };
 
-    if (!paystackRes.ok || !data.status || !data.data?.authorization_url) {
+    const checkoutUrl = data.url || data.checkout_url;
+
+    if (!intasendRes.ok || !checkoutUrl) {
       await sb
         .from('orders')
         .update({ status: 'failed' })
         .eq('order_ref', orderRef);
 
       return NextResponse.json(
-        { error: data.message || 'Could not initialize card payment.' },
+        {
+          error:
+            data.detail ||
+            data.message ||
+            'Could not initialize IntaSend card payment.',
+        },
         { status: 502 }
       );
     }
 
     return NextResponse.json({
       ok: true,
-      authorizationUrl: data.data.authorization_url,
-      reference: data.data.reference,
+      authorizationUrl: checkoutUrl,
+      reference: orderRef,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Card initialization failed';
+    const msg =
+      err instanceof Error ? err.message : 'Card initialization failed';
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
