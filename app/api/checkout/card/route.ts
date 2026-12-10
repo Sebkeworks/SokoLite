@@ -48,7 +48,6 @@ export async function POST(req: NextRequest) {
 
     const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 
-    // Fetch authoritative prices from DB rather than trusting client-supplied totals
     const itemIds = rawItems
       .map((i: { id?: string }) => i.id)
       .filter((id: unknown): id is string => Boolean(id));
@@ -149,27 +148,34 @@ export async function POST(req: NextRequest) {
       process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') ||
       req.nextUrl.origin;
 
-    // IntaSend expects KES directly (not multiplied by 100)
+    const payload: Record<string, unknown> = {
+      amount: amountKes,
+      currency: 'KES',
+      email,
+      api_ref: orderRef,
+      redirect_url: `${origin}/?card_ref=${encodeURIComponent(orderRef)}`,
+    };
+
+    if (INTASEND_PUBLISHABLE_KEY) {
+      payload.public_key = INTASEND_PUBLISHABLE_KEY;
+    }
+    if (phone) {
+      payload.phone_number = phone;
+    }
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (INTASEND_PUBLISHABLE_KEY) {
+      headers['X-IntaSend-Public-API-Key'] = INTASEND_PUBLISHABLE_KEY;
+    } else if (INTASEND_SECRET_KEY) {
+      headers.Authorization = `Bearer ${INTASEND_SECRET_KEY}`;
+    }
+
     const intasendRes = await fetch(INTASEND_CHECKOUT_URL, {
       method: 'POST',
-      headers: {
-        ...(INTASEND_SECRET_KEY
-          ? { Authorization: `Bearer ${INTASEND_SECRET_KEY}` }
-          : {}),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        ...(INTASEND_PUBLISHABLE_KEY
-          ? { public_key: INTASEND_PUBLISHABLE_KEY }
-          : {}),
-        email,
-        ...(phone ? { phone_number: phone } : {}),
-        amount: amountKes,
-        currency: 'KES',
-        api_ref: orderRef,
-        method: 'CARD-PAYMENT',
-        redirect_url: `${origin}/?card_ref=${encodeURIComponent(orderRef)}`,
-      }),
+      headers,
+      body: JSON.stringify(payload),
     });
 
     const data = (await intasendRes.json()) as {
@@ -178,6 +184,7 @@ export async function POST(req: NextRequest) {
       checkout_url?: string;
       detail?: string;
       message?: string;
+      errors?: unknown;
     };
 
     const checkoutUrl = data.url || data.checkout_url;
@@ -188,12 +195,16 @@ export async function POST(req: NextRequest) {
         .update({ status: 'failed' })
         .eq('order_ref', orderRef);
 
+      const apiErrorDetail =
+        data.detail ||
+        data.message ||
+        (data.errors ? JSON.stringify(data.errors) : '');
+
       return NextResponse.json(
         {
-          error:
-            data.detail ||
-            data.message ||
-            'Could not initialize IntaSend card payment.',
+          error: apiErrorDetail
+            ? `IntaSend error (${intasendRes.status}): ${apiErrorDetail}`
+            : `Could not initialize IntaSend card payment (HTTP ${intasendRes.status}).`,
         },
         { status: 502 }
       );
