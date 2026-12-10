@@ -22,6 +22,8 @@ import {
   WhatsAppIcon,
 } from './marketplaceConfig';
 
+const PENDING_ORDER_STORAGE_KEY = 'sokolite_pending_order_ref';
+
 const BLOCKED_MPESA_NUMBERS = new Set([
   '0700000000',
   '0711111111',
@@ -135,6 +137,7 @@ export function BagCheckoutDrawer({
   const [stkStatusMessage, setStkStatusMessage] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const completedRefSet = useRef<Set<string>>(new Set());
   const pollContextRef = useRef<{
     orderRef: string;
     targetShop: Shop;
@@ -146,7 +149,114 @@ export function BagCheckoutDrawer({
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const grandTotalKes = subtotalKes + (totalItems > 0 ? activeZone.feeKes : 0);
 
+  function savePendingRef(ref: string) {
+    try {
+      window.localStorage.setItem(PENDING_ORDER_STORAGE_KEY, ref);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function clearPendingRef() {
+    try {
+      window.localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function finalizePaidOrder(params: {
+    orderRef: string;
+    receipt?: string | null;
+    targetShop: Shop;
+    paidAmount: number;
+    methodLabel: string;
+  }) {
+    if (completedRefSet.current.has(params.orderRef)) return;
+    completedRefSet.current.add(params.orderRef);
+
+    stopPolling();
+    clearPendingRef();
+    pollContextRef.current = null;
+    setAwaitingStkRef(null);
+    setStkStatusMessage('');
+    setCheckoutError('');
+    setCheckingNow(false);
+    setLoading(false);
+
+    onClearCart();
+    onOrderConfirmed({
+      ref: params.receipt || params.orderRef,
+      shopName: params.targetShop.name,
+      shopSlug: params.targetShop.slug,
+      totalKes: params.paidAmount,
+      methodLabel: params.methodLabel,
+    });
+  }
+
+  // Re-check if an order initiated right before closing/reloading has already been paid
   useEffect(() => {
+    let savedRef = '';
+    try {
+      savedRef = window.localStorage.getItem(PENDING_ORDER_STORAGE_KEY) || '';
+    } catch {
+      savedRef = '';
+    }
+
+    if (!savedRef || cart.length === 0) return;
+
+    const fallbackShop = activeBagShop || shops[0];
+    if (!fallbackShop) return;
+
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/orders/track?ref=${encodeURIComponent(savedRef)}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          order?: {
+            status?: string;
+            total_kes?: number;
+            mpesa_receipt?: string | null;
+            payment_method?: string | null;
+            shop_name?: string | null;
+            shop_slug?: string | null;
+          };
+        };
+        const order = data?.order;
+        if (!order) return;
+
+        const status = String(order.status || '').toLowerCase();
+        if (status === 'paid') {
+          const resolvedShop: Shop = {
+            ...fallbackShop,
+            name: order.shop_name || fallbackShop.name,
+            slug: order.shop_slug || fallbackShop.slug,
+          };
+          const isCard = String(order.payment_method || '')
+            .toLowerCase()
+            .includes('card');
+          finalizePaidOrder({
+            orderRef: savedRef,
+            receipt: order.mpesa_receipt,
+            targetShop: resolvedShop,
+            paidAmount: Number(order.total_kes || grandTotalKes),
+            methodLabel: isCard ? 'Card' : 'M-Pesa',
+          });
+        } else if (
+          status === 'failed' ||
+          status === 'cancelled' ||
+          status === 'insufficient_funds'
+        ) {
+          clearPendingRef();
+        }
+      } catch {
+        // Ignore transient network errors on mount check
+      }
+    })();
+
     return () => {
       if (pollTimerRef.current) clearInterval(pollTimerRef.current);
     };
@@ -194,21 +304,13 @@ export function BagCheckoutDrawer({
         status === 'paid' &&
         (paidAmount <= 0 || paidAmount >= params.expectedTotalKes)
       ) {
-        stopPolling();
-        pollContextRef.current = null;
-        setAwaitingStkRef(null);
-        setStkStatusMessage('');
-        setCheckingNow(false);
-        setLoading(false);
-
-        onOrderConfirmed({
-          ref: order.mpesa_receipt || params.orderRef,
-          shopName: params.targetShop.name,
-          shopSlug: params.targetShop.slug,
-          totalKes: paidAmount > 0 ? paidAmount : params.expectedTotalKes,
+        finalizePaidOrder({
+          orderRef: params.orderRef,
+          receipt: order.mpesa_receipt,
+          targetShop: params.targetShop,
+          paidAmount: paidAmount > 0 ? paidAmount : params.expectedTotalKes,
           methodLabel: 'M-Pesa',
         });
-        onClearCart();
         return 'paid';
       }
 
@@ -218,6 +320,7 @@ export function BagCheckoutDrawer({
         status === 'insufficient_funds'
       ) {
         stopPolling();
+        clearPendingRef();
         pollContextRef.current = null;
         setAwaitingStkRef(null);
         setStkStatusMessage('');
@@ -244,7 +347,7 @@ export function BagCheckoutDrawer({
     stopPolling();
     pollContextRef.current = params;
     let attempts = 0;
-    const maxAttempts = 40; // ~2 minutes at 3s intervals
+    const maxAttempts = 40;
 
     void pollOrderOnce(params);
 
@@ -370,6 +473,7 @@ export function BagCheckoutDrawer({
           return;
         }
 
+        savePendingRef(cardRef);
         window.location.href = data.authorizationUrl;
       } catch (err) {
         setLoading(false);
@@ -446,6 +550,7 @@ export function BagCheckoutDrawer({
       );
 
       if (trackedRef) {
+        savePendingRef(trackedRef);
         startStkConfirmationPolling({
           orderRef: trackedRef,
           targetShop,
