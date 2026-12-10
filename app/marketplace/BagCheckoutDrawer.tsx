@@ -22,6 +22,17 @@ import {
   WhatsAppIcon,
 } from './marketplaceConfig';
 
+const BLOCKED_MPESA_NUMBERS = new Set([
+  '0700000000',
+  '0711111111',
+  '0722222222',
+  '0712345678',
+  '0723456789',
+  '0798765432',
+  '0100000000',
+  '0111111111',
+]);
+
 function validateKenyanMpesaPhone(rawInput: string): {
   valid: boolean;
   normalized?: string; // e.g. "254712345678"
@@ -43,11 +54,11 @@ function validateKenyanMpesaPhone(rawInput: string): {
   const digits = trimmed.replace(/\D/g, '');
   let local10 = '';
 
-  if (/^254[17]\d{8}$/.test(digits)) {
+  if (/^254(7\d{8}|1[01]\d{7})$/.test(digits)) {
     local10 = '0' + digits.slice(3);
-  } else if (/^0[17]\d{8}$/.test(digits)) {
+  } else if (/^0(7\d{8}|1[01]\d{7})$/.test(digits)) {
     local10 = digits;
-  } else if (/^[17]\d{8}$/.test(digits)) {
+  } else if (/^(7\d{8}|1[01]\d{7})$/.test(digits)) {
     local10 = '0' + digits;
   } else {
     return {
@@ -57,11 +68,22 @@ function validateKenyanMpesaPhone(rawInput: string): {
     };
   }
 
-  const subscriber8 = local10.slice(2);
-  if (/^(\d)\1{7}$/.test(subscriber8)) {
+  if (BLOCKED_MPESA_NUMBERS.has(local10)) {
     return {
       valid: false,
-      error: 'Enter a real M-Pesa phone number rather than repeated digits.',
+      error: 'Enter a real M-Pesa phone number rather than a sample/dummy number.',
+    };
+  }
+
+  const subscriber8 = local10.slice(2);
+  if (
+    /^(\d)\1{7}$/.test(subscriber8) ||
+    '0123456789'.includes(subscriber8) ||
+    '9876543210'.includes(subscriber8)
+  ) {
+    return {
+      valid: false,
+      error: 'Enter a real M-Pesa phone number rather than repeated or sequential digits.',
     };
   }
 
@@ -78,7 +100,7 @@ export function BagCheckoutDrawer({
   shopMap,
   activeBagShop,
   subtotalKes,
-  supabase,
+  supabase: _supabase,
   onClose,
   onUpdateQuantity,
   onClearCart,
@@ -167,12 +189,10 @@ export function BagCheckoutDrawer({
         if (order) {
           const status = String(order.status || '').toLowerCase();
           const paidAmount = Number(order.total_kes || 0);
-          const hasReceipt = Boolean(order.mpesa_receipt);
 
           if (
             status === 'paid' &&
-            hasReceipt &&
-            paidAmount >= params.expectedTotalKes
+            (paidAmount <= 0 || paidAmount >= params.expectedTotalKes)
           ) {
             stopPolling();
             setAwaitingStkRef(null);
@@ -183,7 +203,7 @@ export function BagCheckoutDrawer({
               ref: order.mpesa_receipt || params.orderRef,
               shopName: params.targetShop.name,
               shopSlug: params.targetShop.slug,
-              totalKes: paidAmount,
+              totalKes: paidAmount > 0 ? paidAmount : params.expectedTotalKes,
               methodLabel: 'M-Pesa',
             });
             onClearCart();
@@ -329,6 +349,7 @@ export function BagCheckoutDrawer({
     }
 
     setLoading(true);
+    const amountRounded = Math.round(grandTotalKes);
 
     try {
       const res = await fetch('/api/checkout/stk-push', {
@@ -336,7 +357,9 @@ export function BagCheckoutDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: phoneCheck.normalized,
-          amountKes: Math.round(grandTotalKes),
+          phone_number: phoneCheck.normalized,
+          amountKes: amountRounded,
+          amount: amountRounded,
           subtotalKes: Math.round(subtotalKes),
           deliveryFeeKes: Math.round(activeZone.feeKes),
           shopId: targetShop.id,
@@ -353,6 +376,7 @@ export function BagCheckoutDrawer({
         error?: string;
         message?: string;
         orderRef?: string;
+        api_ref?: string;
         checkoutRequestId?: string;
       } = {};
 
@@ -366,7 +390,7 @@ export function BagCheckoutDrawer({
         return;
       }
 
-      if (!res.ok || !data.ok) {
+      if (!res.ok || data.ok === false) {
         setLoading(false);
         setCheckoutError(
           data.error ||
@@ -375,20 +399,20 @@ export function BagCheckoutDrawer({
         return;
       }
 
-      const trackedRef = String(data.orderRef || data.checkoutRequestId || '');
+      const trackedRef = String(
+        data.orderRef || data.api_ref || data.checkoutRequestId || ''
+      );
       setAwaitingStkRef(trackedRef || null);
       setStkStatusMessage(
         data.message ||
-          `M-Pesa prompt sent to ${phoneCheck.localDisplay}. Enter your M-Pesa PIN to pay KES ${Math.round(
-            grandTotalKes
-          ).toLocaleString()}...`
+          `M-Pesa prompt sent to ${phoneCheck.localDisplay}. Enter your M-Pesa PIN to pay KES ${amountRounded.toLocaleString()}...`
       );
 
       if (trackedRef) {
         startStkConfirmationPolling({
           orderRef: trackedRef,
           targetShop,
-          expectedTotalKes: Math.round(grandTotalKes),
+          expectedTotalKes: amountRounded,
         });
       } else {
         setLoading(false);
