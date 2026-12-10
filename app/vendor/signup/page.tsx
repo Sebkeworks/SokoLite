@@ -15,6 +15,40 @@ const INK = '#0f172a';
 const INK_MUTED = '#57534e';
 const HAIRLINE = '#e7e5e4';
 
+function validateKenyanPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  let local10 = '';
+  if (/^254[17]\d{8}$/.test(digits)) local10 = '0' + digits.slice(3);
+  else if (/^0[17]\d{8}$/.test(digits)) local10 = digits;
+  else if (/^[17]\d{8}$/.test(digits)) local10 = '0' + digits;
+  else return null;
+
+  if (/^(\d)\1{7}$/.test(local10.slice(2))) return null;
+  return local10;
+}
+
+function toFriendlyShopSetupError(raw: string): string {
+  const msg = raw.toLowerCase();
+  if (
+    msg.includes('shops_owner_id_fkey') ||
+    msg.includes('foreign key') ||
+    msg.includes('row-level security') ||
+    msg.includes('permission denied')
+  ) {
+    return 'Please confirm your email link first (or sign in to your existing account), then launch your shop.';
+  }
+  if (msg.includes('already registered') || msg.includes('already exists')) {
+    return 'An account with this email already exists. Please sign in or use a different email address.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return 'Please open the confirmation link sent to your email before launching your shop.';
+  }
+  if (msg.includes('invalid login credentials')) {
+    return 'This email is already registered with a different password. Use "Already have a shop? Sign in" below.';
+  }
+  return 'We could not finish setting up your shop right now. Please check your details and try again.';
+}
+
 export default function VendorSignupPage() {
   const [shopName, setShopName] = useState('');
   const [phone, setPhone] = useState('');
@@ -23,91 +57,135 @@ export default function VendorSignupPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    setLoading(true);
-
-    // Clear any previous session first
-    await supabase.auth.signOut();
+    setNotice('');
 
     const cleanShopName = shopName.trim();
     const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = validateKenyanPhone(phone);
 
-    const { data, error: signUpError } = await supabase.auth.signUp({
-      email: cleanEmail,
-      password,
-      options: {
-        data: {
-          shop_name: cleanShopName,
-          phone: phone.trim(),
-          pickup_location: pickupLocation.trim() || 'Nairobi CBD',
-        },
-      },
-    });
-
-    if (signUpError) {
-      setLoading(false);
-      if (/already registered|already exists/i.test(signUpError.message)) {
-        setError(
-          'This email was already used for a previous or deleted shop. Please sign up with a new email address.'
-        );
-      } else {
-        setError(signUpError.message);
-      }
+    if (cleanShopName.length < 2) {
+      setError('Please enter your shop name.');
       return;
     }
 
-    if (!data.user) {
-      setLoading(false);
-      setError('Could not create seller account.');
+    if (!cleanPhone) {
+      setError('Enter a valid 10-digit Kenyan M-Pesa / WhatsApp number (e.g. 0712345678).');
       return;
     }
 
-    // Ensure a shop row exists strictly for THIS new user ID
-    const { data: existingShop } = await supabase
-      .from('shops')
-      .select('id, slug, is_active')
-      .eq('owner_id', data.user.id)
-      .limit(1)
-      .maybeSingle();
+    setLoading(true);
 
-    if (existingShop && existingShop.is_active === false) {
+    try {
       await supabase.auth.signOut();
-      setLoading(false);
-      setError('This shop account has been deleted. You cannot log in with these details.');
-      return;
-    }
 
-    if (!existingShop) {
-      const baseSlug =
-        cleanShopName
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/(^-|-$)/g, '') || 'shop';
-      const uniqueSlug = `${baseSlug}-${data.user.id.replace(/-/g, '').slice(0, 6)}`;
+      let activeUserId: string | null = null;
+      let hasActiveSession = false;
 
-      const { error: insertError } = await supabase.from('shops').insert({
-        owner_id: data.user.id,
-        slug: uniqueSlug,
-        name: cleanShopName,
-        phone: phone.trim(),
-        pickup_location: pickupLocation.trim() || 'Nairobi CBD',
-        commission_percent: 4.0,
-        is_active: true,
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            shop_name: cleanShopName,
+            phone: cleanPhone,
+            pickup_location: pickupLocation.trim() || 'Nairobi CBD',
+          },
+        },
       });
 
-      if (insertError) {
-        await supabase.auth.signOut();
+      if (signUpError) {
+        // If this email was already created on a prior attempt, try signing in with the same password
+        if (/already registered|already exists/i.test(signUpError.message)) {
+          const { data: signInData, error: signInErr } =
+            await supabase.auth.signInWithPassword({
+              email: cleanEmail,
+              password,
+            });
+
+          if (signInErr || !signInData.user) {
+            setLoading(false);
+            setError(toFriendlyShopSetupError(signInErr?.message || signUpError.message));
+            return;
+          }
+
+          activeUserId = signInData.user.id;
+          hasActiveSession = Boolean(signInData.session);
+        } else {
+          setLoading(false);
+          setError(toFriendlyShopSetupError(signUpError.message));
+          return;
+        }
+      } else if (data.user) {
+        activeUserId = data.user.id;
+        hasActiveSession = Boolean(data.session);
+      }
+
+      if (!activeUserId) {
         setLoading(false);
-        setError(`Could not create shop: ${insertError.message}`);
+        setError('Could not create your seller account. Please try again.');
         return;
       }
-    }
 
-    setLoading(false);
-    window.location.replace('/vendor');
+      // If Supabase requires email confirmation before creating a session, don't run shops.insert yet
+      if (!hasActiveSession) {
+        setLoading(false);
+        setNotice(
+          `We sent a verification link to ${cleanEmail}. Please confirm your email, then click "Already have a shop? Sign in" to open your dashboard.`
+        );
+        return;
+      }
+
+      const { data: existingShop } = await supabase
+        .from('shops')
+        .select('id, slug, is_active')
+        .eq('owner_id', activeUserId)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingShop && existingShop.is_active === false) {
+        await supabase.auth.signOut();
+        setLoading(false);
+        setError('This shop account is inactive. Please contact SokoLite support.');
+        return;
+      }
+
+      if (!existingShop) {
+        const baseSlug =
+          cleanShopName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/(^-|-$)/g, '') || 'shop';
+        const uniqueSlug = `${baseSlug}-${activeUserId.replace(/-/g, '').slice(0, 6)}`;
+
+        const { error: insertError } = await supabase.from('shops').insert({
+          owner_id: activeUserId,
+          slug: uniqueSlug,
+          name: cleanShopName,
+          phone: cleanPhone,
+          pickup_location: pickupLocation.trim() || 'Nairobi CBD',
+          commission_percent: 4.0,
+          is_active: true,
+        });
+
+        if (insertError) {
+          await supabase.auth.signOut();
+          setLoading(false);
+          setError(toFriendlyShopSetupError(insertError.message));
+          return;
+        }
+      }
+
+      setLoading(false);
+      window.location.replace('/vendor');
+    } catch {
+      setLoading(false);
+      setError('Connection issue while creating your shop. Please try again.');
+    }
   }
 
   return (
@@ -166,6 +244,8 @@ export default function VendorSignupPage() {
         </label>
         <input
           type="tel"
+          inputMode="numeric"
+          maxLength={13}
           required
           placeholder="e.g. 0712345678"
           value={phone}
@@ -241,6 +321,23 @@ export default function VendorSignupPage() {
             marginBottom: 12,
           }}
         />
+
+        {notice && (
+          <div
+            style={{
+              background: '#ecfdf5',
+              border: `1px solid ${SIGNAL}`,
+              color: SIGNAL,
+              borderRadius: 12,
+              padding: '10px 12px',
+              fontSize: 12.5,
+              fontWeight: 600,
+              margin: '0 0 12px',
+            }}
+          >
+            {notice}
+          </div>
+        )}
 
         {error && (
           <div
