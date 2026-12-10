@@ -15,6 +15,17 @@ const INK = '#0f172a';
 const INK_MUTED = '#57534e';
 const HAIRLINE = '#e7e5e4';
 
+function toFriendlyLoginError(raw: string): string {
+  const msg = raw.toLowerCase();
+  if (msg.includes('invalid login credentials')) {
+    return 'Incorrect email or password. Please check your details and try again.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return 'Please confirm your email address using the link sent to your inbox before signing in.';
+  }
+  return 'Could not sign in right now. Please try again.';
+}
+
 export default function VendorLoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,41 +37,84 @@ export default function VendorLoginPage() {
     setError('');
     setLoading(true);
 
-    // 1. Always clear any prior session so no previous shop stays cached
-    await supabase.auth.signOut();
-
-    // 2. Authenticate credentials
-    const { data, error: signInError } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-
-    if (signInError || !data.user) {
-      setLoading(false);
-      setError(signInError?.message || 'Sign in failed.');
-      return;
-    }
-
-    // 3. Strictly verify that an ACTIVE shop exists for THIS exact user ID
-    const { data: ownedShop, error: shopError } = await supabase
-      .from('shops')
-      .select('id, slug, name, is_active')
-      .eq('owner_id', data.user.id)
-      .limit(1)
-      .maybeSingle();
-
-    if (shopError || !ownedShop || ownedShop.is_active === false) {
-      // Immediately destroy the auth session so they can NEVER enter another shop's dashboard
+    try {
       await supabase.auth.signOut();
-      setLoading(false);
-      setError(
-        'This shop has been deleted or deactivated. You cannot log in with these details.'
-      );
-      return;
-    }
 
-    setLoading(false);
-    window.location.replace('/vendor');
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+
+      if (signInError || !data.user) {
+        setLoading(false);
+        setError(toFriendlyLoginError(signInError?.message || ''));
+        return;
+      }
+
+      const { data: ownedShop, error: shopError } = await supabase
+        .from('shops')
+        .select('id, slug, name, is_active')
+        .eq('owner_id', data.user.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (shopError) {
+        await supabase.auth.signOut();
+        setLoading(false);
+        setError('Could not load your shop details. Please try again.');
+        return;
+      }
+
+      // If seller signed up with email confirmation and is logging in for the first time, create their shop now
+      if (!ownedShop) {
+        const meta = data.user.user_metadata || {};
+        const pendingShopName = String(meta.shop_name || '').trim();
+
+        if (!pendingShopName) {
+          await supabase.auth.signOut();
+          setLoading(false);
+          setError(
+            'No seller shop is linked to this email. Use "New seller? Create shop" below or Buyer Login.'
+          );
+          return;
+        }
+
+        const baseSlug =
+          pendingShopName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/(^-|-$)/g, '') || 'shop';
+        const uniqueSlug = `${baseSlug}-${data.user.id.replace(/-/g, '').slice(0, 6)}`;
+
+        const { error: createErr } = await supabase.from('shops').insert({
+          owner_id: data.user.id,
+          slug: uniqueSlug,
+          name: pendingShopName,
+          phone: String(meta.phone || '').trim(),
+          pickup_location: String(meta.pickup_location || 'Nairobi CBD').trim(),
+          commission_percent: 4.0,
+          is_active: true,
+        });
+
+        if (createErr) {
+          await supabase.auth.signOut();
+          setLoading(false);
+          setError('Could not finish setting up your shop. Please try again.');
+          return;
+        }
+      } else if (ownedShop.is_active === false) {
+        await supabase.auth.signOut();
+        setLoading(false);
+        setError('This shop is currently inactive. Please contact SokoLite support.');
+        return;
+      }
+
+      setLoading(false);
+      window.location.replace('/vendor');
+    } catch {
+      setLoading(false);
+      setError('Connection issue while signing in. Please try again.');
+    }
   }
 
   return (
