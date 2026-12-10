@@ -35,8 +35,8 @@ const BLOCKED_MPESA_NUMBERS = new Set([
 
 function validateKenyanMpesaPhone(rawInput: string): {
   valid: boolean;
-  normalized?: string; // e.g. "254712345678"
-  localDisplay?: string; // e.g. "0712345678"
+  normalized?: string;
+  localDisplay?: string;
   error?: string;
 } {
   const trimmed = rawInput.trim();
@@ -83,7 +83,8 @@ function validateKenyanMpesaPhone(rawInput: string): {
   ) {
     return {
       valid: false,
-      error: 'Enter a real M-Pesa phone number rather than repeated or sequential digits.',
+      error:
+        'Enter a real M-Pesa phone number rather than repeated or sequential digits.',
     };
   }
 
@@ -129,10 +130,16 @@ export function BagCheckoutDrawer({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [checkingNow, setCheckingNow] = useState(false);
   const [awaitingStkRef, setAwaitingStkRef] = useState<string | null>(null);
   const [stkStatusMessage, setStkStatusMessage] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollContextRef = useRef<{
+    orderRef: string;
+    targetShop: Shop;
+    expectedTotalKes: number;
+  } | null>(null);
 
   const activeZone =
     DELIVERY_ZONES.find((z) => z.id === selectedZoneId) || DELIVERY_ZONES[0];
@@ -152,93 +159,123 @@ export function BagCheckoutDrawer({
     }
   }
 
+  async function pollOrderOnce(params: {
+    orderRef: string;
+    targetShop: Shop;
+    expectedTotalKes: number;
+  }): Promise<'paid' | 'failed' | 'pending'> {
+    try {
+      const res = await fetch(
+        `/api/orders/track?ref=${encodeURIComponent(params.orderRef)}`,
+        { cache: 'no-store' }
+      );
+      const rawText = await res.text();
+      let data: {
+        order?: {
+          status?: string;
+          total_kes?: number;
+          mpesa_receipt?: string | null;
+          failure_reason?: string | null;
+        };
+      } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+
+      const order = data?.order;
+      if (!order) return 'pending';
+
+      const status = String(order.status || '').toLowerCase();
+      const paidAmount = Number(order.total_kes || 0);
+
+      if (
+        status === 'paid' &&
+        (paidAmount <= 0 || paidAmount >= params.expectedTotalKes)
+      ) {
+        stopPolling();
+        pollContextRef.current = null;
+        setAwaitingStkRef(null);
+        setStkStatusMessage('');
+        setCheckingNow(false);
+        setLoading(false);
+
+        onOrderConfirmed({
+          ref: order.mpesa_receipt || params.orderRef,
+          shopName: params.targetShop.name,
+          shopSlug: params.targetShop.slug,
+          totalKes: paidAmount > 0 ? paidAmount : params.expectedTotalKes,
+          methodLabel: 'M-Pesa',
+        });
+        onClearCart();
+        return 'paid';
+      }
+
+      if (
+        status === 'failed' ||
+        status === 'cancelled' ||
+        status === 'insufficient_funds'
+      ) {
+        stopPolling();
+        pollContextRef.current = null;
+        setAwaitingStkRef(null);
+        setStkStatusMessage('');
+        setCheckingNow(false);
+        setLoading(false);
+        setCheckoutError(
+          order.failure_reason ||
+            'M-Pesa payment was cancelled or declined (check your M-Pesa balance and PIN).'
+        );
+        return 'failed';
+      }
+    } catch {
+      // Keep polling
+    }
+
+    return 'pending';
+  }
+
   function startStkConfirmationPolling(params: {
     orderRef: string;
     targetShop: Shop;
     expectedTotalKes: number;
   }) {
     stopPolling();
+    pollContextRef.current = params;
     let attempts = 0;
-    const maxAttempts = 24;
+    const maxAttempts = 40; // ~2 minutes at 3s intervals
+
+    void pollOrderOnce(params);
 
     pollTimerRef.current = setInterval(async () => {
       attempts += 1;
-
-      try {
-        const res = await fetch(
-          `/api/orders/track?ref=${encodeURIComponent(params.orderRef)}`,
-          { cache: 'no-store' }
-        );
-        const rawText = await res.text();
-        let data: {
-          order?: {
-            status?: string;
-            total_kes?: number;
-            mpesa_receipt?: string | null;
-            failure_reason?: string | null;
-          };
-        } = {};
-        try {
-          data = rawText ? JSON.parse(rawText) : {};
-        } catch {
-          data = {};
-        }
-
-        const order = data?.order;
-
-        if (order) {
-          const status = String(order.status || '').toLowerCase();
-          const paidAmount = Number(order.total_kes || 0);
-
-          if (
-            status === 'paid' &&
-            (paidAmount <= 0 || paidAmount >= params.expectedTotalKes)
-          ) {
-            stopPolling();
-            setAwaitingStkRef(null);
-            setStkStatusMessage('');
-            setLoading(false);
-
-            onOrderConfirmed({
-              ref: order.mpesa_receipt || params.orderRef,
-              shopName: params.targetShop.name,
-              shopSlug: params.targetShop.slug,
-              totalKes: paidAmount > 0 ? paidAmount : params.expectedTotalKes,
-              methodLabel: 'M-Pesa',
-            });
-            onClearCart();
-            return;
-          }
-
-          if (
-            status === 'failed' ||
-            status === 'cancelled' ||
-            status === 'insufficient_funds'
-          ) {
-            stopPolling();
-            setAwaitingStkRef(null);
-            setStkStatusMessage('');
-            setLoading(false);
-            setCheckoutError(
-              order.failure_reason ||
-                'M-Pesa payment was cancelled or declined (check your M-Pesa balance and PIN).'
-            );
-            return;
-          }
-        }
-      } catch {
-        // Keep polling until maxAttempts
-      }
+      const result = await pollOrderOnce(params);
+      if (result !== 'pending') return;
 
       if (attempts >= maxAttempts) {
         stopPolling();
+        setCheckingNow(false);
         setLoading(false);
         setStkStatusMessage('');
         setCheckoutError(
-          `Payment not confirmed yet for ${params.orderRef}. If you entered your PIN, check "Track order" once M-Pesa sends your SMS receipt.`
+          `Payment not confirmed yet for ${params.orderRef}. Tap "Check payment status now" or check "Track order" once confirmed.`
         );
       }
     }, 3000);
+  }
+
+  async function handleManualStatusCheck() {
+    if (!pollContextRef.current) return;
+    setCheckingNow(true);
+    setCheckoutError('');
+    const result = await pollOrderOnce(pollContextRef.current);
+    setCheckingNow(false);
+    if (result === 'pending') {
+      setStkStatusMessage(
+        `Still waiting for webhook confirmation on ${pollContextRef.current.orderRef}. Try again in a moment.`
+      );
+    }
   }
 
   async function handleCheckoutSubmit(e: React.FormEvent) {
@@ -294,7 +331,7 @@ export function BagCheckoutDrawer({
       }
 
       setLoading(true);
-      const cardRef = `SL_CARD_${Date.now().toString().slice(-6)}`;
+      const cardRef = `SL_CARD_${Date.now()}`;
 
       try {
         const res = await fetch('/api/checkout/card', {
@@ -743,7 +780,14 @@ export function BagCheckoutDrawer({
             </span>
           </div>
 
-          <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 6, paddingLeft: 4 }}>
+          <div
+            style={{
+              fontSize: 12.5,
+              color: INK_MUTED,
+              marginTop: 6,
+              paddingLeft: 4,
+            }}
+          >
             {activeZone.id === 'pickup'
               ? `Pickup point: ${activeBagShop?.pickup_location || shops[0]?.pickup_location || 'Shop counter'}`
               : activeZone.areas}
@@ -895,10 +939,34 @@ export function BagCheckoutDrawer({
                 fontSize: 13,
                 fontWeight: 600,
                 color: SIGNAL,
+                display: 'grid',
+                gap: 8,
               }}
             >
-              {stkStatusMessage}
-              {awaitingStkRef ? ` (Ref: ${awaitingStkRef})` : ''}
+              <div>
+                {stkStatusMessage}
+                {awaitingStkRef ? ` (Ref: ${awaitingStkRef})` : ''}
+              </div>
+              {awaitingStkRef && (
+                <button
+                  type="button"
+                  disabled={checkingNow}
+                  onClick={handleManualStatusCheck}
+                  style={{
+                    justifySelf: 'start',
+                    background: SURFACE,
+                    color: SIGNAL,
+                    border: `1px solid ${SIGNAL}`,
+                    borderRadius: 999,
+                    padding: '6px 12px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: checkingNow ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {checkingNow ? 'Checking...' : 'Check payment status now'}
+                </button>
+              )}
             </div>
           )}
 
