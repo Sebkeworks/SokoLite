@@ -33,6 +33,39 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
+function validateKenyanPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  let local10 = '';
+  if (/^254[17]\d{8}$/.test(digits)) local10 = '0' + digits.slice(3);
+  else if (/^0[17]\d{8}$/.test(digits)) local10 = digits;
+  else if (/^[17]\d{8}$/.test(digits)) local10 = '0' + digits;
+  else return null;
+
+  if (/^(\d)\1{7}$/.test(local10.slice(2))) return null;
+  return local10;
+}
+
+async function checkEmailAccountStatus(email: string): Promise<{
+  checked: boolean;
+  isSeller: boolean;
+  exists: boolean;
+}> {
+  const { data, error } = await supabase.rpc('check_email_role', {
+    target_email: email.trim().toLowerCase(),
+  });
+
+  if (error || data === null || data === undefined) {
+    return { checked: false, isSeller: false, exists: false };
+  }
+
+  const parsed = typeof data === 'string' ? JSON.parse(data) : data;
+  return {
+    checked: true,
+    isSeller: Boolean(parsed?.isSeller),
+    exists: Boolean(parsed?.exists),
+  };
+}
+
 function NavIcon({ tab }: { tab: BottomTab }) {
   const props = {
     width: 18,
@@ -384,24 +417,87 @@ export default function MarketplaceClient({
     setBuyerAuthError('');
     setBuyerAuthLoading(true);
 
+    const cleanEmail = buyerEmailInput.trim().toLowerCase();
+
     try {
+      await supabase.auth.signOut();
+
       if (buyerAuthMode === 'signup') {
+        const cleanPhone = validateKenyanPhone(buyerPhoneInput);
+        if (!cleanPhone) {
+          setBuyerAuthError(
+            'Enter a valid 10-digit Kenyan phone number (e.g. 0712345678).'
+          );
+          setBuyerAuthLoading(false);
+          return;
+        }
+
+        const accountCheck = await checkEmailAccountStatus(cleanEmail);
+        if (!accountCheck.checked) {
+          setBuyerAuthError(
+            'Could not verify whether this email is already in use. Please try again in a moment.'
+          );
+          setBuyerAuthLoading(false);
+          return;
+        }
+
+        if (accountCheck.isSeller) {
+          await supabase.auth.signOut();
+          setBuyerAuthError(
+            'This email is already registered to a Seller shop account. Use a different email for buyer sign-up or sign in via Seller Login.'
+          );
+          setBuyerAuthLoading(false);
+          return;
+        }
+
+        if (accountCheck.exists) {
+          await supabase.auth.signOut();
+          setBuyerAuthError(
+            'This email is already registered to another buyer or account. Switch to "Sign In" above or use a different email.'
+          );
+          setBuyerAuthLoading(false);
+          return;
+        }
+
         const { data, error } = await supabase.auth.signUp({
-          email: buyerEmailInput.trim().toLowerCase(),
+          email: cleanEmail,
           password: buyerPasswordInput,
           options: {
             data: {
               role: 'buyer',
               full_name: buyerNameInput.trim(),
-              phone: buyerPhoneInput.trim(),
+              phone: cleanPhone,
             },
           },
         });
-        if (error) {
-          setBuyerAuthError(error.message);
+
+        const isAlreadyRegisteredObfuscated =
+          !error &&
+          data.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0;
+
+        if (error || isAlreadyRegisteredObfuscated) {
+          await supabase.auth.signOut();
+          setBuyerAuthError(
+            isAlreadyRegisteredObfuscated
+              ? 'This email is already registered to another account. Switch to "Sign In" above or use a different email.'
+              : error?.message || 'Could not create buyer account.'
+          );
           setBuyerAuthLoading(false);
           return;
         }
+
+        const meta = data.user?.user_metadata || {};
+        if (meta.shop_name || meta.role === 'seller') {
+          await supabase.auth.signOut();
+          setBuyerAuthError(
+            'This email is already registered to a Seller shop account and cannot be used to create a buyer account.'
+          );
+          setBuyerAuthLoading(false);
+          return;
+        }
+
         if (data.user) {
           setIsSellerLoggedIn(false);
           setOwnedShopSlug(null);
@@ -409,13 +505,13 @@ export default function MarketplaceClient({
             id: data.user.id,
             email: data.user.email,
             name: buyerNameInput.trim() || data.user.email?.split('@')[0] || 'Buyer',
-            phone: buyerPhoneInput.trim(),
+            phone: cleanPhone,
           });
-          void loadBuyerOrders(buyerPhoneInput.trim());
+          void loadBuyerOrders(cleanPhone);
         }
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
-          email: buyerEmailInput.trim().toLowerCase(),
+          email: cleanEmail,
           password: buyerPasswordInput,
         });
         if (error) {
