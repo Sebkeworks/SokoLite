@@ -1,26 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const DARAJA_CONSUMER_KEY =
-  process.env.DARAJA_CONSUMER_KEY || process.env.MPESA_CONSUMER_KEY || '';
-const DARAJA_CONSUMER_SECRET =
-  process.env.DARAJA_CONSUMER_SECRET || process.env.MPESA_CONSUMER_SECRET || '';
-const DARAJA_SHORTCODE =
-  process.env.DARAJA_SHORTCODE ||
-  process.env.DARAJA_BUSINESS_SHORTCODE ||
-  process.env.MPESA_SHORTCODE ||
-  '';
-const DARAJA_PASSKEY =
-  process.env.DARAJA_PASSKEY || process.env.MPESA_PASSKEY || '';
-const DARAJA_ENV =
-  process.env.DARAJA_ENV || process.env.MPESA_ENV || 'sandbox';
-const MPESA_WEBHOOK_SECRET = process.env.MPESA_WEBHOOK_SECRET || '';
+const INTASEND_SECRET_KEY = process.env.INTASEND_SECRET_KEY || '';
+const INTASEND_STK_URL = 'https://api.intasend.com/api/v1/payment/mpesa-stk-push/';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-
-const DARAJA_BASE_URL =
-  DARAJA_ENV === 'production'
-    ? 'https://api.safaricom.co.ke'
-    : 'https://sandbox.safaricom.co.ke';
 
 function formatKenyanPhone(rawPhone: string): string | null {
   const trimmed = rawPhone.trim();
@@ -45,16 +28,12 @@ function formatKenyanPhone(rawPhone: string): string | null {
   return `254${local10.slice(1)}`;
 }
 
-function getEatTimestamp(): string {
-  // East Africa Time is UTC+3
-  const eatDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
-  return eatDate.toISOString().replace(/[^0-9]/g, '').slice(0, 14);
-}
-
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const formattedPhone = formatKenyanPhone(String(body.phone || ''));
+    const formattedPhone = formatKenyanPhone(
+      String(body.phone_number || body.phone || '')
+    );
     const deliveryZone = String(body.deliveryZone || 'Nairobi CBD');
     const deliveryFeeKes = Math.max(0, Math.round(Number(body.deliveryFeeKes || 0)));
     const deliveryAddress = String(body.deliveryAddress || deliveryZone);
@@ -79,21 +58,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (
-      !DARAJA_CONSUMER_KEY ||
-      !DARAJA_CONSUMER_SECRET ||
-      !DARAJA_SHORTCODE ||
-      !DARAJA_PASSKEY
-    ) {
+    if (!INTASEND_SECRET_KEY) {
       return NextResponse.json(
-        { ok: false, error: 'Daraja server credentials are missing.' },
-        { status: 500 }
-      );
-    }
-
-    if (!MPESA_WEBHOOK_SECRET) {
-      return NextResponse.json(
-        { ok: false, error: 'MPESA_WEBHOOK_SECRET is missing on the server.' },
+        { ok: false, error: 'INTASEND_SECRET_KEY is missing on the server.' },
         { status: 500 }
       );
     }
@@ -186,89 +153,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const origin =
-      process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') ||
-      req.nextUrl.origin;
-    const callbackUrl = `${origin}/api/mpesa/callback?token=${encodeURIComponent(
-      MPESA_WEBHOOK_SECRET
-    )}`;
+    const orderRef = `SL_MPESA_${Date.now().toString(36).toUpperCase()}_${Math.random()
+      .toString(36)
+      .slice(2, 6)
+      .toUpperCase()}`;
 
-    const auth = Buffer.from(
-      `${DARAJA_CONSUMER_KEY}:${DARAJA_CONSUMER_SECRET}`
-    ).toString('base64');
-
-    const tokenRes = await fetch(
-      `${DARAJA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
-      {
-        headers: { Authorization: `Basic ${auth}` },
-        cache: 'no-store',
-      }
-    );
-
-    if (!tokenRes.ok) {
-      return NextResponse.json(
-        { ok: false, error: 'Failed to authenticate with Safaricom Daraja.' },
-        { status: 502 }
-      );
-    }
-
-    const { access_token } = (await tokenRes.json()) as { access_token?: string };
-    if (!access_token) {
-      return NextResponse.json(
-        { ok: false, error: 'No access token returned by Safaricom.' },
-        { status: 502 }
-      );
-    }
-
-    const timestamp = getEatTimestamp();
-    const password = Buffer.from(
-      `${DARAJA_SHORTCODE}${DARAJA_PASSKEY}${timestamp}`
-    ).toString('base64');
-
-    const stkRes = await fetch(
-      `${DARAJA_BASE_URL}/mpesa/stkpush/v1/processrequest`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          BusinessShortCode: DARAJA_SHORTCODE,
-          Password: password,
-          Timestamp: timestamp,
-          TransactionType: 'CustomerPayBillOnline',
-          Amount: amountKes,
-          PartyA: formattedPhone,
-          PartyB: DARAJA_SHORTCODE,
-          PhoneNumber: formattedPhone,
-          CallBackURL: callbackUrl,
-          AccountReference: 'SokoLite',
-          TransactionDesc: 'SokoLite Order Payment',
-        }),
-      }
-    );
+    const stkRes = await fetch(INTASEND_STK_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${INTASEND_SECRET_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: amountKes,
+        phone_number: formattedPhone,
+        api_ref: orderRef,
+        mobile_tarrif: 'BUSINESS-PAYS',
+      }),
+    });
 
     const stkData = (await stkRes.json()) as {
-      ResponseCode?: string;
-      CheckoutRequestID?: string;
-      CustomerMessage?: string;
-      errorMessage?: string;
+      id?: string;
+      invoice?: { invoice_id?: string; state?: string };
+      detail?: string;
+      message?: string;
+      error?: string;
     };
 
-    if (!stkRes.ok || stkData.ResponseCode !== '0' || !stkData.CheckoutRequestID) {
+    if (!stkRes.ok) {
       return NextResponse.json(
         {
           ok: false,
           error:
-            stkData.errorMessage ||
-            'Safaricom rejected the STK Push request. Check your credentials or phone number.',
+            stkData.detail ||
+            stkData.message ||
+            stkData.error ||
+            'IntaSend rejected the M-Pesa STK Push request.',
         },
-        { status: 400 }
+        { status: stkRes.status || 400 }
       );
     }
 
-    const checkoutRequestId = stkData.CheckoutRequestID;
+    const providerRef = String(stkData.invoice?.invoice_id || stkData.id || orderRef);
 
     if (sbHeaders) {
       let feePercent = 4.0;
@@ -302,8 +228,8 @@ export async function POST(req: NextRequest) {
           Prefer: 'return=minimal',
         },
         body: JSON.stringify({
-          order_ref: checkoutRequestId,
-          tx_ref: checkoutRequestId,
+          order_ref: orderRef,
+          tx_ref: providerRef,
           shop_id: shopId,
           customer_phone: formattedPhone,
           delivery_zone: deliveryZone,
@@ -314,7 +240,7 @@ export async function POST(req: NextRequest) {
           total_kes: amountKes,
           platform_fee_kes: platformFeeKes,
           merchant_payout_kes: merchantPayoutKes,
-          payment_method: 'MPESA',
+          payment_method: 'INTASEND_MPESA',
           status: 'stk_sent',
         }),
       });
@@ -322,11 +248,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      orderRef: checkoutRequestId,
-      checkoutRequestId,
-      message:
-        stkData.CustomerMessage ||
-        'M-Pesa prompt sent! Enter your PIN on your phone to complete payment.',
+      orderRef,
+      api_ref: orderRef,
+      checkoutRequestId: providerRef,
+      message: 'M-Pesa prompt sent! Enter your PIN on your phone to complete payment.',
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unexpected server error';
