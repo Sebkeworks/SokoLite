@@ -35,7 +35,7 @@ function toFriendlyBuyerError(raw: string): string {
     return 'Incorrect email or password. Please check your details and try again.';
   }
   if (msg.includes('already registered') || msg.includes('already exists')) {
-    return 'An account with this email already exists. Try signing in instead.';
+    return 'An account with this email already exists. Switch to "Sign In" above.';
   }
   if (msg.includes('email not confirmed')) {
     return 'Please check your inbox and confirm your email address before signing in.';
@@ -85,8 +85,18 @@ export default function BuyerLoginPage() {
           },
         });
 
-        if (signUpError) {
-          setError(toFriendlyBuyerError(signUpError.message));
+        const isAlreadyRegisteredObfuscated =
+          !signUpError &&
+          data.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0;
+
+        if (signUpError || isAlreadyRegisteredObfuscated) {
+          setError(
+            isAlreadyRegisteredObfuscated
+              ? 'An account with this email already exists. Switch to "Sign In" above.'
+              : toFriendlyBuyerError(signUpError?.message || '')
+          );
           setLoading(false);
           return;
         }
@@ -104,14 +114,13 @@ export default function BuyerLoginPage() {
           email: email.trim().toLowerCase(),
           password,
         });
-
         if (signInError || !data.user) {
           setError(toFriendlyBuyerError(signInError?.message || ''));
           setLoading(false);
           return;
         }
 
-        // Keep Seller shop accounts strictly on Seller Login
+        // Block Seller accounts from logging in on the Buyer screen
         const { data: ownedShop } = await supabase
           .from('shops')
           .select('id')
@@ -132,7 +141,7 @@ export default function BuyerLoginPage() {
 
       window.location.href = '/';
     } catch {
-      setError('Connection issue while signing in. Please try again.');
+      setError('Could not complete sign in. Please try again.');
       setLoading(false);
     }
   }
