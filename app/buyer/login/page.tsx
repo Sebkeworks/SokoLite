@@ -17,6 +17,35 @@ const INK_MUTED = '#55607a';
 const HAIRLINE = '#e4dfd2';
 const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
 
+function validateKenyanPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  let local10 = '';
+  if (/^254[17]\d{8}$/.test(digits)) local10 = '0' + digits.slice(3);
+  else if (/^0[17]\d{8}$/.test(digits)) local10 = digits;
+  else if (/^[17]\d{8}$/.test(digits)) local10 = '0' + digits;
+  else return null;
+
+  if (/^(\d)\1{7}$/.test(local10.slice(2))) return null;
+  return local10;
+}
+
+function toFriendlyBuyerError(raw: string): string {
+  const msg = raw.toLowerCase();
+  if (msg.includes('invalid login credentials')) {
+    return 'Incorrect email or password. Please check your details and try again.';
+  }
+  if (msg.includes('already registered') || msg.includes('already exists')) {
+    return 'An account with this email already exists. Try signing in instead.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return 'Please check your inbox and confirm your email address before signing in.';
+  }
+  if (msg.includes('password')) {
+    return 'Please use a stronger password with at least 6 characters.';
+  }
+  return 'Could not complete your request right now. Please try again.';
+}
+
 export default function BuyerLoginPage() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [fullName, setFullName] = useState('');
@@ -25,30 +54,49 @@ export default function BuyerLoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setNotice('');
     setLoading(true);
 
     try {
       await supabase.auth.signOut();
 
       if (mode === 'signup') {
-        const { error: signUpError } = await supabase.auth.signUp({
+        const cleanPhone = validateKenyanPhone(phone);
+        if (!cleanPhone) {
+          setError('Enter a valid 10-digit Kenyan phone number (e.g. 0712345678).');
+          setLoading(false);
+          return;
+        }
+
+        const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
           options: {
             data: {
               role: 'buyer',
               full_name: fullName.trim(),
-              phone: phone.trim(),
+              phone: cleanPhone,
             },
           },
         });
+
         if (signUpError) {
-          setError(signUpError.message);
+          setError(toFriendlyBuyerError(signUpError.message));
           setLoading(false);
+          return;
+        }
+
+        if (data.user && !data.session) {
+          setLoading(false);
+          setNotice(
+            'Account created! Please check your email and click the confirmation link, then sign in.'
+          );
+          setMode('signin');
           return;
         }
       } else {
@@ -56,13 +104,14 @@ export default function BuyerLoginPage() {
           email: email.trim().toLowerCase(),
           password,
         });
+
         if (signInError || !data.user) {
-          setError(signInError?.message || 'Sign in failed.');
+          setError(toFriendlyBuyerError(signInError?.message || ''));
           setLoading(false);
           return;
         }
 
-        // Block Seller accounts from logging in on the Buyer screen
+        // Keep Seller shop accounts strictly on Seller Login
         const { data: ownedShop } = await supabase
           .from('shops')
           .select('id')
@@ -83,7 +132,7 @@ export default function BuyerLoginPage() {
 
       window.location.href = '/';
     } catch {
-      setError('Could not complete sign in. Please try again.');
+      setError('Connection issue while signing in. Please try again.');
       setLoading(false);
     }
   }
@@ -148,6 +197,7 @@ export default function BuyerLoginPage() {
             onClick={() => {
               setMode('signin');
               setError('');
+              setNotice('');
             }}
             style={{
               background: mode === 'signin' ? INK : 'transparent',
@@ -167,6 +217,7 @@ export default function BuyerLoginPage() {
             onClick={() => {
               setMode('signup');
               setError('');
+              setNotice('');
             }}
             style={{
               background: mode === 'signup' ? INK : 'transparent',
@@ -203,6 +254,8 @@ export default function BuyerLoginPage() {
               />
               <input
                 type="tel"
+                inputMode="numeric"
+                maxLength={13}
                 required
                 placeholder="Phone / M-Pesa Number (e.g. 0712345678)"
                 value={phone}
@@ -251,6 +304,22 @@ export default function BuyerLoginPage() {
               color: INK,
             }}
           />
+
+          {notice && (
+            <div
+              style={{
+                background: '#ecfdf5',
+                border: `1px solid ${SIGNAL}`,
+                color: SIGNAL,
+                borderRadius: 12,
+                padding: '10px 12px',
+                fontSize: 12.5,
+                fontWeight: 600,
+              }}
+            >
+              {notice}
+            </div>
+          )}
 
           {error && (
             <div
