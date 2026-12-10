@@ -47,6 +47,7 @@ function toFriendlyBuyerError(raw: string): string {
 }
 
 async function checkEmailAccountStatus(email: string): Promise<{
+  checked?: boolean;
   isSeller?: boolean;
   exists?: boolean;
 }> {
@@ -56,10 +57,15 @@ async function checkEmailAccountStatus(email: string): Promise<{
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     });
-    if (!res.ok) return {};
-    return await res.json();
+    if (!res.ok) return { checked: false };
+    const data = await res.json();
+    return {
+      checked: true,
+      isSeller: Boolean(data?.isSeller),
+      exists: Boolean(data?.exists),
+    };
   } catch {
-    return {};
+    return { checked: false };
   }
 }
 
@@ -92,7 +98,6 @@ export default function BuyerLoginPage() {
           return;
         }
 
-        // Reject before sign-up if email already belongs to a seller or existing account
         const accountCheck = await checkEmailAccountStatus(cleanEmail);
         if (accountCheck.isSeller) {
           await supabase.auth.signOut();
@@ -140,12 +145,26 @@ export default function BuyerLoginPage() {
           return;
         }
 
-        // Double-check after signUp in case an existing user's metadata already marks them as a seller
         const meta = data.user?.user_metadata || {};
         if (meta.shop_name || meta.role === 'seller') {
           await supabase.auth.signOut();
           setError(
             'This email is already registered to a Seller shop account and cannot be used to create a buyer account.'
+          );
+          setLoading(false);
+          return;
+        }
+
+        // If the account already existed before this signUp call, its created_at timestamp will be older than a few seconds ago
+        const createdAtMs = data.user?.created_at
+          ? new Date(data.user.created_at).getTime()
+          : Date.now();
+        const isPreExistingAccount = Date.now() - createdAtMs > 15000;
+
+        if (isPreExistingAccount) {
+          await supabase.auth.signOut();
+          setError(
+            'This email is already registered to another account. Please sign in instead or use a different email.'
           );
           setLoading(false);
           return;
