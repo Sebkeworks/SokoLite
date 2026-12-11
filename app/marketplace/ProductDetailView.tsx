@@ -17,6 +17,11 @@ import {
   getSpecPills,
 } from './marketplaceConfig';
 
+type DetailShop = Shop & {
+  is_verified?: boolean | null;
+  verification_status?: string | null;
+};
+
 export function ProductDetailView({
   product,
   seller,
@@ -29,7 +34,7 @@ export function ProductDetailView({
   onOpenShopCatalog,
 }: {
   product: Product;
-  seller: Shop | null;
+  seller: DetailShop | null;
   cartItem: CartItem | undefined;
   totalItems: number;
   onBack: () => void;
@@ -39,6 +44,10 @@ export function ProductDetailView({
   onOpenShopCatalog: (shopId: string) => void;
 }) {
   const specPills = getSpecPills(product);
+  const sellerHasVerifiedTick = Boolean(
+    seller?.is_verified &&
+      String(seller?.verification_status || '').toLowerCase() === 'verified'
+  );
 
   return (
     <div
@@ -251,7 +260,7 @@ export function ProductDetailView({
                 }}
               >
                 <span>{seller.name}</span>
-                <BlueVerifiedTick size={16} />
+                {sellerHasVerifiedTick && <BlueVerifiedTick size={16} />}
               </div>
               <div
                 style={{
