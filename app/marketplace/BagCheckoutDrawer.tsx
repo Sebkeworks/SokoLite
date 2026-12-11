@@ -19,6 +19,10 @@ import {
 
 const PENDING_ORDER_STORAGE_KEY = 'sokolite_pending_order_ref';
 
+type ShopWithDeliveryFee = Shop & {
+  delivery_fee_kes?: number | null;
+};
+
 function validateKenyanPhone(raw: string): string | null {
   const digits = raw.replace(/\D/g, '');
   let local10 = '';
@@ -79,9 +83,13 @@ export function BagCheckoutDrawer({
 
   const finalizedRef = useRef(false);
 
+  const shopWithFee = activeBagShop as ShopWithDeliveryFee | null;
+  const shopDeliveryFee = Number(shopWithFee?.delivery_fee_kes ?? 250);
   const deliveryFeeKes =
     fulfillmentType === 'delivery'
-      ? Number(activeBagShop?.delivery_fee_kes || 250)
+      ? Number.isFinite(shopDeliveryFee) && shopDeliveryFee >= 0
+        ? shopDeliveryFee
+        : 250
       : 0;
   const totalKes = subtotalKes + deliveryFeeKes;
 
@@ -696,7 +704,7 @@ export function BagCheckoutDrawer({
                     cursor: 'pointer',
                   }}
                 >
-                  Nairobi Delivery (+KES {Number(activeBagShop?.delivery_fee_kes || 250)})
+                  Nairobi Delivery (+KES {shopDeliveryFee})
                 </button>
               </div>
 
