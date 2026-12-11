@@ -19,8 +19,16 @@ import {
 
 const PENDING_ORDER_STORAGE_KEY = 'sokolite_pending_order_ref';
 
-type ShopWithDeliveryFee = Shop & {
+type ShopWithExtras = Shop & {
   delivery_fee_kes?: number | null;
+  whatsapp_phone?: string | null;
+  phone?: string | null;
+};
+
+type DeliveryOption = {
+  id: string;
+  label: string;
+  feeKes: number;
 };
 
 function validateKenyanPhone(raw: string): string | null {
@@ -33,6 +41,15 @@ function validateKenyanPhone(raw: string): string | null {
 
   if (/^(\d)\1{7}$/.test(local10.slice(2))) return null;
   return local10;
+}
+
+function formatWhatsAppNumber(raw?: string | null): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, '');
+  if (/^254[17]\d{8}$/.test(digits)) return digits;
+  if (/^0[17]\d{8}$/.test(digits)) return '254' + digits.slice(1);
+  if (/^[17]\d{8}$/.test(digits)) return '254' + digits;
+  return null;
 }
 
 export function BagCheckoutDrawer({
@@ -64,13 +81,33 @@ export function BagCheckoutDrawer({
     methodLabel: string;
   }) => void;
 }) {
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [fulfillmentType, setFulfillmentType] = useState<'pickup' | 'delivery'>('pickup');
+  const shopExtras = (activeBagShop || shops[0] || null) as ShopWithExtras | null;
+  const defaultDeliveryFee =
+    typeof shopExtras?.delivery_fee_kes === 'number' && shopExtras.delivery_fee_kes >= 0
+      ? shopExtras.delivery_fee_kes
+      : 250;
+
+  const deliveryOptions: DeliveryOption[] = [
+    { id: 'pickup', label: 'Store pickup — Free', feeKes: 0 },
+    {
+      id: 'nairobi_cbd',
+      label: `Nairobi CBD & Environs — KES ${defaultDeliveryFee}`,
+      feeKes: defaultDeliveryFee,
+    },
+    {
+      id: 'greater_nairobi',
+      label: `Greater Nairobi Delivery — KES ${Math.max(defaultDeliveryFee, 350)}`,
+      feeKes: Math.max(defaultDeliveryFee, 350),
+    },
+  ];
+
+  const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>('pickup');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'intasend_mpesa' | 'intasend_card'>(
     'intasend_mpesa'
   );
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerName, setCustomerName] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -83,19 +120,14 @@ export function BagCheckoutDrawer({
 
   const finalizedRef = useRef(false);
 
-  const shopWithFee = activeBagShop as ShopWithDeliveryFee | null;
-  const shopDeliveryFee = Number(shopWithFee?.delivery_fee_kes ?? 250);
-  const deliveryFeeKes =
-    fulfillmentType === 'delivery'
-      ? Number.isFinite(shopDeliveryFee) && shopDeliveryFee >= 0
-        ? shopDeliveryFee
-        : 250
-      : 0;
+  const selectedDelivery =
+    deliveryOptions.find((d) => d.id === selectedDeliveryId) || deliveryOptions[0];
+  const deliveryFeeKes = selectedDelivery.feeKes;
   const totalKes = subtotalKes + deliveryFeeKes;
 
-  const cleanActiveShopName = activeBagShop
-    ? activeBagShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
-    : shops[0]?.name.replace(/\s*\(demo counter\)\s*/i, '').trim() || 'Verified Shop';
+  const cleanShopName = shopExtras
+    ? shopExtras.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
+    : 'Verified Shop';
 
   const finalizePaidOrder = (
     orderRef: string,
@@ -117,8 +149,8 @@ export function BagCheckoutDrawer({
     onClearCart();
     onOrderConfirmed({
       ref: orderRef,
-      shopName: overrideShopName || pendingShopName || cleanActiveShopName,
-      shopSlug: overrideShopSlug || pendingShopSlug || activeBagShop?.slug || '',
+      shopName: overrideShopName || pendingShopName || cleanShopName,
+      shopSlug: overrideShopSlug || pendingShopSlug || shopExtras?.slug || '',
       totalKes:
         typeof overrideTotal === 'number' && overrideTotal > 0
           ? overrideTotal
@@ -199,7 +231,7 @@ export function BagCheckoutDrawer({
       return false;
     } catch {
       if (manual) {
-        setStatusNote('Could not verify status right now. Please try again in a moment.');
+        setStatusNote('Could not verify status right now. Please try again.');
       }
       return false;
     } finally {
@@ -237,8 +269,7 @@ export function BagCheckoutDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingOrderRef]);
 
-  const handleCheckout = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCheckout = async () => {
     setCheckoutError('');
     setStatusNote('');
 
@@ -247,26 +278,19 @@ export function BagCheckoutDrawer({
       return;
     }
 
-    const cleanName = customerName.trim();
-    if (!cleanName) {
-      setCheckoutError('Enter your name for the order.');
-      return;
-    }
-
     const cleanPhone = validateKenyanPhone(customerPhone);
     if (!cleanPhone) {
-      setCheckoutError('Enter a valid Kenyan M-Pesa phone number (e.g. 0712345678).');
+      setCheckoutError('Enter a valid Kenyan M-Pesa number (e.g. 0712345678).');
       return;
     }
 
-    if (fulfillmentType === 'delivery' && !deliveryAddress.trim()) {
-      setCheckoutError('Enter your delivery area or landmark in Nairobi.');
+    if (selectedDelivery.id !== 'pickup' && !deliveryAddress.trim()) {
+      setCheckoutError('Enter your delivery landmark or building.');
       return;
     }
 
-    const targetShop = activeBagShop || shops[0];
-    if (!targetShop) {
-      setCheckoutError('No active shop found for these items.');
+    if (!shopExtras) {
+      setCheckoutError('No active shop found for this item.');
       return;
     }
 
@@ -293,16 +317,16 @@ export function BagCheckoutDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           order_ref: generatedRef,
-          shop_id: targetShop.id,
-          customer_name: cleanName,
+          shop_id: shopExtras.id,
+          customer_name: customerName.trim() || `Customer (${cleanPhone})`,
           customer_phone: cleanPhone,
-          fulfillment_type: fulfillmentType,
+          fulfillment_type: selectedDelivery.id === 'pickup' ? 'pickup' : 'delivery',
           delivery_zone:
-            fulfillmentType === 'delivery'
-              ? deliveryAddress.trim()
-              : `Pickup (${targetShop.pickup_location || 'Shop Counter'})`,
+            selectedDelivery.id === 'pickup'
+              ? `Store pickup (${shopExtras.pickup_location || 'Shop Counter'})`
+              : selectedDelivery.label,
           delivery_address:
-            fulfillmentType === 'delivery' ? deliveryAddress.trim() : null,
+            selectedDelivery.id === 'pickup' ? null : deliveryAddress.trim(),
           subtotal_kes: subtotalKes,
           delivery_fee_kes: deliveryFeeKes,
           total_kes: totalKes,
@@ -337,12 +361,10 @@ export function BagCheckoutDrawer({
       }
 
       const activeRef = String(data.order_ref || generatedRef);
-      const shopLabel = targetShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim();
-
       setPendingOrderRef(activeRef);
       setPendingTotalKes(totalKes);
-      setPendingShopName(shopLabel);
-      setPendingShopSlug(targetShop.slug || '');
+      setPendingShopName(cleanShopName);
+      setPendingShopSlug(shopExtras.slug || '');
 
       try {
         window.localStorage.setItem(PENDING_ORDER_STORAGE_KEY, activeRef);
@@ -357,130 +379,459 @@ export function BagCheckoutDrawer({
     }
   };
 
+  const handleWhatsAppOrder = () => {
+    const itemLines = cart
+      .map(
+        (item) =>
+          `• ${item.quantity}x ${item.product.name} — KES ${(
+            Number(item.product.price_kes) * item.quantity
+          ).toLocaleString()}`
+      )
+      .join('\n');
+
+    const fulfillmentLine =
+      selectedDelivery.id === 'pickup'
+        ? `Pickup: ${shopExtras?.pickup_location || 'Store pickup'} (Free)`
+        : `Delivery: ${selectedDelivery.label}${
+            deliveryAddress.trim() ? ` (${deliveryAddress.trim()})` : ''
+          }`;
+
+    const message = [
+      `Hello ${cleanShopName}, I'd like to order from SokoLite:`,
+      '',
+      itemLines,
+      '',
+      fulfillmentLine,
+      `Total: KES ${totalKes.toLocaleString()}`,
+      customerPhone.trim() ? `My phone: ${customerPhone.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const waPhone = formatWhatsAppNumber(
+      shopExtras?.whatsapp_phone || shopExtras?.phone
+    );
+    const url = waPhone
+      ? `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`
+      : `https://wa.me/?text=${encodeURIComponent(message)}`;
+
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div
-      onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(15, 27, 45, 0.55)',
+        background: PAPER,
+        color: INK,
         zIndex: 55,
-        display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center',
+        overflowY: 'auto',
+        paddingBottom: 165,
       }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
-          width: '100%',
           maxWidth: 640,
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          background: SURFACE,
-          borderTopLeftRadius: 28,
-          borderTopRightRadius: 28,
-          padding: '20px 18px 28px',
+          margin: '0 auto',
+          padding: '16px 18px',
           display: 'grid',
           gap: 16,
-          boxShadow: '0 -12px 36px rgba(15, 27, 45, 0.18)',
         }}
       >
+        {/* Top Back Header */}
         <div
           style={{
             display: 'flex',
-            justifyContent: 'space-between',
             alignItems: 'center',
-            gap: 12,
+            gap: 14,
           }}
         >
-          <div>
-            <div
+          <button
+            type="button"
+            aria-label="Back to store"
+            onClick={onClose}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 999,
+              border: `1px solid ${HAIRLINE}`,
+              background: SURFACE,
+              color: INK,
+              fontSize: 16,
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            ‹
+          </button>
+
+          <h1
+            style={{
+              fontFamily: HEAD,
+              fontSize: 22,
+              fontWeight: 800,
+              color: INK,
+              margin: 0,
+            }}
+          >
+            Your bag
+          </h1>
+        </div>
+
+        {/* Cart Item Cards */}
+        <div style={{ display: 'grid', gap: 10 }}>
+          {cart.map((item) => {
+            const itemShop = item.product.shop_id
+              ? shopMap.get(item.product.shop_id)
+              : shopExtras;
+            const itemShopName = itemShop
+              ? itemShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
+              : cleanShopName;
+
+            return (
+              <div
+                key={item.product.id}
+                style={{
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 22,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    minWidth: 0,
+                    flex: 1,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 62,
+                      height: 62,
+                      borderRadius: 14,
+                      overflow: 'hidden',
+                      background: '#FFFFFF',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ProductImage
+                      id={item.product.id}
+                      name={item.product.name}
+                      imageUrl={item.product.image_url}
+                      fullWidth
+                      height={62}
+                      fit="cover"
+                      rounded={14}
+                    />
+                  </div>
+
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 15,
+                        fontWeight: 800,
+                        color: INK,
+                        lineHeight: 1.25,
+                      }}
+                    >
+                      {item.product.name}
+                    </div>
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        color: SIGNAL,
+                        marginTop: 4,
+                      }}
+                    >
+                      <span>{itemShopName}</span>
+                      <BlueVerifiedTick size={13} />
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    flexShrink: 0,
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-label="Decrease quantity"
+                    onClick={() => onUpdateQuantity(item.product.id, -1)}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 999,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      color: INK,
+                      fontSize: 16,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    −
+                  </button>
+                  <span
+                    style={{
+                      fontSize: 14.5,
+                      fontWeight: 800,
+                      color: INK,
+                      minWidth: 16,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {item.quantity}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase quantity"
+                    onClick={() => onUpdateQuantity(item.product.id, 1)}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 999,
+                      border: 'none',
+                      background: SIGNAL,
+                      color: SURFACE,
+                      fontSize: 16,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Delivery Location Dropdown */}
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <label
+              htmlFor="bag-delivery-select"
               style={{
                 fontFamily: HEAD,
-                fontSize: 20,
+                fontSize: 15,
                 fontWeight: 800,
                 color: INK,
               }}
             >
-              Your Bag
-            </div>
-            <div
+              Delivery location
+            </label>
+            <span
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                fontSize: 12.5,
-                fontWeight: 600,
+                fontSize: 13.5,
+                fontWeight: 700,
                 color: SIGNAL,
-                marginTop: 2,
               }}
             >
-              <span>{cleanActiveShopName}</span>
-              <BlueVerifiedTick size={13} />
-            </div>
+              {deliveryFeeKes === 0 ? 'Free' : `KES ${deliveryFeeKes.toLocaleString()}`}
+            </span>
           </div>
 
-          <button
-            type="button"
-            aria-label="Close bag"
-            onClick={onClose}
+          <select
+            id="bag-delivery-select"
+            value={selectedDeliveryId}
+            onChange={(e) => setSelectedDeliveryId(e.target.value)}
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: 999,
-              border: `1px solid ${HAIRLINE}`,
-              background: PAPER,
+              width: '100%',
+              padding: '13px 16px',
+              borderRadius: 16,
+              border: `1.5px solid ${SIGNAL}`,
+              background: SURFACE,
               color: INK,
-              fontSize: 15,
+              fontSize: 14.5,
+              fontWeight: 700,
+              outline: 'none',
               cursor: 'pointer',
             }}
           >
-            ✕
-          </button>
+            {deliveryOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          {selectedDelivery.id === 'pickup' ? (
+            <div style={{ fontSize: 12.5, color: INK_MUTED }}>
+              Pickup point: {shopExtras?.pickup_location || 'Shop Counter'}
+            </div>
+          ) : (
+            <input
+              type="text"
+              placeholder="Delivery building, road or landmark"
+              value={deliveryAddress}
+              onChange={(e) => setDeliveryAddress(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '12px 14px',
+                borderRadius: 14,
+                border: `1px solid ${HAIRLINE}`,
+                background: SURFACE,
+                color: INK,
+                fontSize: 14,
+                outline: 'none',
+                boxSizing: 'border-box',
+              }}
+            />
+          )}
         </div>
 
-        {pendingOrderRef ? (
+        {/* Pay With Toggle */}
+        <div style={{ display: 'grid', gap: 10 }}>
           <div
             style={{
-              background: PAPER,
-              border: `1.5px solid ${SIGNAL}`,
-              borderRadius: 22,
-              padding: 18,
+              fontFamily: HEAD,
+              fontSize: 15,
+              fontWeight: 800,
+              color: INK,
+            }}
+          >
+            Pay with
+          </div>
+
+          <div
+            style={{
               display: 'grid',
-              gap: 12,
+              gridTemplateColumns: '1fr 1fr',
+              gap: 10,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('intasend_mpesa')}
+              style={{
+                padding: '13px 14px',
+                borderRadius: 16,
+                border:
+                  paymentMethod === 'intasend_mpesa'
+                    ? `1.5px solid ${SIGNAL}`
+                    : `1px solid ${HAIRLINE}`,
+                background: SURFACE,
+                color: INK,
+                fontSize: 14.5,
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              M-Pesa
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('intasend_card')}
+              style={{
+                padding: '13px 14px',
+                borderRadius: 16,
+                border:
+                  paymentMethod === 'intasend_card'
+                    ? `1.5px solid ${SIGNAL}`
+                    : `1px solid ${HAIRLINE}`,
+                background: SURFACE,
+                color: INK,
+                fontSize: 14.5,
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              Card
+            </button>
+          </div>
+
+          <input
+            type="tel"
+            placeholder="0712345678"
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '13px 16px',
+              borderRadius: 14,
+              border: `1px solid ${HAIRLINE}`,
+              background: '#eef2f7',
+              color: INK,
+              fontSize: 14.5,
+              fontWeight: 600,
+              outline: 'none',
+              boxSizing: 'border-box',
+            }}
+          />
+
+          <input
+            type="text"
+            placeholder="Your name (optional)"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '12px 16px',
+              borderRadius: 14,
+              border: `1px solid ${HAIRLINE}`,
+              background: SURFACE,
+              color: INK,
+              fontSize: 14,
+              outline: 'none',
+              boxSizing: 'border-box',
+            }}
+          />
+        </div>
+
+        {/* M-Pesa Prompt Sent / Pending Status Banner */}
+        {pendingOrderRef && (
+          <div
+            style={{
+              background: '#e8f5ee',
+              border: `1.5px solid ${SIGNAL}`,
+              borderRadius: 18,
+              padding: '14px 16px',
+              display: 'grid',
+              gap: 10,
             }}
           >
             <div
               style={{
-                fontSize: 11,
-                fontWeight: 800,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase',
+                fontSize: 13.5,
+                fontWeight: 700,
                 color: SIGNAL,
+                lineHeight: 1.4,
               }}
             >
-              Waiting for M-Pesa PIN...
-            </div>
-
-            <div style={{ fontSize: 14, color: INK, lineHeight: 1.45 }}>
-              Check your phone (<strong>{customerPhone || 'your M-Pesa line'}</strong>) and
-              enter your M-Pesa PIN to pay{' '}
-              <strong>KES {(pendingTotalKes ?? totalKes).toLocaleString()}</strong> for
-              order <code style={{ fontWeight: 700 }}>{pendingOrderRef}</code>.
+              M-Pesa prompt sent! Enter your PIN on your phone to complete payment. (Ref:{' '}
+              {pendingOrderRef})
             </div>
 
             {statusNote && (
-              <div
-                style={{
-                  background: '#fffbeb',
-                  border: '1px solid #fde68a',
-                  color: '#92400e',
-                  borderRadius: 12,
-                  padding: '8px 12px',
-                  fontSize: 12.5,
-                }}
-              >
+              <div style={{ fontSize: 12.5, color: '#92400e', fontWeight: 600 }}>
                 {statusNote}
               </div>
             )}
@@ -491,19 +842,17 @@ export function BagCheckoutDrawer({
                 disabled={checkingStatusNow}
                 onClick={() => void checkOrderPaymentStatus(pendingOrderRef, true)}
                 style={{
-                  flex: 1,
-                  minWidth: 180,
+                  padding: '8px 14px',
+                  borderRadius: 999,
+                  border: 'none',
                   background: SIGNAL,
                   color: SURFACE,
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: '11px 16px',
-                  fontSize: 13.5,
+                  fontSize: 12.5,
                   fontWeight: 700,
                   cursor: checkingStatusNow ? 'not-allowed' : 'pointer',
                 }}
               >
-                {checkingStatusNow ? 'Checking...' : 'Check payment status now'}
+                {checkingStatusNow ? 'Checking...' : 'Check payment status'}
               </button>
 
               <button
@@ -518,338 +867,137 @@ export function BagCheckoutDrawer({
                   setStatusNote('');
                 }}
                 style={{
+                  padding: '8px 14px',
+                  borderRadius: 999,
+                  border: `1px solid ${HAIRLINE}`,
                   background: SURFACE,
                   color: INK,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 999,
-                  padding: '11px 16px',
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
               >
-                Change number / Retry
+                Cancel / Change number
               </button>
             </div>
           </div>
-        ) : (
-          <>
-            <div style={{ display: 'grid', gap: 10 }}>
-              {cart.map((item) => (
-                <div
-                  key={item.product.id}
-                  style={{
-                    background: PAPER,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 16,
-                    padding: 10,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 54,
-                      height: 54,
-                      borderRadius: 12,
-                      overflow: 'hidden',
-                      background: '#FFFFFF',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <ProductImage
-                      id={item.product.id}
-                      name={item.product.name}
-                      imageUrl={item.product.image_url}
-                      fullWidth
-                      height={54}
-                      fit="cover"
-                      rounded={12}
-                    />
-                  </div>
-
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontSize: 13.5,
-                        fontWeight: 700,
-                        color: INK,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {item.product.name}
-                    </div>
-                    <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
-                      KES {(Number(item.product.price_kes) * item.quantity).toLocaleString()}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateQuantity(item.product.id, -1)}
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 999,
-                        border: `1px solid ${HAIRLINE}`,
-                        background: SURFACE,
-                        color: INK,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      −
-                    </button>
-                    <span
-                      style={{
-                        fontSize: 13.5,
-                        fontWeight: 700,
-                        minWidth: 16,
-                        textAlign: 'center',
-                      }}
-                    >
-                      {item.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateQuantity(item.product.id, 1)}
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 999,
-                        border: 'none',
-                        background: SIGNAL,
-                        color: SURFACE,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <form onSubmit={handleCheckout} style={{ display: 'grid', gap: 12 }}>
-              <input
-                type="text"
-                required
-                placeholder="Your Full Name"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                style={{
-                  padding: '11px 14px',
-                  borderRadius: 12,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: PAPER,
-                  fontSize: 14,
-                  color: INK,
-                }}
-              />
-
-              <input
-                type="tel"
-                required
-                placeholder="M-Pesa Phone Number (e.g. 0712345678)"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                style={{
-                  padding: '11px 14px',
-                  borderRadius: 12,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: PAPER,
-                  fontSize: 14,
-                  color: INK,
-                }}
-              />
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 8,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setFulfillmentType('pickup')}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    border:
-                      fulfillmentType === 'pickup'
-                        ? `1.5px solid ${SIGNAL}`
-                        : `1px solid ${HAIRLINE}`,
-                    background: fulfillmentType === 'pickup' ? '#ecfdf5' : PAPER,
-                    color: INK,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Shop Pickup (Free)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFulfillmentType('delivery')}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    border:
-                      fulfillmentType === 'delivery'
-                        ? `1.5px solid ${SIGNAL}`
-                        : `1px solid ${HAIRLINE}`,
-                    background: fulfillmentType === 'delivery' ? '#ecfdf5' : PAPER,
-                    color: INK,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Nairobi Delivery (+KES {shopDeliveryFee})
-                </button>
-              </div>
-
-              {fulfillmentType === 'delivery' && (
-                <input
-                  type="text"
-                  required
-                  placeholder="Delivery estate, building or stage in Nairobi"
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  style={{
-                    padding: '11px 14px',
-                    borderRadius: 12,
-                    border: `1px solid ${HAIRLINE}`,
-                    background: PAPER,
-                    fontSize: 14,
-                    color: INK,
-                  }}
-                />
-              )}
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 8,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('intasend_mpesa')}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    border:
-                      paymentMethod === 'intasend_mpesa'
-                        ? `1.5px solid ${INK}`
-                        : `1px solid ${HAIRLINE}`,
-                    background: paymentMethod === 'intasend_mpesa' ? INK : PAPER,
-                    color: paymentMethod === 'intasend_mpesa' ? SURFACE : INK,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  M-Pesa STK Push
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('intasend_card')}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    border:
-                      paymentMethod === 'intasend_card'
-                        ? `1.5px solid ${INK}`
-                        : `1px solid ${HAIRLINE}`,
-                    background: paymentMethod === 'intasend_card' ? INK : PAPER,
-                    color: paymentMethod === 'intasend_card' ? SURFACE : INK,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Card (Visa / Mastercard)
-                </button>
-              </div>
-
-              <div
-                style={{
-                  background: PAPER,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 16,
-                  padding: 12,
-                  display: 'grid',
-                  gap: 6,
-                  fontSize: 13,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: INK_MUTED }}>Items subtotal</span>
-                  <strong>KES {subtotalKes.toLocaleString()}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: INK_MUTED }}>Delivery fee</span>
-                  <strong>KES {deliveryFeeKes.toLocaleString()}</strong>
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    borderTop: `1px solid ${HAIRLINE}`,
-                    paddingTop: 6,
-                    fontSize: 15,
-                  }}
-                >
-                  <strong>Total to pay</strong>
-                  <strong>KES {totalKes.toLocaleString()}</strong>
-                </div>
-              </div>
-
-              {checkoutError && (
-                <div
-                  style={{
-                    background: '#fef2f2',
-                    border: '1px solid #fecaca',
-                    color: '#dc2626',
-                    borderRadius: 12,
-                    padding: '9px 12px',
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                  }}
-                >
-                  {checkoutError}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={submitting}
-                style={{
-                  background: AMBER,
-                  color: INK,
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: '14px 20px',
-                  fontSize: 15,
-                  fontWeight: 800,
-                  cursor: submitting ? 'not-allowed' : 'pointer',
-                }}
-              >
-                {submitting
-                  ? 'Sending prompt...'
-                  : `Pay KES ${totalKes.toLocaleString()} now →`}
-              </button>
-            </form>
-          </>
         )}
+
+        {checkoutError && (
+          <div
+            style={{
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#dc2626',
+              borderRadius: 14,
+              padding: '10px 14px',
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            {checkoutError}
+          </div>
+        )}
+
+        {/* Green Order Through WhatsApp Button */}
+        <button
+          type="button"
+          onClick={handleWhatsAppOrder}
+          style={{
+            width: '100%',
+            background: '#22c55e',
+            color: SURFACE,
+            border: 'none',
+            borderRadius: 16,
+            padding: '14px 18px',
+            fontSize: 15,
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            cursor: 'pointer',
+          }}
+        >
+          <span>Order through WhatsApp</span>
+        </button>
+      </div>
+
+      {/* Fixed Dark Bottom Summary + Primary Action Button */}
+      <div
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          background: INK,
+          color: SURFACE,
+          padding: '14px 18px 18px',
+          zIndex: 60,
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 640,
+            margin: '0 auto',
+            display: 'grid',
+            gap: 10,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: 13.5,
+              color: '#cbd5e1',
+            }}
+          >
+            <span>Subtotal</span>
+            <strong style={{ color: SURFACE }}>KES {subtotalKes.toLocaleString()}</strong>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: 13.5,
+              color: '#cbd5e1',
+            }}
+          >
+            <span>
+              Delivery ({selectedDelivery.id === 'pickup' ? 'Store pickup' : 'Nairobi'})
+            </span>
+            <strong style={{ color: SURFACE }}>
+              {deliveryFeeKes === 0 ? 'Free' : `KES ${deliveryFeeKes.toLocaleString()}`}
+            </strong>
+          </div>
+
+          <button
+            type="button"
+            disabled={submitting || Boolean(pendingOrderRef)}
+            onClick={() => void handleCheckout()}
+            style={{
+              width: '100%',
+              background: AMBER,
+              color: INK,
+              border: 'none',
+              borderRadius: 999,
+              padding: '14px 20px',
+              fontSize: 15.5,
+              fontWeight: 800,
+              cursor: submitting || pendingOrderRef ? 'not-allowed' : 'pointer',
+              opacity: submitting ? 0.8 : 1,
+            }}
+          >
+            {pendingOrderRef
+              ? 'Waiting for M-Pesa PIN...'
+              : submitting
+                ? 'Sending M-Pesa prompt...'
+                : `Pay KES ${totalKes.toLocaleString()} with ${
+                    paymentMethod === 'intasend_card' ? 'Card' : 'M-Pesa'
+                  }`}
+          </button>
+        </div>
       </div>
     </div>
   );
