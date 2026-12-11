@@ -28,6 +28,19 @@ import { PromoCarousel, ShopsDirectoryView } from './marketplace/PromoAndShops';
 import { ProductDetailView } from './marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from './marketplace/BagCheckoutDrawer';
 
+type MarketplaceShop = Shop & {
+  is_verified?: boolean | null;
+  verification_status?: string | null;
+};
+
+function hasShopBlueTick(shop: MarketplaceShop | null | undefined): boolean {
+  if (!shop) return false;
+  return (
+    Boolean(shop.is_verified) &&
+    String(shop.verification_status || '').toLowerCase() === 'verified'
+  );
+}
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -138,7 +151,7 @@ export default function MarketplaceClient({
   shops,
   products,
 }: {
-  shops: Shop[];
+  shops: MarketplaceShop[];
   products: Product[];
 }) {
   const [activeTab, setActiveTab] = useState<BottomTab>('browse');
@@ -151,11 +164,9 @@ export default function MarketplaceClient({
   const [ownedShopSlug, setOwnedShopSlug] = useState<string | null>(null);
   const [isSellerLoggedIn, setIsSellerLoggedIn] = useState<boolean>(false);
 
-  // User account dropdown next to Track order
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Optional Buyer Account State (Strictly separate from Seller accounts)
   const [buyerUser, setBuyerUser] = useState<{
     id: string;
     email?: string;
@@ -619,7 +630,6 @@ export default function MarketplaceClient({
     });
   }, [products, selectedShopId, selectedCategory, searchQuery]);
 
-  // Group items by category into horizontal shelves when viewing "All" categories
   const categorizedShelves = useMemo(() => {
     const groups = new Map<string, Product[]>();
     for (const p of visibleProducts) {
@@ -948,9 +958,6 @@ export default function MarketplaceClient({
     );
   }
 
-  /* =========================================================================
-     1. PRODUCT DETAIL VIEW
-     ========================================================================= */
   if (activeProduct) {
     const seller = activeProduct.shop_id ? shopMap.get(activeProduct.shop_id) || null : null;
     const inDetailCart = cart.find((c) => c.product.id === activeProduct.id);
@@ -989,9 +996,6 @@ export default function MarketplaceClient({
     );
   }
 
-  /* =========================================================================
-     2. MAIN SHELL ("Browse", "Shops", "Orders")
-     ========================================================================= */
   return (
     <div
       style={{
@@ -1014,7 +1018,6 @@ export default function MarketplaceClient({
           minWidth: 0,
         }}
       >
-        {/* Header: Initial SokoLiteLogo + Details on Left, Track Order + User Icon Dropdown on Right */}
         <header
           style={{
             display: 'flex',
@@ -1072,7 +1075,6 @@ export default function MarketplaceClient({
               {isTrackOpen ? 'Close track' : 'Track order'}
             </button>
 
-            {/* User Icon Dropdown Button */}
             <div ref={userMenuRef} style={{ position: 'relative' }}>
               <button
                 type="button"
@@ -1511,7 +1513,6 @@ export default function MarketplaceClient({
               </div>
             )}
 
-            {/* Default Landing View: Promo Carousel (until "Browse" is pressed) */}
             {!isBrowseMode && !activeShopFilter && (
               <PromoCarousel
                 slides={promoSlides}
@@ -1519,7 +1520,6 @@ export default function MarketplaceClient({
               />
             )}
 
-            {/* Browse View: Horizontal Shop Filter Pills with BlueVerifiedTick */}
             {isBrowseMode && (
               <div
                 style={{
@@ -1587,14 +1587,13 @@ export default function MarketplaceClient({
                       }}
                     >
                       <span>{cleanName}</span>
-                      <BlueVerifiedTick size={14} />
+                      {hasShopBlueTick(shop) && <BlueVerifiedTick size={14} />}
                     </button>
                   );
                 })}
               </div>
             )}
 
-            {/* Search Input Pill */}
             <div
               style={{
                 position: 'relative',
@@ -1644,7 +1643,6 @@ export default function MarketplaceClient({
               )}
             </div>
 
-            {/* Category Pills */}
             <div
               style={{
                 display: 'flex',
@@ -1683,7 +1681,6 @@ export default function MarketplaceClient({
               })}
             </div>
 
-            {/* Catalog Count Line */}
             <div
               style={{
                 display: 'flex',
@@ -1703,7 +1700,7 @@ export default function MarketplaceClient({
                         ? ` · ${activeShopFilter.pickup_location}`
                         : ''
                     }`
-                  : 'all verified shops'}
+                  : 'all active shops'}
               </span>
               {activeShopFilter && (
                 <a
@@ -1720,7 +1717,6 @@ export default function MarketplaceClient({
               )}
             </div>
 
-            {/* Product Display: Categorized Horizontal #FFFFFF Shelves OR Detailed Single-Category List */}
             {visibleProducts.length === 0 ? (
               <div
                 style={{
@@ -1749,7 +1745,6 @@ export default function MarketplaceClient({
                       minWidth: 0,
                     }}
                   >
-                    {/* Shelf Header: Bold Category Title + Pill Arrow Button */}
                     <div
                       style={{
                         display: 'flex',
@@ -1812,7 +1807,6 @@ export default function MarketplaceClient({
                       </button>
                     </div>
 
-                    {/* Horizontal Scrollable Product Cards inside #FFFFFF Shelf */}
                     <div
                       style={{
                         display: 'flex',
@@ -1862,7 +1856,6 @@ export default function MarketplaceClient({
                               opacity: isAvailable ? 1 : 0.72,
                             }}
                           >
-                            {/* Image + Floating Dark Circular Quick-Add (+) Button */}
                             <div
                               style={{
                                 position: 'relative',
@@ -1996,7 +1989,6 @@ export default function MarketplaceClient({
                               )}
                             </div>
 
-                            {/* Compact Product Details */}
                             <div style={{ display: 'grid', gap: 4 }}>
                               <div
                                 style={{
@@ -2035,7 +2027,9 @@ export default function MarketplaceClient({
                                   >
                                     {cleanShopName}
                                   </span>
-                                  <BlueVerifiedTick size={12} />
+                                  {hasShopBlueTick(productShop) && (
+                                    <BlueVerifiedTick size={12} />
+                                  )}
                                 </div>
                               )}
 
@@ -2202,7 +2196,9 @@ export default function MarketplaceClient({
                               >
                                 {cleanShopName}
                               </span>
-                              <BlueVerifiedTick size={13} />
+                              {hasShopBlueTick(productShop) && (
+                                <BlueVerifiedTick size={13} />
+                              )}
                             </div>
                           )}
                         </div>
@@ -2362,7 +2358,6 @@ export default function MarketplaceClient({
 
       {renderBottomDock()}
 
-      {/* Optional Buyer Sign-In / Account Modal */}
       {isBuyerModalOpen && (
         <div
           onClick={() => setIsBuyerModalOpen(false)}
@@ -2530,7 +2525,7 @@ export default function MarketplaceClient({
                               {ord.order_ref}
                             </div>
                             <div style={{ color: INK_MUTED }}>
-                              {ord.shop_name || 'Verified Shop'} · KES{' '}
+                              {ord.shop_name || 'Active Shop'} · KES{' '}
                               {ord.total_kes.toLocaleString()}
                             </div>
                           </div>
