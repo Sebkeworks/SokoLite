@@ -19,6 +19,25 @@ function slugifyShopName(raw: string): string {
   return base ? `${base}-${suffix}` : `shop-${suffix}`;
 }
 
+function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+function normalizePhoneDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("254") && digits.length === 12) return digits;
+  if (
+    (digits.startsWith("07") || digits.startsWith("01")) &&
+    digits.length === 10
+  ) {
+    return `254${digits.slice(1)}`;
+  }
+  if ((digits.startsWith("7") || digits.startsWith("1")) && digits.length === 9) {
+    return `254${digits}`;
+  }
+  return digits;
+}
+
 async function prepareUploadFile(
   file: File,
   maxDim = 1200,
@@ -137,8 +156,63 @@ export default function VendorSignupPage() {
       return;
     }
 
+    const cleanEmail = normalizeEmail(ownerEmail);
+    const cleanPhoneDigits = normalizePhoneDigits(phone);
+
+    if (!cleanEmail || cleanPhoneDigits.length < 9) {
+      setErrorMsg("Enter a valid email address and phone number.");
+      return;
+    }
+
     setSubmitting(true);
     try {
+      // 1. Block duplicate email across existing shops
+      const { data: existingByEmail, error: emailLookupErr } = await supabase
+        .from("shops")
+        .select("id")
+        .ilike("owner_email", cleanEmail)
+        .limit(1);
+
+      if (emailLookupErr) {
+        setErrorMsg(
+          "Could not verify email availability: " + emailLookupErr.message
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      if (existingByEmail && existingByEmail.length > 0) {
+        setErrorMsg(
+          "This email address is already registered with a shop. Please use a different email."
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      // 2. Block duplicate phone number across existing shops (normalized)
+      const { data: existingShops, error: phoneLookupErr } = await supabase
+        .from("shops")
+        .select("id, phone");
+
+      if (phoneLookupErr) {
+        setErrorMsg("Could not verify phone number: " + phoneLookupErr.message);
+        setSubmitting(false);
+        return;
+      }
+
+      const phoneAlreadyUsed = (existingShops || []).some(
+        (row) => normalizePhoneDigits(String(row.phone || "")) === cleanPhoneDigits
+      );
+
+      if (phoneAlreadyUsed) {
+        setErrorMsg(
+          "This phone number is already associated with an existing shop. Please use a different number."
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      // 3. Upload verification assets if selected
       let shopPhotoUrl: string | null = null;
       let ownerIdUrl: string | null = null;
 
@@ -149,12 +223,13 @@ export default function VendorSignupPage() {
         ownerIdUrl = await uploadVerificationAsset(ownerIdFile, "id");
       }
 
+      // 4. Insert pending shop record
       const slug = slugifyShopName(name);
       const payload = {
         name: name.trim(),
         slug,
-        owner_email: ownerEmail.trim().toLowerCase(),
-        phone: phone.trim(),
+        owner_email: cleanEmail,
+        phone: cleanPhoneDigits,
         pickup_location: pickupLocation.trim(),
         business_reg_no: businessRegNo.trim() || null,
         kra_pin: kraPin.trim().toUpperCase() || null,
@@ -170,7 +245,13 @@ export default function VendorSignupPage() {
 
       const { error } = await supabase.from("shops").insert(payload);
       if (error) {
-        setErrorMsg("Could not submit application: " + error.message);
+        if (error.code === "23505") {
+          setErrorMsg(
+            "That email or phone number is already in use and cannot register again."
+          );
+        } else {
+          setErrorMsg("Could not submit application: " + error.message);
+        }
         setSubmitting(false);
         return;
       }
