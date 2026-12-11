@@ -11,6 +11,7 @@ interface ShopRow {
   slug: string;
   name: string;
   phone: string;
+  owner_email?: string | null;
   pickup_location: string;
   commission_percent?: number;
   is_active?: boolean;
@@ -379,6 +380,29 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const triggerShopVerificationNotification = async (
+    shopId: string,
+    status: 'verified' | 'rejected' | 'suspended',
+    notes: string
+  ) => {
+    try {
+      const res = await fetch('/api/shops/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shopId, status, notes }),
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as {
+        sent?: boolean;
+        emailSent?: boolean;
+        smsSent?: boolean;
+        reason?: string;
+      };
+    } catch {
+      return null;
+    }
+  };
+
   const handleShopVerificationAction = async (
     shop: ShopRow,
     nextStatus: VerificationStatus
@@ -441,18 +465,42 @@ export default function AdminDashboardPage() {
         )
       );
 
-      if (nextStatus === 'verified') {
-        setBannerMessage(
-          `✓ ${shop.name} is now VERIFIED and live on the marketplace.`
+      if (
+        nextStatus === 'verified' ||
+        nextStatus === 'rejected' ||
+        nextStatus === 'suspended'
+      ) {
+        const notifyRes = await triggerShopVerificationNotification(
+          shop.id,
+          nextStatus,
+          notes
         );
-      } else if (nextStatus === 'rejected') {
-        setBannerMessage(
-          `✕ ${shop.name} rejected as counterfeit / unverified and hidden from buyers.`
-        );
-      } else if (nextStatus === 'suspended') {
-        setBannerMessage(
-          `⚠ ${shop.name} suspended and removed from live storefront.`
-        );
+        const channels = [
+          notifyRes?.emailSent ? 'Email' : null,
+          notifyRes?.smsSent ? 'SMS' : null,
+        ]
+          .filter(Boolean)
+          .join(' & ');
+
+        const notifySuffix = notifyRes?.sent
+          ? ` — notified seller via ${channels}.`
+          : ` (${
+              notifyRes?.reason || 'no Email/SMS credentials configured yet'
+            }).`;
+
+        if (nextStatus === 'verified') {
+          setBannerMessage(
+            `✓ ${shop.name} is now VERIFIED and live on the marketplace${notifySuffix}`
+          );
+        } else if (nextStatus === 'rejected') {
+          setBannerMessage(
+            `✕ ${shop.name} rejected as counterfeit / unverified and hidden from buyers${notifySuffix}`
+          );
+        } else {
+          setBannerMessage(
+            `⚠ ${shop.name} suspended and removed from live storefront${notifySuffix}`
+          );
+        }
       } else {
         setBannerMessage(`${shop.name} moved back to Pending Review.`);
       }
@@ -1259,6 +1307,17 @@ export default function AdminDashboardPage() {
                           }}
                         >
                           Slug: <code>/s/{shop.slug}</code> •{' '}
+                          {shop.owner_email ? (
+                            <>
+                              Email:{' '}
+                              <strong style={{ color: INK }}>
+                                {shop.owner_email}
+                              </strong>{' '}
+                              •{' '}
+                            </>
+                          ) : (
+                            'No email submitted • '
+                          )}
                           {shopProductCount} listed product
                           {shopProductCount === 1 ? '' : 's'}
                           {shop.created_at
