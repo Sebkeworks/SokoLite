@@ -183,7 +183,7 @@ export default function VendorSignupPage() {
 
       if (existingByEmail && existingByEmail.length > 0) {
         setErrorMsg(
-          "This email address is already registered with a shop. Please use a different email."
+          "This email address is already registered with a shop. Use Track Application Status above if you need to check or edit your submission."
         );
         setSubmitting(false);
         return;
@@ -206,7 +206,7 @@ export default function VendorSignupPage() {
 
       if (phoneAlreadyUsed) {
         setErrorMsg(
-          "This phone number is already associated with an existing shop. Please use a different number."
+          "This phone number is already associated with an existing shop. Use Track Application Status above if you need to check or edit your submission."
         );
         setSubmitting(false);
         return;
@@ -285,6 +285,8 @@ export default function VendorSignupPage() {
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
+            flexWrap: "wrap",
+            gap: 8,
           }}
         >
           <a
@@ -298,9 +300,21 @@ export default function VendorSignupPage() {
           >
             ← Back to Marketplace
           </a>
-          <span style={{ fontSize: 12, color: "#57534e" }}>
-            Seller Onboarding &amp; Vetting
-          </span>
+          <a
+            href="/vendor/status"
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: "#0f172a",
+              backgroundColor: "#ffffff",
+              border: "1px solid #e7e5e4",
+              borderRadius: 999,
+              padding: "6px 12px",
+              textDecoration: "none",
+            }}
+          >
+            Track Application Status →
+          </a>
         </div>
 
         <section
@@ -335,7 +349,7 @@ export default function VendorSignupPage() {
                 borderRadius: 14,
                 padding: 16,
                 display: "grid",
-                gap: 8,
+                gap: 10,
               }}
             >
               <strong style={{ fontSize: 15, color: "#065f46" }}>
@@ -350,10 +364,48 @@ export default function VendorSignupPage() {
                 }}
               >
                 Your storefront (<code>/s/{submittedShop.slug}</code>) is
-                currently <strong>Pending Review</strong>. Our admin team will
-                verify your details and activate your shop once approved.
+                currently <strong>Pending Review</strong>. Save your tracking
+                link below to check approval progress or fix any requested
+                details:
               </p>
-              <div style={{ marginTop: 6 }}>
+              <div
+                style={{
+                  backgroundColor: "#ffffff",
+                  border: "1px solid #a7f3d0",
+                  borderRadius: 10,
+                  padding: "8px 10px",
+                  fontSize: 12,
+                  fontFamily: "monospace",
+                  color: "#065f46",
+                  wordBreak: "break-all",
+                }}
+              >
+                /vendor/status?slug={submittedShop.slug}
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  marginTop: 4,
+                }}
+              >
+                <a
+                  href={`/vendor/status?slug=${encodeURIComponent(
+                    submittedShop.slug
+                  )}`}
+                  style={{
+                    backgroundColor: "#059669",
+                    color: "#ffffff",
+                    textDecoration: "none",
+                    borderRadius: 999,
+                    padding: "9px 16px",
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  Track Verification &amp; Make Corrections →
+                </a>
                 <button
                   type="button"
                   onClick={() => {
@@ -368,9 +420,9 @@ export default function VendorSignupPage() {
                     setOwnerIdFile(null);
                   }}
                   style={{
-                    backgroundColor: "#059669",
-                    color: "#ffffff",
-                    border: "none",
+                    backgroundColor: "#ffffff",
+                    color: "#065f46",
+                    border: "1px solid #059669",
                     borderRadius: 999,
                     padding: "9px 16px",
                     fontSize: 12.5,
