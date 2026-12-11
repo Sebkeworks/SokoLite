@@ -2133,13 +2133,7 @@ export default function MarketplaceClient({
               </div>
             )}
 
-            {!activeShopFilter && (
-              <PromoCarousel
-                slides={promoSlides}
-                onSelectProduct={(id) => setActiveProductId(id)}
-              />
-            )}
-
+            {/* Shop Filter Pills directly above Promos */}
             <div
               style={{
                 display: 'flex',
@@ -2211,6 +2205,13 @@ export default function MarketplaceClient({
                 );
               })}
             </div>
+
+            {!activeShopFilter && (
+              <PromoCarousel
+                slides={promoSlides}
+                onSelectProduct={(id) => setActiveProductId(id)}
+              />
+            )}
 
             <div
               style={{
