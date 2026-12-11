@@ -29,6 +29,21 @@ function validateKenyanPhone(raw: string): string | null {
   return local10;
 }
 
+function normalizePhoneDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('254') && digits.length === 12) return digits;
+  if (
+    (digits.startsWith('07') || digits.startsWith('01')) &&
+    digits.length === 10
+  ) {
+    return `254${digits.slice(1)}`;
+  }
+  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
+    return `254${digits}`;
+  }
+  return digits;
+}
+
 function toFriendlyBuyerError(raw: string): string {
   const msg = raw.toLowerCase();
   if (msg.includes('invalid login credentials')) {
@@ -67,6 +82,46 @@ async function checkEmailAccountStatus(email: string): Promise<{
   };
 }
 
+async function checkPhoneAlreadyUsed(cleanLocalPhone: string): Promise<{
+  checked: boolean;
+  inUse: boolean;
+}> {
+  const targetDigits = normalizePhoneDigits(cleanLocalPhone);
+  if (!targetDigits) {
+    return { checked: false, inUse: false };
+  }
+
+  const { data: shopsRows, error: shopsErr } = await supabase
+    .from('shops')
+    .select('phone');
+
+  if (shopsErr) {
+    return { checked: false, inUse: false };
+  }
+
+  const usedInShops = (shopsRows || []).some(
+    (row) => normalizePhoneDigits(String(row.phone || '')) === targetDigits
+  );
+  if (usedInShops) {
+    return { checked: true, inUse: true };
+  }
+
+  const { data: profileRows, error: profilesErr } = await supabase
+    .from('profiles')
+    .select('phone');
+
+  if (!profilesErr && Array.isArray(profileRows)) {
+    const usedInProfiles = profileRows.some(
+      (row) => normalizePhoneDigits(String(row.phone || '')) === targetDigits
+    );
+    if (usedInProfiles) {
+      return { checked: true, inUse: true };
+    }
+  }
+
+  return { checked: true, inUse: false };
+}
+
 export default function BuyerLoginPage() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [fullName, setFullName] = useState('');
@@ -91,7 +146,26 @@ export default function BuyerLoginPage() {
       if (mode === 'signup') {
         const cleanPhone = validateKenyanPhone(phone);
         if (!cleanPhone) {
-          setError('Enter a valid 10-digit Kenyan phone number (e.g. 0712345678).');
+          setError(
+            'Enter a valid 10-digit Kenyan phone number (e.g. 0712345678).'
+          );
+          setLoading(false);
+          return;
+        }
+
+        const phoneCheck = await checkPhoneAlreadyUsed(cleanPhone);
+        if (!phoneCheck.checked) {
+          setError(
+            'Could not verify if this phone number is already in use. Please try again in a moment.'
+          );
+          setLoading(false);
+          return;
+        }
+
+        if (phoneCheck.inUse) {
+          setError(
+            'This phone number is already registered with another account. Please use a different number.'
+          );
           setLoading(false);
           return;
         }
@@ -171,10 +245,11 @@ export default function BuyerLoginPage() {
           return;
         }
       } else {
-        const { data, error: signInError } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
+        const { data, error: signInError } =
+          await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
         if (signInError || !data.user) {
           setError(toFriendlyBuyerError(signInError?.message || ''));
           setLoading(false);
@@ -215,7 +290,8 @@ export default function BuyerLoginPage() {
         alignItems: 'center',
         justifyContent: 'center',
         padding: 16,
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        fontFamily:
+          '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       }}
     >
       <div
@@ -244,10 +320,13 @@ export default function BuyerLoginPage() {
               margin: 0,
             }}
           >
-            {mode === 'signin' ? 'Sign in to your buyer account' : 'Create a buyer account'}
+            {mode === 'signin'
+              ? 'Sign in to your buyer account'
+              : 'Create a buyer account'}
           </h1>
           <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0 0' }}>
-            Signing in is completely optional—you can browse and order as a guest anytime.
+            Signing in is completely optional—you can browse and order as a
+            guest anytime.
           </p>
         </div>
 
