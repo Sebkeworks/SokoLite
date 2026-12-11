@@ -30,11 +30,17 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
+type StorefrontShop = Shop & {
+  is_verified?: boolean | null;
+  verification_status?: string | null;
+  is_active?: boolean | null;
+};
+
 export default function ShopCatalogClient({
   shop,
   products,
 }: {
-  shop: Shop;
+  shop: StorefrontShop;
   products: Product[];
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -61,6 +67,10 @@ export default function ShopCatalogClient({
   );
 
   const activeProduct = activeProductId ? productMap.get(activeProductId) || null : null;
+
+  const isShopVerified =
+    Boolean(shop.is_verified) &&
+    String(shop.verification_status || '').toLowerCase() === 'verified';
 
   const categories = useMemo(() => {
     const cats = products
@@ -266,13 +276,14 @@ export default function ShopCatalogClient({
           </button>
         </header>
 
-        {/* Shop Title + BlueVerifiedTick + Location & Item Count */}
+        {/* Shop Title + Conditional BlueVerifiedTick + Location & Item Count */}
         <div>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 8,
+              flexWrap: 'wrap',
             }}
           >
             <h1
@@ -288,7 +299,23 @@ export default function ShopCatalogClient({
             >
               {cleanShopName}
             </h1>
-            <BlueVerifiedTick size={20} />
+            {isShopVerified ? (
+              <BlueVerifiedTick size={20} />
+            ) : (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: INK_MUTED,
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '3px 9px',
+                }}
+              >
+                Unverified
+              </span>
+            )}
           </div>
 
           <div
