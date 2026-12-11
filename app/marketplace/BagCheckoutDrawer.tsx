@@ -101,7 +101,6 @@ export function BagCheckoutDrawer({
     'intasend_mpesa'
   );
   const [customerPhone, setCustomerPhone] = useState('');
-  const [customerName, setCustomerName] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -234,7 +233,6 @@ export function BagCheckoutDrawer({
     }
   };
 
-  // Resume checking any pending order saved in localStorage when drawer mounts
   useEffect(() => {
     let savedRef = '';
     try {
@@ -249,7 +247,6 @@ export function BagCheckoutDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Poll every 2.5s + check immediately when user returns from M-Pesa SIM toolkit popup
   useEffect(() => {
     if (!pendingOrderRef) return;
 
@@ -325,7 +322,7 @@ export function BagCheckoutDrawer({
         body: JSON.stringify({
           order_ref: generatedRef,
           shop_id: shopExtras.id,
-          customer_name: customerName.trim() || `Customer (${cleanPhone})`,
+          customer_name: `Customer (${cleanPhone})`,
           customer_phone: cleanPhone,
           fulfillment_type: selectedDelivery.id === 'pickup' ? 'pickup' : 'delivery',
           delivery_zone:
@@ -446,7 +443,6 @@ export function BagCheckoutDrawer({
           gap: 16,
         }}
       >
-        {/* Top Back Header */}
         <div
           style={{
             display: 'flex',
@@ -490,7 +486,6 @@ export function BagCheckoutDrawer({
           </h1>
         </div>
 
-        {/* Cart Item Cards */}
         <div style={{ display: 'grid', gap: 10 }}>
           {cart.map((item) => {
             const itemShop = item.product.shop_id
@@ -634,7 +629,6 @@ export function BagCheckoutDrawer({
           })}
         </div>
 
-        {/* Delivery Location Dropdown */}
         <div style={{ display: 'grid', gap: 8 }}>
           <div
             style={{
@@ -718,7 +712,6 @@ export function BagCheckoutDrawer({
           )}
         </div>
 
-        {/* Pay With Toggle */}
         <div style={{ display: 'grid', gap: 10 }}>
           <div
             style={{
@@ -797,27 +790,8 @@ export function BagCheckoutDrawer({
               boxSizing: 'border-box',
             }}
           />
-
-          <input
-            type="text"
-            placeholder="Your name (optional)"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              borderRadius: 14,
-              border: `1px solid ${HAIRLINE}`,
-              background: SURFACE,
-              color: INK,
-              fontSize: 14,
-              outline: 'none',
-              boxSizing: 'border-box',
-            }}
-          />
         </div>
 
-        {/* M-Pesa Prompt Sent / Pending Status Banner */}
         {pendingOrderRef && (
           <div
             style={{
@@ -910,7 +884,6 @@ export function BagCheckoutDrawer({
           </div>
         )}
 
-        {/* Green Order Through WhatsApp Button */}
         <button
           type="button"
           onClick={handleWhatsAppOrder}
@@ -934,7 +907,6 @@ export function BagCheckoutDrawer({
         </button>
       </div>
 
-      {/* Fixed Dark Bottom Summary + Primary Action Button */}
       <div
         style={{
           position: 'fixed',
