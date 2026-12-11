@@ -283,7 +283,7 @@ export function BagCheckoutDrawer({
     }
 
     const cleanPhone = validateKenyanPhone(customerPhone);
-    if (!cleanPhone) {
+    if (paymentMethod === 'intasend_mpesa' && !cleanPhone) {
       setCheckoutError('Enter a valid Kenyan M-Pesa number (e.g. 0712345678).');
       return;
     }
@@ -322,8 +322,8 @@ export function BagCheckoutDrawer({
         body: JSON.stringify({
           order_ref: generatedRef,
           shop_id: shopExtras.id,
-          customer_name: `Customer (${cleanPhone})`,
-          customer_phone: cleanPhone,
+          customer_name: cleanPhone ? `Customer (${cleanPhone})` : 'Card Customer',
+          customer_phone: cleanPhone || customerPhone.trim() || null,
           fulfillment_type: selectedDelivery.id === 'pickup' ? 'pickup' : 'delivery',
           delivery_zone:
             selectedDelivery.id === 'pickup'
@@ -359,8 +359,15 @@ export function BagCheckoutDrawer({
         return;
       }
 
-      if (paymentMethod === 'intasend_card' && typeof data.checkout_url === 'string') {
-        window.location.href = data.checkout_url;
+      if (paymentMethod === 'intasend_card') {
+        if (typeof data.checkout_url === 'string' && data.checkout_url.trim()) {
+          window.location.href = data.checkout_url;
+          return;
+        }
+        setCheckoutError(
+          'Card checkout link was not returned by the server. Please check IntaSend card checkout setup.'
+        );
+        setSubmitting(false);
         return;
       }
 
@@ -733,7 +740,10 @@ export function BagCheckoutDrawer({
           >
             <button
               type="button"
-              onClick={() => setPaymentMethod('intasend_mpesa')}
+              onClick={() => {
+                setCheckoutError('');
+                setPaymentMethod('intasend_mpesa');
+              }}
               style={{
                 padding: '13px 14px',
                 borderRadius: 16,
@@ -753,7 +763,10 @@ export function BagCheckoutDrawer({
 
             <button
               type="button"
-              onClick={() => setPaymentMethod('intasend_card')}
+              onClick={() => {
+                setCheckoutError('');
+                setPaymentMethod('intasend_card');
+              }}
               style={{
                 padding: '13px 14px',
                 borderRadius: 16,
@@ -772,24 +785,63 @@ export function BagCheckoutDrawer({
             </button>
           </div>
 
-          <input
-            type="tel"
-            placeholder="0712345678"
-            value={customerPhone}
-            onChange={(e) => setCustomerPhone(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '13px 16px',
-              borderRadius: 14,
-              border: `1px solid ${HAIRLINE}`,
-              background: '#eef2f7',
-              color: INK,
-              fontSize: 14.5,
-              fontWeight: 600,
-              outline: 'none',
-              boxSizing: 'border-box',
-            }}
-          />
+          {paymentMethod === 'intasend_mpesa' ? (
+            <input
+              type="tel"
+              inputMode="numeric"
+              placeholder="0712345678"
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '13px 16px',
+                borderRadius: 14,
+                border: `1px solid ${HAIRLINE}`,
+                background: '#eef2f7',
+                color: INK,
+                fontSize: 14.5,
+                fontWeight: 600,
+                outline: 'none',
+                boxSizing: 'border-box',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                background: SURFACE,
+                border: `1px solid ${HAIRLINE}`,
+                borderRadius: 16,
+                padding: '12px 14px',
+                display: 'grid',
+                gap: 8,
+              }}
+            >
+              <div style={{ fontSize: 13, color: INK_MUTED, lineHeight: 1.45 }}>
+                Tap <strong>Pay KES {totalKes.toLocaleString()} with Card</strong> below
+                to open the secure IntaSend card checkout page and enter your card
+                number, expiry date, and CVV.
+              </div>
+              <input
+                type="tel"
+                inputMode="numeric"
+                placeholder="Optional contact phone (e.g. 0712345678)"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  border: `1px solid ${HAIRLINE}`,
+                  background: PAPER,
+                  color: INK,
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+          )}
         </div>
 
         {pendingOrderRef && (
@@ -975,7 +1027,9 @@ export function BagCheckoutDrawer({
             {pendingOrderRef
               ? 'Waiting for M-Pesa PIN...'
               : submitting
-                ? 'Sending M-Pesa prompt...'
+                ? paymentMethod === 'intasend_card'
+                  ? 'Redirecting to card checkout...'
+                  : 'Sending M-Pesa prompt...'
                 : `Pay KES ${totalKes.toLocaleString()} with ${
                     paymentMethod === 'intasend_card' ? 'Card' : 'M-Pesa'
                   }`}
