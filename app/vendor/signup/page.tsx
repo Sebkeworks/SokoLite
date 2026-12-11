@@ -100,6 +100,7 @@ async function uploadVerificationAsset(
 
 export default function VendorSignupPage() {
   const [name, setName] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [pickupLocation, setPickupLocation] = useState("");
   const [businessRegNo, setBusinessRegNo] = useState("");
@@ -124,9 +125,14 @@ export default function VendorSignupPage() {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!name.trim() || !phone.trim() || !pickupLocation.trim()) {
+    if (
+      !name.trim() ||
+      !ownerEmail.trim() ||
+      !phone.trim() ||
+      !pickupLocation.trim()
+    ) {
       setErrorMsg(
-        "Please fill in your shop name, phone number, and physical pickup/shop location."
+        "Please fill in your shop name, email address, phone number, and physical shop/pickup location."
       );
       return;
     }
@@ -147,6 +153,7 @@ export default function VendorSignupPage() {
       const payload = {
         name: name.trim(),
         slug,
+        owner_email: ownerEmail.trim().toLowerCase(),
         phone: phone.trim(),
         pickup_location: pickupLocation.trim(),
         business_reg_no: businessRegNo.trim() || null,
@@ -271,6 +278,7 @@ export default function VendorSignupPage() {
                   onClick={() => {
                     setSubmittedShop(null);
                     setName("");
+                    setOwnerEmail("");
                     setPhone("");
                     setPickupLocation("");
                     setBusinessRegNo("");
@@ -303,6 +311,18 @@ export default function VendorSignupPage() {
                   placeholder="e.g. Kamba Electricals & Solar"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  style={fieldStyle}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Owner / Login Email *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="owner@yourshop.co.ke"
+                  value={ownerEmail}
+                  onChange={(e) => setOwnerEmail(e.target.value)}
                   style={fieldStyle}
                 />
               </div>
