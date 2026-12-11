@@ -207,7 +207,6 @@ export function BagCheckoutDrawer({
     }
   };
 
-  // Resume checking any pending order saved in localStorage when drawer mounts
   useEffect(() => {
     let savedRef = '';
     try {
@@ -222,7 +221,6 @@ export function BagCheckoutDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Poll Supabase + /api/orders/track while waiting for M-Pesa PIN confirmation
   useEffect(() => {
     if (!pendingOrderRef) return;
 
@@ -313,14 +311,27 @@ export function BagCheckoutDrawer({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        setCheckoutError(data.error || 'Could not initiate payment. Please try again.');
+      const rawText = await res.text();
+      let data: Record<string, unknown> = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        setCheckoutError(
+          `Server returned unexpected response (${res.status}). Check /api/checkout/intasend.`
+        );
         setSubmitting(false);
         return;
       }
 
-      if (paymentMethod === 'intasend_card' && data.checkout_url) {
+      if (!res.ok) {
+        setCheckoutError(
+          String(data.error || `Could not initiate payment (${res.status}).`)
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      if (paymentMethod === 'intasend_card' && typeof data.checkout_url === 'string') {
         window.location.href = data.checkout_url;
         return;
       }
@@ -338,8 +349,9 @@ export function BagCheckoutDrawer({
       } catch {
         // Ignore storage errors
       }
-    } catch {
-      setCheckoutError('Network error while starting payment. Please try again.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Network error';
+      setCheckoutError(`Network error while starting payment (${msg}). Please try again.`);
     } finally {
       setSubmitting(false);
     }
@@ -374,7 +386,6 @@ export function BagCheckoutDrawer({
           boxShadow: '0 -12px 36px rgba(15, 27, 45, 0.18)',
         }}
       >
-        {/* Drawer Header */}
         <div
           style={{
             display: 'flex',
@@ -429,7 +440,6 @@ export function BagCheckoutDrawer({
           </button>
         </div>
 
-        {/* Pending M-Pesa Payment Screen */}
         {pendingOrderRef ? (
           <div
             style={{
@@ -524,7 +534,6 @@ export function BagCheckoutDrawer({
           </div>
         ) : (
           <>
-            {/* Cart Items List */}
             <div style={{ display: 'grid', gap: 10 }}>
               {cart.map((item) => (
                 <div
@@ -626,7 +635,6 @@ export function BagCheckoutDrawer({
               ))}
             </div>
 
-            {/* Checkout Form */}
             <form onSubmit={handleCheckout} style={{ display: 'grid', gap: 12 }}>
               <input
                 type="text"
@@ -660,7 +668,6 @@ export function BagCheckoutDrawer({
                 }}
               />
 
-              {/* Fulfillment Toggle */}
               <div
                 style={{
                   display: 'grid',
@@ -726,7 +733,6 @@ export function BagCheckoutDrawer({
                 />
               )}
 
-              {/* Payment Method Toggle */}
               <div
                 style={{
                   display: 'grid',
@@ -774,7 +780,6 @@ export function BagCheckoutDrawer({
                 </button>
               </div>
 
-              {/* Totals Summary */}
               <div
                 style={{
                   background: PAPER,
