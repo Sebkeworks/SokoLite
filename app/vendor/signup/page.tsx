@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
+
+const VERIFICATION_BUCKET = "shop-verification";
 
 function slugifyShopName(raw: string): string {
   const base = raw
@@ -17,14 +19,99 @@ function slugifyShopName(raw: string): string {
   return base ? `${base}-${suffix}` : `shop-${suffix}`;
 }
 
+async function prepareUploadFile(
+  file: File,
+  maxDim = 1200,
+  quality = 0.82
+): Promise<{ blob: Blob; ext: string; contentType: string }> {
+  if (!file.type.startsWith("image/")) {
+    const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
+    return {
+      blob: file,
+      ext,
+      contentType: file.type || "application/octet-stream",
+    };
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas context unavailable"));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error("Could not compress image"));
+              return;
+            }
+            resolve({ blob, ext: "jpg", contentType: "image/jpeg" });
+          },
+          "image/jpeg",
+          quality
+        );
+      };
+      img.onerror = () => reject(new Error("Could not decode image"));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error("Could not read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadVerificationAsset(
+  file: File,
+  folder: "shopfront" | "id"
+): Promise<string> {
+  const { blob, ext, contentType } = await prepareUploadFile(file);
+  const path = `${folder}/${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 7)}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(VERIFICATION_BUCKET)
+    .upload(path, blob, { contentType, upsert: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const { data } = supabase.storage.from(VERIFICATION_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
 export default function VendorSignupPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [pickupLocation, setPickupLocation] = useState("");
   const [businessRegNo, setBusinessRegNo] = useState("");
   const [kraPin, setKraPin] = useState("");
-  const [shopPhotoUrl, setShopPhotoUrl] = useState("");
-  const [ownerIdUrl, setOwnerIdUrl] = useState("");
+
+  const [shopPhotoFile, setShopPhotoFile] = useState<File | null>(null);
+  const [ownerIdFile, setOwnerIdFile] = useState<File | null>(null);
+
+  const shopCameraRef = useRef<HTMLInputElement>(null);
+  const shopFileRef = useRef<HTMLInputElement>(null);
+  const idCameraRef = useRef<HTMLInputElement>(null);
+  const idFileRef = useRef<HTMLInputElement>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -45,34 +132,50 @@ export default function VendorSignupPage() {
     }
 
     setSubmitting(true);
-    const slug = slugifyShopName(name);
+    try {
+      let shopPhotoUrl: string | null = null;
+      let ownerIdUrl: string | null = null;
 
-    const payload = {
-      name: name.trim(),
-      slug,
-      phone: phone.trim(),
-      pickup_location: pickupLocation.trim(),
-      business_reg_no: businessRegNo.trim() || null,
-      kra_pin: kraPin.trim().toUpperCase() || null,
-      shop_photo_url: shopPhotoUrl.trim() || null,
-      owner_id_url: ownerIdUrl.trim() || null,
-      verification_status: "pending",
-      is_verified: false,
-      is_active: false,
-      plan_type: "trial",
-      commission_percent: 5,
-      monthly_fee_kes: 750,
-    };
+      if (shopPhotoFile) {
+        shopPhotoUrl = await uploadVerificationAsset(shopPhotoFile, "shopfront");
+      }
+      if (ownerIdFile) {
+        ownerIdUrl = await uploadVerificationAsset(ownerIdFile, "id");
+      }
 
-    const { error } = await supabase.from("shops").insert(payload);
-    setSubmitting(false);
+      const slug = slugifyShopName(name);
+      const payload = {
+        name: name.trim(),
+        slug,
+        phone: phone.trim(),
+        pickup_location: pickupLocation.trim(),
+        business_reg_no: businessRegNo.trim() || null,
+        kra_pin: kraPin.trim().toUpperCase() || null,
+        shop_photo_url: shopPhotoUrl,
+        owner_id_url: ownerIdUrl,
+        verification_status: "pending",
+        is_verified: false,
+        is_active: false,
+        plan_type: "trial",
+        commission_percent: 5,
+        monthly_fee_kes: 750,
+      };
 
-    if (error) {
-      setErrorMsg("Could not submit application: " + error.message);
-      return;
+      const { error } = await supabase.from("shops").insert(payload);
+      if (error) {
+        setErrorMsg("Could not submit application: " + error.message);
+        setSubmitting(false);
+        return;
+      }
+
+      setSubmittedShop({ name: name.trim(), slug });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Upload failed. Try again.";
+      setErrorMsg(message);
+    } finally {
+      setSubmitting(false);
     }
-
-    setSubmittedShop({ name: name.trim(), slug });
   }
 
   return (
@@ -86,8 +189,16 @@ export default function VendorSignupPage() {
         padding: "24px 16px",
       }}
     >
-      <div style={{ maxWidth: 540, margin: "0 auto", display: "grid", gap: 16 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <div
+        style={{ maxWidth: 540, margin: "0 auto", display: "grid", gap: 16 }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
           <a
             href="/"
             style={{
@@ -115,9 +226,17 @@ export default function VendorSignupPage() {
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 6px" }}>
             Apply as a Verified SokoLite Shop
           </h1>
-          <p style={{ fontSize: 13, color: "#57534e", margin: "0 0 18px", lineHeight: 1.45 }}>
-            Every new shop goes through a quick legitimacy check to protect buyers from
-            counterfeit electrical and electronics stock before going live.
+          <p
+            style={{
+              fontSize: 13,
+              color: "#57534e",
+              margin: "0 0 18px",
+              lineHeight: 1.45,
+            }}
+          >
+            Every new shop goes through a quick legitimacy check to protect
+            buyers from counterfeit electrical and electronics stock before going
+            live.
           </p>
 
           {submittedShop ? (
@@ -134,10 +253,17 @@ export default function VendorSignupPage() {
               <strong style={{ fontSize: 15, color: "#065f46" }}>
                 Application Received for {submittedShop.name}
               </strong>
-              <p style={{ fontSize: 13, color: "#065f46", margin: 0, lineHeight: 1.45 }}>
-                Your storefront (<code>/s/{submittedShop.slug}</code>) is currently{" "}
-                <strong>Pending Review</strong>. Our admin team will verify your details
-                and activate your shop once approved.
+              <p
+                style={{
+                  fontSize: 13,
+                  color: "#065f46",
+                  margin: 0,
+                  lineHeight: 1.45,
+                }}
+              >
+                Your storefront (<code>/s/{submittedShop.slug}</code>) is
+                currently <strong>Pending Review</strong>. Our admin team will
+                verify your details and activate your shop once approved.
               </p>
               <div style={{ marginTop: 6 }}>
                 <button
@@ -149,8 +275,8 @@ export default function VendorSignupPage() {
                     setPickupLocation("");
                     setBusinessRegNo("");
                     setKraPin("");
-                    setShopPhotoUrl("");
-                    setOwnerIdUrl("");
+                    setShopPhotoFile(null);
+                    setOwnerIdFile(null);
                   }}
                   style={{
                     backgroundColor: "#059669",
@@ -168,7 +294,7 @@ export default function VendorSignupPage() {
               </div>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
+            <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14 }}>
               <div>
                 <label style={labelStyle}>Shop / Business Name *</label>
                 <input
@@ -194,7 +320,9 @@ export default function VendorSignupPage() {
               </div>
 
               <div>
-                <label style={labelStyle}>Physical Shop / Pickup Location *</label>
+                <label style={labelStyle}>
+                  Physical Shop / Pickup Location *
+                </label>
                 <input
                   type="text"
                   required
@@ -205,7 +333,13 @@ export default function VendorSignupPage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 10,
+                }}
+              >
                 <div>
                   <label style={labelStyle}>Business Reg / Permit No.</label>
                   <input
@@ -228,26 +362,112 @@ export default function VendorSignupPage() {
                 </div>
               </div>
 
-              <div>
-                <label style={labelStyle}>Storefront / Stock Photo Link (optional)</label>
+              {/* Storefront / Stock Photo: Camera + File Picker */}
+              <div style={pickerBoxStyle}>
+                <label style={labelStyle}>
+                  Storefront / Stock Photo (optional)
+                </label>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => shopCameraRef.current?.click()}
+                    style={actionBtnStyle}
+                  >
+                    📷 Take Photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shopFileRef.current?.click()}
+                    style={actionBtnStyle}
+                  >
+                    📁 Choose File
+                  </button>
+                  {shopPhotoFile && (
+                    <button
+                      type="button"
+                      onClick={() => setShopPhotoFile(null)}
+                      style={clearBtnStyle}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
                 <input
-                  type="url"
-                  placeholder="https://..."
-                  value={shopPhotoUrl}
-                  onChange={(e) => setShopPhotoUrl(e.target.value)}
-                  style={fieldStyle}
+                  ref={shopCameraRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) =>
+                    setShopPhotoFile(e.target.files?.[0] || null)
+                  }
+                  style={{ display: "none" }}
                 />
+                <input
+                  ref={shopFileRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) =>
+                    setShopPhotoFile(e.target.files?.[0] || null)
+                  }
+                  style={{ display: "none" }}
+                />
+                <div style={fileStatusStyle}>
+                  {shopPhotoFile
+                    ? `Selected: ${shopPhotoFile.name}`
+                    : "No storefront photo selected"}
+                </div>
               </div>
 
-              <div>
-                <label style={labelStyle}>Owner ID Document Link (optional)</label>
+              {/* Owner ID Document: Camera + File Picker */}
+              <div style={pickerBoxStyle}>
+                <label style={labelStyle}>
+                  Owner ID Document (optional)
+                </label>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => idCameraRef.current?.click()}
+                    style={actionBtnStyle}
+                  >
+                    📷 Take Photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => idFileRef.current?.click()}
+                    style={actionBtnStyle}
+                  >
+                    📁 Choose File
+                  </button>
+                  {ownerIdFile && (
+                    <button
+                      type="button"
+                      onClick={() => setOwnerIdFile(null)}
+                      style={clearBtnStyle}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
                 <input
-                  type="url"
-                  placeholder="https://..."
-                  value={ownerIdUrl}
-                  onChange={(e) => setOwnerIdUrl(e.target.value)}
-                  style={fieldStyle}
+                  ref={idCameraRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => setOwnerIdFile(e.target.files?.[0] || null)}
+                  style={{ display: "none" }}
                 />
+                <input
+                  ref={idFileRef}
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={(e) => setOwnerIdFile(e.target.files?.[0] || null)}
+                  style={{ display: "none" }}
+                />
+                <div style={fileStatusStyle}>
+                  {ownerIdFile
+                    ? `Selected: ${ownerIdFile.name}`
+                    : "No ID document selected"}
+                </div>
               </div>
 
               {errorMsg && (
@@ -281,7 +501,9 @@ export default function VendorSignupPage() {
                   cursor: submitting ? "not-allowed" : "pointer",
                 }}
               >
-                {submitting ? "Submitting Application..." : "Submit for Verification"}
+                {submitting
+                  ? "Uploading & Submitting..."
+                  : "Submit for Verification"}
               </button>
             </form>
           )}
@@ -308,4 +530,40 @@ const fieldStyle: React.CSSProperties = {
   border: "1px solid #cbd5e1",
   backgroundColor: "#faf8f5",
   color: "#0f172a",
+};
+
+const pickerBoxStyle: React.CSSProperties = {
+  border: "1px solid #e7e5e4",
+  borderRadius: 12,
+  padding: 12,
+  backgroundColor: "#faf8f5",
+  display: "grid",
+  gap: 8,
+};
+
+const actionBtnStyle: React.CSSProperties = {
+  backgroundColor: "#ffffff",
+  color: "#0f172a",
+  border: "1px solid #cbd5e1",
+  borderRadius: 8,
+  padding: "8px 12px",
+  fontSize: 12.5,
+  fontWeight: 700,
+  cursor: "pointer",
+};
+
+const clearBtnStyle: React.CSSProperties = {
+  backgroundColor: "#fef2f2",
+  color: "#b91c1c",
+  border: "1px solid #fecaca",
+  borderRadius: 8,
+  padding: "8px 10px",
+  fontSize: 12,
+  fontWeight: 700,
+  cursor: "pointer",
+};
+
+const fileStatusStyle: React.CSSProperties = {
+  fontSize: 12,
+  color: "#57534e",
 };
