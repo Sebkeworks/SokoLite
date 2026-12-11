@@ -32,6 +32,8 @@ interface ShopProfile {
   commission_percent?: number;
   mpesa_settlement?: string | null;
   is_active?: boolean | null;
+  is_verified?: boolean | null;
+  verification_status?: string | null;
 }
 
 interface OrderItem {
@@ -71,6 +73,45 @@ interface CatalogProduct {
 }
 
 type VendorTab = 'orders' | 'catalog' | 'settings';
+
+function hasShopBlueTick(shop: ShopProfile | null | undefined): boolean {
+  if (!shop) return false;
+  return (
+    Boolean(shop.is_verified) &&
+    String(shop.verification_status || '').toLowerCase() === 'verified'
+  );
+}
+
+function getVerificationBadgeMeta(shop: ShopProfile | null | undefined): {
+  label: string;
+  bg: string;
+  color: string;
+  border: string;
+} {
+  const status = String(shop?.verification_status || '').toLowerCase();
+  if (status === 'pending') {
+    return {
+      label: 'Pending verification',
+      bg: '#fffbeb',
+      color: '#b45309',
+      border: '#fde68a',
+    };
+  }
+  if (status === 'rejected') {
+    return {
+      label: 'Verification rejected',
+      bg: '#fef2f2',
+      color: '#dc2626',
+      border: '#fecaca',
+    };
+  }
+  return {
+    label: 'Unverified',
+    bg: PILL_TRACK,
+    color: INK_MUTED,
+    border: HAIRLINE,
+  };
+}
 
 function getNextStepAction(status: string): { nextStatus: string; label: string } | null {
   if (status === 'awaiting_payment' || status === 'whatsapp_order') {
@@ -543,6 +584,8 @@ export default function VendorDashboardPage() {
     .trim();
   const commissionPct = Number(shop?.commission_percent ?? 4);
   const inStockCount = products.filter((p) => p.in_stock).length;
+  const isShopVerified = hasShopBlueTick(shop);
+  const badgeMeta = getVerificationBadgeMeta(shop);
 
   return (
     <div
@@ -555,7 +598,7 @@ export default function VendorDashboardPage() {
       }}
     >
       <div style={{ maxWidth: 640, margin: '0 auto', display: 'grid', gap: 16 }}>
-        {/* Top Brand Row with your actual SokoLiteLogo */}
+        {/* Top Brand Row */}
         <div
           style={{
             display: 'flex',
@@ -624,7 +667,14 @@ export default function VendorDashboardPage() {
 
         {/* Shop Title Row */}
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+            }}
+          >
             <h1
               style={{
                 fontFamily: HEAD,
@@ -637,7 +687,27 @@ export default function VendorDashboardPage() {
             >
               {shop ? cleanShopTitle : 'Seller Sign In'}
             </h1>
-            {shop && <VerifiedBadge size={17} />}
+
+            {shop &&
+              (isShopVerified ? (
+                <VerifiedBadge size={17} />
+              ) : (
+                <a
+                  href="/vendor/status"
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    padding: '3px 10px',
+                    borderRadius: 999,
+                    background: badgeMeta.bg,
+                    color: badgeMeta.color,
+                    border: `1px solid ${badgeMeta.border}`,
+                    textDecoration: 'none',
+                  }}
+                >
+                  {badgeMeta.label} · Get blue tick →
+                </a>
+              ))}
           </div>
           <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 2 }}>
             {shop
@@ -1375,7 +1445,22 @@ export default function VendorDashboardPage() {
                     >
                       {shopName || 'Your Shop Name'}
                     </span>
-                    <VerifiedBadge size={16} />
+                    {isShopVerified ? (
+                      <VerifiedBadge size={16} />
+                    ) : (
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          color: '#cbd5e1',
+                          background: 'rgba(255,255,255,0.12)',
+                          borderRadius: 999,
+                          padding: '2px 8px',
+                        }}
+                      >
+                        {badgeMeta.label}
+                      </span>
+                    )}
                   </div>
                   <div
                     style={{
@@ -1403,22 +1488,48 @@ export default function VendorDashboardPage() {
                     gap: 14,
                   }}
                 >
-                  <div>
-                    <h2
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <h2
+                        style={{
+                          fontFamily: HEAD,
+                          fontSize: 19,
+                          fontWeight: 700,
+                          margin: 0,
+                          color: INK,
+                        }}
+                      >
+                        Edit Shop Profile &amp; Payouts
+                      </h2>
+                      <p style={{ margin: '4px 0 0', fontSize: 13, color: INK_MUTED }}>
+                        Changes update your storefront header, WhatsApp routing, and M-Pesa
+                        settlement details immediately.
+                      </p>
+                    </div>
+
+                    <a
+                      href="/vendor/status"
                       style={{
-                        fontFamily: HEAD,
-                        fontSize: 19,
+                        fontSize: 12.5,
                         fontWeight: 700,
-                        margin: 0,
-                        color: INK,
+                        color: isShopVerified ? SIGNAL : INK,
+                        background: isShopVerified ? '#ecfdf5' : PAPER,
+                        border: `1px solid ${isShopVerified ? SIGNAL : HAIRLINE}`,
+                        borderRadius: 999,
+                        padding: '7px 14px',
+                        textDecoration: 'none',
                       }}
                     >
-                      Edit Shop Profile &amp; Payouts
-                    </h2>
-                    <p style={{ margin: '4px 0 0', fontSize: 13, color: INK_MUTED }}>
-                      Changes update your storefront header, WhatsApp routing, and M-Pesa
-                      settlement details immediately.
-                    </p>
+                      {isShopVerified ? '✓ Blue Tick Verified' : 'Verification Status →'}
+                    </a>
                   </div>
 
                   {settingsMessage && (
@@ -1662,7 +1773,6 @@ export default function VendorDashboardPage() {
                           </div>
                         </div>
 
-                        {/* Sequential Status Dropdown */}
                         <div>
                           <select
                             value={currentStatus}
@@ -1689,7 +1799,6 @@ export default function VendorDashboardPage() {
                           </select>
                         </div>
 
-                        {/* Step-by-Step Fulfillment Button + WhatsApp Row */}
                         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                           {nextStep && (
                             <button
