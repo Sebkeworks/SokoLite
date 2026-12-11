@@ -82,22 +82,52 @@ export function BagCheckoutDrawer({
   }) => void;
 }) {
   const shopExtras = (activeBagShop || shops[0] || null) as ShopWithExtras | null;
-  const defaultDeliveryFee =
+  const baseFee =
     typeof shopExtras?.delivery_fee_kes === 'number' && shopExtras.delivery_fee_kes >= 0
       ? shopExtras.delivery_fee_kes
-      : 250;
+      : 200;
 
   const deliveryOptions: DeliveryOption[] = [
     { id: 'pickup', label: 'Store pickup — Free', feeKes: 0 },
     {
-      id: 'nairobi_cbd',
-      label: `Nairobi CBD & Environs — KES ${defaultDeliveryFee}`,
-      feeKes: defaultDeliveryFee,
+      id: 'cbd_environs',
+      label: `Nairobi CBD & Environs — KES ${baseFee}`,
+      feeKes: baseFee,
     },
     {
-      id: 'greater_nairobi',
-      label: `Greater Nairobi Delivery — KES ${Math.max(defaultDeliveryFee, 350)}`,
-      feeKes: Math.max(defaultDeliveryFee, 350),
+      id: 'westlands_kilimani',
+      label: `Westlands, Kilimani & Lavington — KES ${baseFee + 50}`,
+      feeKes: baseFee + 50,
+    },
+    {
+      id: 'south_industrial',
+      label: `South B, South C & Industrial Area — KES ${baseFee + 50}`,
+      feeKes: baseFee + 50,
+    },
+    {
+      id: 'thika_road_roysambu',
+      label: `Thika Road, Roysambu & Kasarani — KES ${baseFee + 100}`,
+      feeKes: baseFee + 100,
+    },
+    {
+      id: 'eastlands_buruburu',
+      label: `Eastlands, Buruburu & Donholm — KES ${baseFee + 100}`,
+      feeKes: baseFee + 100,
+    },
+    {
+      id: 'karen_ngong',
+      label: `Karen, Lang'ata & Ngong Road — KES ${baseFee + 150}`,
+      feeKes: baseFee + 150,
+    },
+    {
+      id: 'mombasa_rd_syokimau',
+      label: `Mombasa Rd, Syokimau & JKIA — KES ${baseFee + 150}`,
+      feeKes: baseFee + 150,
+    },
+    {
+      id: 'upcountry_parcel',
+      label: `Upcountry / Parcel Dispatch — KES ${baseFee + 250}`,
+      feeKes: baseFee + 250,
     },
   ];
 
