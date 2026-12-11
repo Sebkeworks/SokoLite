@@ -33,42 +33,71 @@ export async function POST(req: Request) {
     // BRANCH 1: CHECKOUT INITIATION FROM BAG (has shop_id & order_ref)
     // =========================================================================
     if (body?.shop_id && body?.order_ref && !body?.state && !body?.invoice?.state) {
-      const secretKey = process.env.INTASEND_SECRET_KEY || '';
-      const isLive = process.env.INTASEND_IS_LIVE === 'true';
-
-      if (!secretKey) {
-        return NextResponse.json(
-          { error: 'INTASEND_SECRET_KEY is not configured in Vercel.' },
-          { status: 500 }
-        );
-      }
+      const secretKey = (process.env.INTASEND_SECRET_KEY || '').trim();
+      const publishableKey = (
+        process.env.NEXT_PUBLIC_INTASEND_PUBLISHABLE_KEY ||
+        process.env.INTASEND_PUBLISHABLE_KEY ||
+        ''
+      ).trim();
 
       const orderRef = String(body.order_ref || '').trim();
       const shopId = String(body.shop_id || '').trim();
       const customerName = String(body.customer_name || 'Customer').trim();
-      const phoneE164 = toE164Kenyan(String(body.customer_phone || ''));
+      const rawPhone = String(body.customer_phone || '').trim();
+      const phoneE164 = rawPhone ? toE164Kenyan(rawPhone) : '';
+      const customerEmail = String(body.customer_email || '').trim();
       const totalKes = Number(body.total_kes || 0);
       const subtotalKes = Number(body.subtotal_kes ?? totalKes);
       const deliveryFeeKes = Number(body.delivery_fee_kes ?? 0);
       const paymentMethod =
         body.payment_method === 'intasend_card' ? 'intasend_card' : 'intasend_mpesa';
 
-      if (!orderRef || !shopId || !phoneE164 || !Number.isFinite(totalKes) || totalKes <= 0) {
+      if (!orderRef || !shopId || !Number.isFinite(totalKes) || totalKes <= 0) {
         return NextResponse.json(
           { error: 'Invalid order details or amount.' },
           { status: 400 }
         );
       }
 
-      const baseUrl = isLive
+      if (paymentMethod === 'intasend_mpesa' && !phoneE164) {
+        return NextResponse.json(
+          { error: 'A valid phone number is required for M-Pesa.' },
+          { status: 400 }
+        );
+      }
+
+      if (paymentMethod === 'intasend_card' && !customerEmail && !phoneE164) {
+        return NextResponse.json(
+          { error: 'Enter an email or phone number for card checkout.' },
+          { status: 400 }
+        );
+      }
+
+      const keyForEnvCheck = secretKey || publishableKey;
+      const isTestKey = keyForEnvCheck.includes('_test_');
+      const isLive =
+        process.env.INTASEND_IS_LIVE === 'true' ||
+        (!isTestKey && keyForEnvCheck.includes('_live_'));
+
+      const stkBaseUrl = isLive
         ? 'https://payment.intasend.com'
         : 'https://sandbox.intasend.com';
+      const checkoutBaseUrl = isTestKey
+        ? 'https://sandbox.intasend.com'
+        : 'https://payment.intasend.com';
 
       let txRef = orderRef;
       let checkoutUrl: string | null = null;
 
       if (paymentMethod === 'intasend_mpesa') {
-        const stkRes = await fetch(`${baseUrl}/api/v1/payment/mpesa-stk-push/`, {
+        if (!secretKey) {
+          return NextResponse.json(
+            { error: 'INTASEND_SECRET_KEY is not configured in Vercel.' },
+            { status: 500 }
+          );
+        }
+
+        const stkRes = await fetch(`${stkBaseUrl}/api/v1/payment/mpesa-stk-push/`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -97,22 +126,33 @@ export async function POST(req: Request) {
 
         txRef = String(stkData?.invoice?.invoice_id || stkData?.id || orderRef);
       } else {
+        if (!publishableKey) {
+          return NextResponse.json(
+            {
+              error:
+                'NEXT_PUBLIC_INTASEND_PUBLISHABLE_KEY is not configured in Vercel.',
+            },
+            { status: 500 }
+          );
+        }
+
         const origin =
           req.headers.get('origin') ||
           (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '');
 
-        const linkRes = await fetch(`${baseUrl}/api/v1/checkout/`, {
+        const linkRes = await fetch(`${checkoutBaseUrl}/api/v1/checkout/`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${secretKey}`,
+            'X-IntaSend-Public-API-Key': publishableKey,
           },
           body: JSON.stringify({
-            public_key: process.env.NEXT_PUBLIC_INTASEND_PUBLISHABLE_KEY || '',
+            public_key: publishableKey,
             amount: totalKes,
             currency: 'KES',
             api_ref: orderRef,
-            phone_number: phoneE164,
+            ...(customerEmail ? { email: customerEmail } : {}),
+            ...(phoneE164 ? { phone_number: phoneE164 } : {}),
             redirect_url: origin
               ? `${origin}/?track=${encodeURIComponent(orderRef)}`
               : undefined,
@@ -140,7 +180,7 @@ export async function POST(req: Request) {
         order_ref: orderRef,
         tx_ref: txRef,
         shop_id: shopId,
-        customer_phone: phoneE164,
+        customer_phone: phoneE164 || null,
         delivery_zone: body.delivery_zone || null,
         delivery_address: body.delivery_address || null,
         subtotal_kes: subtotalKes,
