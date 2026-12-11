@@ -133,7 +133,7 @@ export default function VendorStatusPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Correction form state
+  // Verification / correction form state
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
@@ -161,6 +161,16 @@ export default function VendorStatusPage() {
     setNewOwnerId(null);
   }
 
+  function shouldOpenEditorByDefault(record: ShopApplication): boolean {
+    const st = String(record.verification_status || "").toLowerCase();
+    const missingDocs =
+      !record.shop_photo_url &&
+      !record.owner_id_url &&
+      !record.business_reg_no &&
+      !record.kra_pin;
+    return !record.is_verified && (st === "rejected" || missingDocs);
+  }
+
   async function loadBySlug(slugParam: string) {
     setSearching(true);
     setErrorMsg(null);
@@ -183,9 +193,7 @@ export default function VendorStatusPage() {
       const typed = data as ShopApplication;
       setShop(typed);
       populateEditor(typed);
-      if (typed.verification_status === "rejected") {
-        setIsEditing(true);
-      }
+      setIsEditing(shouldOpenEditorByDefault(typed));
     } finally {
       setSearching(false);
     }
@@ -206,7 +214,9 @@ export default function VendorStatusPage() {
     setSuccessMsg(null);
     const raw = lookupInput.trim();
     if (!raw) {
-      setErrorMsg("Enter your registered email address, phone number, or shop slug.");
+      setErrorMsg(
+        "Enter your registered email address, phone number, or shop slug."
+      );
       return;
     }
 
@@ -250,7 +260,7 @@ export default function VendorStatusPage() {
 
       setShop(found);
       populateEditor(found);
-      setIsEditing(found.verification_status === "rejected");
+      setIsEditing(shouldOpenEditorByDefault(found));
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Lookup failed. Try again."
@@ -326,8 +336,11 @@ export default function VendorStatusPage() {
 
       const previousNote = (shop.admin_notes || "").trim();
       const updatedNote = previousNote
-        ? `[Seller resubmitted corrections] Previous admin note: ${previousNote}`
+        ? `[Seller submitted verification details/updates] Previous note: ${previousNote}`
         : null;
+
+      // Keep active status if already operating without the blue tick; blue tick stays off until verified
+      const preserveActive = Boolean(shop.is_active);
 
       const { error: updateErr } = await supabase
         .from("shops")
@@ -342,7 +355,7 @@ export default function VendorStatusPage() {
           owner_id_url: ownerIdUrl,
           verification_status: "pending",
           is_verified: false,
-          is_active: false,
+          is_active: preserveActive,
           admin_notes: updatedNote,
         })
         .eq("id", shop.id);
@@ -363,7 +376,7 @@ export default function VendorStatusPage() {
         owner_id_url: ownerIdUrl,
         verification_status: "pending",
         is_verified: false,
-        is_active: false,
+        is_active: preserveActive,
         admin_notes: updatedNote,
       });
 
@@ -371,11 +384,13 @@ export default function VendorStatusPage() {
       setNewOwnerId(null);
       setIsEditing(false);
       setSuccessMsg(
-        "Corrections saved! Your shop is back in Pending Review for Super Admin re-verification."
+        preserveActive
+          ? "Verification details & documents submitted! Your shop remains active without the verified blue tick while Super Admin reviews your proof."
+          : "Details & documents submitted! Your application is now in Pending Review for Super Admin verification."
       );
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Could not save corrections."
+        err instanceof Error ? err.message : "Could not save details."
       );
     } finally {
       setSavingCorrection(false);
@@ -383,6 +398,8 @@ export default function VendorStatusPage() {
   }
 
   const status = String(shop?.verification_status || "pending").toLowerCase();
+  const hasVerifiedTick = Boolean(shop?.is_verified && status === "verified");
+  const isOperatingWithoutTick = Boolean(!hasVerifiedTick && shop?.is_active);
 
   return (
     <main
@@ -442,11 +459,11 @@ export default function VendorStatusPage() {
         >
           <div>
             <h1 style={{ fontSize: 20, fontWeight: 800, margin: "0 0 4px" }}>
-              Track Shop Verification &amp; Corrections
+              Track Verification &amp; Upload Documents
             </h1>
             <p style={{ fontSize: 13, color: "#57534e", margin: 0 }}>
-              Enter the email address, phone number, or shop slug you used when
-              applying.
+              Look up your shop by email, phone number, or slug to check your
+              verified badge status or submit verification documents.
             </p>
           </div>
 
@@ -512,7 +529,7 @@ export default function VendorStatusPage() {
           )}
         </section>
 
-        {/* Application Status & Correction Card */}
+        {/* Application Status & Verification Upload Card */}
         {shop && (
           <section
             style={{
@@ -534,8 +551,36 @@ export default function VendorStatusPage() {
               }}
             >
               <div>
-                <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>
-                  {shop.name}
+                <h2
+                  style={{
+                    fontSize: 18,
+                    fontWeight: 800,
+                    margin: 0,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <span>{shop.name}</span>
+                  {hasVerifiedTick && (
+                    <span
+                      title="Verified Shop"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: 20,
+                        height: 20,
+                        borderRadius: "50%",
+                        backgroundColor: "#0284c7",
+                        color: "#ffffff",
+                        fontSize: 12,
+                        fontWeight: 800,
+                      }}
+                    >
+                      ✓
+                    </span>
+                  )}
                 </h2>
                 <div style={{ fontSize: 12, color: "#57534e", marginTop: 2 }}>
                   Storefront: <code>/s/{shop.slug}</code>
@@ -548,29 +593,58 @@ export default function VendorStatusPage() {
                   fontWeight: 800,
                   padding: "4px 10px",
                   borderRadius: 999,
-                  backgroundColor:
-                    status === "verified"
-                      ? "#ecfdf5"
-                      : status === "rejected"
-                        ? "#fef2f2"
-                        : "#fef3c7",
-                  color:
-                    status === "verified"
-                      ? "#065f46"
-                      : status === "rejected"
-                        ? "#991b1b"
-                        : "#92400e",
+                  backgroundColor: hasVerifiedTick
+                    ? "#ecfdf5"
+                    : status === "rejected"
+                      ? "#fef2f2"
+                      : "#fef3c7",
+                  color: hasVerifiedTick
+                    ? "#065f46"
+                    : status === "rejected"
+                      ? "#991b1b"
+                      : "#92400e",
                 }}
               >
-                {status === "verified"
-                  ? "VERIFIED & LIVE"
+                {hasVerifiedTick
+                  ? "VERIFIED (BLUE TICK ACTIVE)"
                   : status === "rejected"
                     ? "CORRECTION / REJECTION"
-                    : status === "suspended"
-                      ? "SUSPENDED"
-                      : "PENDING REVIEW"}
+                    : isOperatingWithoutTick
+                      ? "LIVE WITHOUT BLUE TICK"
+                      : "PENDING VERIFICATION"}
               </span>
             </div>
+
+            {/* Policy Callout for Shops Without Blue Tick */}
+            {!hasVerifiedTick && (
+              <div
+                style={{
+                  backgroundColor: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 12,
+                  padding: 12,
+                  fontSize: 12.5,
+                  color: "#334155",
+                  lineHeight: 1.45,
+                }}
+              >
+                {isOperatingWithoutTick ? (
+                  <>
+                    Your shop is <strong>operating without the verified blue tick</strong>.
+                    You can still upload your business registration, KRA PIN,
+                    storefront photo, and ID below anytime to earn your
+                    verified badge.
+                  </>
+                ) : (
+                  <>
+                    Shops without verified documents do not receive the{" "}
+                    <strong>verified blue tick</strong> until reviewed. You can
+                    upload your verification details and documents below at any
+                    time.
+                  </>
+                )}
+              </div>
+            )}
 
             {/* 3-Step Visual Progress Tracker */}
             <div
@@ -585,47 +659,44 @@ export default function VendorStatusPage() {
               }}
             >
               <div>
-                <strong style={{ color: "#059669" }}>1. Submitted</strong>
+                <strong style={{ color: "#059669" }}>1. Registered</strong>
                 <div style={{ color: "#57534e", fontSize: 11 }}>
-                  Application received
+                  Shop profile created
                 </div>
               </div>
               <div>
                 <strong
                   style={{
-                    color: status === "pending" ? "#d97706" : "#059669",
+                    color: hasVerifiedTick ? "#059669" : "#d97706",
                   }}
                 >
-                  2. Admin Vetting
+                  2. Proof &amp; Vetting
                 </strong>
                 <div style={{ color: "#57534e", fontSize: 11 }}>
-                  {status === "pending" ? "In progress" : "Reviewed"}
+                  {hasVerifiedTick ? "Documents approved" : "Upload & review"}
                 </div>
               </div>
               <div>
                 <strong
                   style={{
-                    color:
-                      status === "verified"
-                        ? "#059669"
-                        : status === "rejected"
-                          ? "#dc2626"
-                          : "#64748b",
+                    color: hasVerifiedTick
+                      ? "#0284c7"
+                      : status === "rejected"
+                        ? "#dc2626"
+                        : "#64748b",
                   }}
                 >
                   3.{" "}
-                  {status === "verified"
-                    ? "Live Store"
+                  {hasVerifiedTick
+                    ? "Blue Tick Live"
                     : status === "rejected"
-                      ? "Action Needed"
-                      : "Final Decision"}
+                      ? "Fix Needed"
+                      : "Blue Tick Pending"}
                 </strong>
                 <div style={{ color: "#57534e", fontSize: 11 }}>
-                  {status === "verified"
-                    ? "Ready for buyers"
-                    : status === "rejected"
-                      ? "Fix & resubmit below"
-                      : "Awaiting approval"}
+                  {hasVerifiedTick
+                    ? "Verified badge shown"
+                    : "No blue tick yet"}
                 </div>
               </div>
             </div>
@@ -653,40 +724,26 @@ export default function VendorStatusPage() {
               </div>
             )}
 
-            {/* Action Buttons based on status */}
-            {status === "verified" ? (
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {/* Action Buttons */}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {Boolean(shop.is_active || hasVerifiedTick) && (
                 <a
                   href={`/s/${shop.slug}`}
-                  style={{
-                    backgroundColor: "#059669",
-                    color: "#ffffff",
-                    textDecoration: "none",
-                    borderRadius: 999,
-                    padding: "10px 16px",
-                    fontSize: 13,
-                    fontWeight: 700,
-                  }}
-                >
-                  Open Live Storefront ↗
-                </a>
-                <a
-                  href="/vendor/login"
                   style={{
                     backgroundColor: "#0f172a",
                     color: "#ffffff",
                     textDecoration: "none",
                     borderRadius: 999,
-                    padding: "10px 16px",
-                    fontSize: 13,
+                    padding: "9px 16px",
+                    fontSize: 12.5,
                     fontWeight: 700,
                   }}
                 >
-                  Seller Dashboard Login →
+                  Open Storefront ↗
                 </a>
-              </div>
-            ) : (
-              <div>
+              )}
+
+              {!hasVerifiedTick && (
                 <button
                   type="button"
                   onClick={() => setIsEditing((prev) => !prev)}
@@ -702,14 +759,14 @@ export default function VendorStatusPage() {
                   }}
                 >
                   {isEditing
-                    ? "Hide Correction Form"
-                    : "✎ Edit Details / Upload Corrected Proof"}
+                    ? "Hide Verification Upload Form"
+                    : "✎ Upload Verification Details & Documents"}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
-            {/* Correction & Resubmission Form */}
-            {isEditing && status !== "verified" && (
+            {/* Verification Upload & Correction Form (shown whenever not yet verified) */}
+            {isEditing && !hasVerifiedTick && (
               <form
                 onSubmit={handleResubmitCorrection}
                 style={{
@@ -720,7 +777,7 @@ export default function VendorStatusPage() {
                 }}
               >
                 <strong style={{ fontSize: 14 }}>
-                  Update &amp; Resubmit Application Details
+                  Submit or Update Verification Details &amp; Documents
                 </strong>
 
                 <div>
@@ -787,6 +844,7 @@ export default function VendorStatusPage() {
                     <label style={labelStyle}>Business Reg / Permit No.</label>
                     <input
                       type="text"
+                      placeholder="Enter permit or reg no."
                       value={editRegNo}
                       onChange={(e) => setEditRegNo(e.target.value)}
                       style={fieldStyle}
@@ -796,6 +854,7 @@ export default function VendorStatusPage() {
                     <label style={labelStyle}>KRA PIN</label>
                     <input
                       type="text"
+                      placeholder="Enter KRA PIN"
                       value={editKraPin}
                       onChange={(e) => setEditKraPin(e.target.value)}
                       style={fieldStyle}
@@ -803,11 +862,13 @@ export default function VendorStatusPage() {
                   </div>
                 </div>
 
-                {/* Replace Storefront Photo */}
+                {/* Storefront / Stock Photo Upload */}
                 <div style={pickerBoxStyle}>
                   <label style={labelStyle}>
                     Storefront / Stock Photo{" "}
-                    {shop.shop_photo_url ? "(already uploaded — replace if needed)" : ""}
+                    {shop.shop_photo_url
+                      ? "(already uploaded — replace if needed)"
+                      : "(upload to support blue tick)"}
                   </label>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
@@ -815,7 +876,7 @@ export default function VendorStatusPage() {
                       onClick={() => shopCameraRef.current?.click()}
                       style={actionBtnStyle}
                     >
-                      📷 Take New Photo
+                      📷 Take Photo
                     </button>
                     <button
                       type="button"
@@ -846,18 +907,20 @@ export default function VendorStatusPage() {
                   />
                   <div style={{ fontSize: 12, color: "#57534e" }}>
                     {newShopPhoto
-                      ? `New photo selected: ${newShopPhoto.name}`
+                      ? `Selected photo: ${newShopPhoto.name}`
                       : shop.shop_photo_url
-                        ? "Keeping existing storefront photo unless you pick a new one"
-                        : "No storefront photo on file"}
+                        ? "Keeping existing storefront photo unless replaced"
+                        : "No storefront photo uploaded yet"}
                   </div>
                 </div>
 
-                {/* Replace Owner ID */}
+                {/* Owner ID Document Upload */}
                 <div style={pickerBoxStyle}>
                   <label style={labelStyle}>
                     Owner ID Document{" "}
-                    {shop.owner_id_url ? "(already uploaded — replace if needed)" : ""}
+                    {shop.owner_id_url
+                      ? "(already uploaded — replace if needed)"
+                      : "(upload to support blue tick)"}
                   </label>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
@@ -865,7 +928,7 @@ export default function VendorStatusPage() {
                       onClick={() => idCameraRef.current?.click()}
                       style={actionBtnStyle}
                     >
-                      📷 Take New Photo
+                      📷 Take Photo
                     </button>
                     <button
                       type="button"
@@ -896,10 +959,10 @@ export default function VendorStatusPage() {
                   />
                   <div style={{ fontSize: 12, color: "#57534e" }}>
                     {newOwnerId
-                      ? `New ID selected: ${newOwnerId.name}`
+                      ? `Selected ID: ${newOwnerId.name}`
                       : shop.owner_id_url
-                        ? "Keeping existing ID document unless you pick a new one"
-                        : "No ID document on file"}
+                        ? "Keeping existing ID document unless replaced"
+                        : "No ID document uploaded yet"}
                   </div>
                 </div>
 
@@ -918,8 +981,8 @@ export default function VendorStatusPage() {
                   }}
                 >
                   {savingCorrection
-                    ? "Saving & Resubmitting..."
-                    : "Save Corrections & Resubmit for Review"}
+                    ? "Uploading & Submitting..."
+                    : "Submit Verification Details & Documents"}
                 </button>
               </form>
             )}
