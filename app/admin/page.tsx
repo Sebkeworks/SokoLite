@@ -110,9 +110,15 @@ function buildShopOwnerWhatsAppUrl(shop: ShopRow): string | null {
   const digits = shop.phone.replace(/\D/g, '');
   let waPhone: string | null = null;
   if (digits.startsWith('254') && digits.length === 12) waPhone = digits;
-  else if ((digits.startsWith('07') || digits.startsWith('01')) && digits.length === 10) {
+  else if (
+    (digits.startsWith('07') || digits.startsWith('01')) &&
+    digits.length === 10
+  ) {
     waPhone = `254${digits.slice(1)}`;
-  } else if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
+  } else if (
+    (digits.startsWith('7') || digits.startsWith('1')) &&
+    digits.length === 9
+  ) {
     waPhone = `254${digits}`;
   }
   if (!waPhone) return null;
@@ -136,9 +142,15 @@ function buildCustomerWhatsAppUrl(order: {
   let waPhone: string | null = null;
   if (digits.startsWith('254') && digits.length === 12) {
     waPhone = digits;
-  } else if ((digits.startsWith('07') || digits.startsWith('01')) && digits.length === 10) {
+  } else if (
+    (digits.startsWith('07') || digits.startsWith('01')) &&
+    digits.length === 10
+  ) {
     waPhone = `254${digits.slice(1)}`;
-  } else if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
+  } else if (
+    (digits.startsWith('7') || digits.startsWith('1')) &&
+    digits.length === 9
+  ) {
     waPhone = `254${digits}`;
   }
 
@@ -207,9 +219,9 @@ export default function AdminDashboardPage() {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'verification'>(
-    'verification'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'orders' | 'catalog' | 'verification'
+  >('verification');
   const [shops, setShops] = useState<ShopRow[]>([]);
   const [selectedShopFilter, setSelectedShopFilter] = useState<string>('all');
   const [orders, setOrders] = useState<OrderRow[]>([]);
@@ -221,8 +233,10 @@ export default function AdminDashboardPage() {
   // Shop Verification State
   const [verificationFilter, setVerificationFilter] = useState<
     'all' | VerificationStatus
-  >('pending');
-  const [shopNotesDraft, setShopNotesDraft] = useState<Record<string, string>>({});
+  >('all');
+  const [shopNotesDraft, setShopNotesDraft] = useState<Record<string, string>>(
+    {}
+  );
   const [updatingShopId, setUpdatingShopId] = useState<string | null>(null);
 
   // New / Edit Product Form State
@@ -280,13 +294,10 @@ export default function AdminDashboardPage() {
 
     try {
       const [shopsRes, ordersRes, productsRes] = await Promise.all([
-        fetch(
-          `${base}/rest/v1/shops?select=*&order=created_at.desc`,
-          {
-            headers,
-            cache: 'no-store',
-          }
-        ),
+        fetch(`${base}/rest/v1/shops?select=*&order=created_at.desc`, {
+          headers,
+          cache: 'no-store',
+        }),
         fetch(
           `${base}/rest/v1/orders?select=*&order=created_at.desc&limit=100`,
           {
@@ -477,11 +488,71 @@ export default function AdminDashboardPage() {
       }
 
       setShops((prev) =>
-        prev.map((s) => (s.id === shop.id ? { ...s, admin_notes: notes || null } : s))
+        prev.map((s) =>
+          s.id === shop.id ? { ...s, admin_notes: notes || null } : s
+        )
       );
       setBannerMessage(`Saved internal vetting note for ${shop.name}.`);
     } catch {
       setBannerMessage('Network error saving note.');
+    } finally {
+      setUpdatingShopId(null);
+    }
+  };
+
+  const handleDeleteShop = async (shop: ShopRow) => {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    const confirmed = window.confirm(
+      `Permanently delete "${shop.name}"? Linked products and orders will be detached first. This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setUpdatingShopId(shop.id);
+    setBannerMessage('');
+
+    const base = SUPABASE_URL.replace(/\/$/, '');
+    const headers = {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      Prefer: 'return=minimal',
+    };
+
+    try {
+      // Detach linked products & orders so foreign key constraints don't block deletion
+      await Promise.all([
+        fetch(`${base}/rest/v1/products?shop_id=eq.${shop.id}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ shop_id: null }),
+        }),
+        fetch(`${base}/rest/v1/orders?shop_id=eq.${shop.id}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ shop_id: null }),
+        }),
+      ]);
+
+      const delRes = await fetch(`${base}/rest/v1/shops?id=eq.${shop.id}`, {
+        method: 'DELETE',
+        headers,
+      });
+
+      if (!delRes.ok) {
+        const errText = await delRes.text();
+        setBannerMessage(
+          `Could not delete ${shop.name}: ${errText.slice(0, 140)}`
+        );
+        return;
+      }
+
+      setShops((prev) => prev.filter((s) => s.id !== shop.id));
+      if (selectedShopFilter === shop.id) {
+        setSelectedShopFilter('all');
+      }
+      setBannerMessage(`Deleted shop "${shop.name}".`);
+    } catch {
+      setBannerMessage('Network error deleting shop.');
     } finally {
       setUpdatingShopId(null);
     }
@@ -780,7 +851,8 @@ export default function AdminDashboardPage() {
             Soko<span style={{ color: SIGNAL }}>Lite</span> Super Admin
           </div>
           <p style={{ fontSize: 13, color: INK_MUTED, margin: '0 0 16px' }}>
-            Enter your admin passcode to verify shops, manage orders &amp; inventory.
+            Enter your admin passcode to verify shops, manage orders &amp;
+            inventory.
           </p>
           <input
             type="password"
@@ -858,7 +930,8 @@ export default function AdminDashboardPage() {
               Soko<span style={{ color: SIGNAL }}>Lite</span> Super Admin
             </div>
             <div style={{ fontSize: 12, color: INK_MUTED }}>
-              Shop Legitimacy Vetting, Anti-Counterfeit Control &amp; Live Orders
+              Shop Legitimacy Vetting, Anti-Counterfeit Control &amp; Live
+              Orders
             </div>
           </div>
 
@@ -879,7 +952,7 @@ export default function AdminDashboardPage() {
               {isLoading ? 'Refreshing...' : '↻ Refresh'}
             </button>
             <a
-              href="/admin/shops"
+              href="/vendor/signup"
               style={{
                 background: SURFACE,
                 color: INK,
@@ -891,7 +964,7 @@ export default function AdminDashboardPage() {
                 fontWeight: 700,
               }}
             >
-              + Shops ({shops.length})
+              Seller Signup ↗
             </a>
             <a
               href="/"
@@ -1051,6 +1124,7 @@ export default function AdminDashboardPage() {
             >
               {(
                 [
+                  { id: 'all', label: `All Shops (${shops.length})` },
                   {
                     id: 'pending',
                     label: `Pending Review (${verificationCounts.pending})`,
@@ -1067,7 +1141,6 @@ export default function AdminDashboardPage() {
                     id: 'suspended',
                     label: `Suspended (${verificationCounts.suspended})`,
                   },
-                  { id: 'all', label: `All Signups (${shops.length})` },
                 ] as const
               ).map((pill) => {
                 const active = verificationFilter === pill.id;
@@ -1326,7 +1399,9 @@ export default function AdminDashboardPage() {
                               Shopfront Photo ↗
                             </a>
                           ) : (
-                            <span style={{ color: INK_MUTED }}>No shop photo</span>
+                            <span style={{ color: INK_MUTED }}>
+                              No shop photo
+                            </span>
                           )}
                           {shop.owner_id_url ? (
                             <a
@@ -1355,7 +1430,8 @@ export default function AdminDashboardPage() {
                           color: INK_MUTED,
                         }}
                       >
-                        Internal Vetting / Anti-Counterfeit Notes (required to reject or suspend)
+                        Internal Vetting / Anti-Counterfeit Notes (required to
+                        reject or suspend)
                       </label>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <input
@@ -1389,103 +1465,134 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Approve / Reject / Suspend Action Buttons */}
+                    {/* Approve / Reject / Suspend / Delete Action Buttons */}
                     <div
                       style={{
                         display: 'flex',
                         gap: 8,
                         flexWrap: 'wrap',
-                        paddingTop: 4,
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingTop: 6,
                         borderTop: `1px solid ${HAIRLINE}`,
                       }}
                     >
-                      {status !== 'verified' && (
-                        <button
-                          type="button"
-                          disabled={updatingShopId === shop.id}
-                          onClick={() =>
-                            void handleShopVerificationAction(shop, 'verified')
-                          }
-                          style={{
-                            background: SIGNAL,
-                            color: '#ffffff',
-                            border: 'none',
-                            borderRadius: 999,
-                            padding: '8px 16px',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          ✓ Approve &amp; Verify Legit Shop
-                        </button>
-                      )}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {status !== 'verified' && (
+                          <button
+                            type="button"
+                            disabled={updatingShopId === shop.id}
+                            onClick={() =>
+                              void handleShopVerificationAction(
+                                shop,
+                                'verified'
+                              )
+                            }
+                            style={{
+                              background: SIGNAL,
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: 999,
+                              padding: '8px 16px',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ✓ Approve &amp; Verify Legit Shop
+                          </button>
+                        )}
 
-                      {status !== 'rejected' && (
-                        <button
-                          type="button"
-                          disabled={updatingShopId === shop.id}
-                          onClick={() =>
-                            void handleShopVerificationAction(shop, 'rejected')
-                          }
-                          style={{
-                            background: '#fef2f2',
-                            color: '#b91c1c',
-                            border: '1px solid #fecaca',
-                            borderRadius: 999,
-                            padding: '8px 16px',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          ✕ Reject / Flag Counterfeit
-                        </button>
-                      )}
+                        {status !== 'rejected' && (
+                          <button
+                            type="button"
+                            disabled={updatingShopId === shop.id}
+                            onClick={() =>
+                              void handleShopVerificationAction(
+                                shop,
+                                'rejected'
+                              )
+                            }
+                            style={{
+                              background: '#fef2f2',
+                              color: '#b91c1c',
+                              border: '1px solid #fecaca',
+                              borderRadius: 999,
+                              padding: '8px 16px',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ✕ Reject / Flag Counterfeit
+                          </button>
+                        )}
 
-                      {status === 'verified' && (
-                        <button
-                          type="button"
-                          disabled={updatingShopId === shop.id}
-                          onClick={() =>
-                            void handleShopVerificationAction(shop, 'suspended')
-                          }
-                          style={{
-                            background: PAPER,
-                            color: '#92400e',
-                            border: '1px solid #fde68a',
-                            borderRadius: 999,
-                            padding: '8px 16px',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Suspend Storefront
-                        </button>
-                      )}
+                        {status === 'verified' && (
+                          <button
+                            type="button"
+                            disabled={updatingShopId === shop.id}
+                            onClick={() =>
+                              void handleShopVerificationAction(
+                                shop,
+                                'suspended'
+                              )
+                            }
+                            style={{
+                              background: PAPER,
+                              color: '#92400e',
+                              border: '1px solid #fde68a',
+                              borderRadius: 999,
+                              padding: '8px 16px',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Suspend Storefront
+                          </button>
+                        )}
 
-                      {(status === 'rejected' || status === 'suspended') && (
-                        <button
-                          type="button"
-                          disabled={updatingShopId === shop.id}
-                          onClick={() =>
-                            void handleShopVerificationAction(shop, 'pending')
-                          }
-                          style={{
-                            background: PAPER,
-                            color: INK,
-                            border: `1px solid ${HAIRLINE}`,
-                            borderRadius: 999,
-                            padding: '8px 14px',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Move to Pending Review
-                        </button>
-                      )}
+                        {(status === 'rejected' || status === 'suspended') && (
+                          <button
+                            type="button"
+                            disabled={updatingShopId === shop.id}
+                            onClick={() =>
+                              void handleShopVerificationAction(shop, 'pending')
+                            }
+                            style={{
+                              background: PAPER,
+                              color: INK,
+                              border: `1px solid ${HAIRLINE}`,
+                              borderRadius: 999,
+                              padding: '8px 14px',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Move to Pending Review
+                          </button>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={updatingShopId === shop.id}
+                        onClick={() => void handleDeleteShop(shop)}
+                        style={{
+                          background: '#ffffff',
+                          color: '#dc2626',
+                          border: '1px solid #fecaca',
+                          borderRadius: 999,
+                          padding: '8px 14px',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Delete Shop
+                      </button>
                     </div>
                   </div>
                 );
@@ -1571,9 +1678,11 @@ export default function AdminDashboardPage() {
               </div>
             ) : (
               filteredOrders.map((order) => {
-                const isPaidOrBeyond = ['paid', 'dispatched', 'delivered'].includes(
-                  order.status
-                );
+                const isPaidOrBeyond = [
+                  'paid',
+                  'dispatched',
+                  'delivered',
+                ].includes(order.status);
                 const itemsList: OrderItem[] = Array.isArray(order.items)
                   ? order.items
                   : [];
@@ -1802,14 +1911,17 @@ export default function AdminDashboardPage() {
                         }}
                       >
                         <span>
-                          Total: KES {Number(order.total_kes || 0).toLocaleString()}
+                          Total: KES{' '}
+                          {Number(order.total_kes || 0).toLocaleString()}
                         </span>
                         {order.merchant_payout_kes != null && (
                           <span style={{ color: '#065f46', fontSize: 12 }}>
                             Shop Payout: KES{' '}
                             {Number(order.merchant_payout_kes).toLocaleString()}
                             {order.platform_fee_kes != null
-                              ? ` (Fee: KES ${Number(order.platform_fee_kes).toLocaleString()})`
+                              ? ` (Fee: KES ${Number(
+                                  order.platform_fee_kes
+                                ).toLocaleString()})`
                               : ''}
                           </span>
                         )}
