@@ -134,7 +134,6 @@ export async function POST(req: Request) {
       order_ref: orderRef,
       tx_ref: txRef,
       shop_id: shopId,
-      customer_name: customerName,
       customer_phone: phoneE164,
       delivery_zone: body.delivery_zone || null,
       delivery_address: body.delivery_address || null,
