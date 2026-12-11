@@ -11,7 +11,7 @@ export const revalidate = 30;
 export default async function HomePage() {
   const { data: shops } = await supabase
     .from('shops')
-    .select('id, slug, name, phone, pickup_location')
+    .select('id, slug, name, phone, pickup_location, is_verified, verification_status')
     .eq('is_active', true)
     .order('created_at', { ascending: true });
 
