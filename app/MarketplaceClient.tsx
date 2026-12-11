@@ -850,26 +850,34 @@ export default function MarketplaceClient({
     });
   };
 
-  const reorderFromHistory = (order: TrackedOrder) => {
+    const reorderFromHistory = (order: TrackedOrder) => {
     if (!Array.isArray(order.items)) return;
     let addedCount = 0;
+
     for (const rawItem of order.items) {
-      const itemId = String(rawItem?.id || rawItem?.product_id || '');
-      const matched = itemId ? productMap.get(itemId) : null;
+      const targetName = String(rawItem?.name || '').trim().toLowerCase();
+      if (!targetName) continue;
+
+      const matched = products.find(
+        (p) => p.name.trim().toLowerCase() === targetName
+      );
+
       if (matched && matched.in_stock) {
-        const qty = Math.max(1, Number(rawItem?.quantity || 1));
+        const qty = Math.max(1, Number(rawItem?.quantity ?? rawItem?.qty ?? 1));
         for (let i = 0; i < qty; i += 1) {
           addToCart(matched);
         }
         addedCount += 1;
       }
     }
+
     if (addedCount > 0) {
       setIsCheckoutOpen(true);
     } else {
       setTrackingError('Items from that order are no longer in stock.');
     }
   };
+
 
   const updateQuantity = (productId: string, delta: number) => {
     setCart((prev) => {
