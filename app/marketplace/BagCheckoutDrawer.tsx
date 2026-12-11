@@ -316,7 +316,7 @@ export function BagCheckoutDrawer({
         unit_price_kes: Number(item.product.price_kes),
       }));
 
-      const res = await fetch('/api/checkout/intasend', {
+      const res = await fetch('/api/webhooks/intasend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -345,7 +345,7 @@ export function BagCheckoutDrawer({
         data = rawText ? JSON.parse(rawText) : {};
       } catch {
         setCheckoutError(
-          `Server returned unexpected response (${res.status}). Check /api/checkout/intasend.`
+          `Server returned unexpected response (${res.status}). Check /api/webhooks/intasend.`
         );
         setSubmitting(false);
         return;
