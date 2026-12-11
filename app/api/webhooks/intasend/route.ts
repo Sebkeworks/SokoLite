@@ -3,6 +3,14 @@ import { createClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
 
+function toE164Kenyan(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (/^254[17]\d{8}$/.test(digits)) return digits;
+  if (/^0[17]\d{8}$/.test(digits)) return '254' + digits.slice(1);
+  if (/^[17]\d{8}$/.test(digits)) return '254' + digits;
+  return digits;
+}
+
 export async function POST(req: Request) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -11,6 +19,9 @@ export async function POST(req: Request) {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
       '';
 
+    const secretKey = process.env.INTASEND_SECRET_KEY || '';
+    const isLive = process.env.INTASEND_IS_LIVE === 'true';
+
     if (!supabaseUrl || !supabaseKey) {
       return NextResponse.json(
         { error: 'Supabase environment variables are missing.' },
@@ -18,114 +29,137 @@ export async function POST(req: Request) {
       );
     }
 
-    const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
-    const payload = await req.json();
-
-    if (process.env.INTASEND_WEBHOOK_CHALLENGE) {
-      const incomingChallenge = String(payload?.challenge ?? '');
-      if (incomingChallenge !== process.env.INTASEND_WEBHOOK_CHALLENGE) {
-        return NextResponse.json(
-          { error: 'Invalid webhook challenge.' },
-          { status: 401 }
-        );
-      }
-    }
-
-    const state = String(
-      payload?.state ?? payload?.invoice?.state ?? ''
-    ).toUpperCase();
-
-    const apiRef = String(
-      payload?.api_ref ?? payload?.invoice?.api_ref ?? ''
-    ).trim();
-
-    const invoiceId = String(
-      payload?.invoice_id ?? payload?.invoice?.invoice_id ?? payload?.id ?? ''
-    ).trim();
-
-    const receipt = String(
-      payload?.mpesa_reference ??
-        payload?.invoice?.mpesa_reference ??
-        payload?.provider_reference ??
-        invoiceId ??
-        ''
-    ).trim();
-
-    const rawValue = payload?.value ?? payload?.invoice?.value ?? 0;
-    const paidAmount = Number(rawValue);
-
-    if (!apiRef && !invoiceId) {
-      return NextResponse.json({ received: true, ignored: 'missing reference' });
-    }
-
-    const { data: order, error: fetchError } = await supabaseAdmin
-      .from('orders')
-      .select('id, order_ref, tx_ref, status, total_kes, mpesa_receipt')
-      .or(
-        [
-          apiRef ? `order_ref.eq.${apiRef}` : '',
-          apiRef ? `tx_ref.eq.${apiRef}` : '',
-          invoiceId ? `tx_ref.eq.${invoiceId}` : '',
-        ]
-          .filter(Boolean)
-          .join(',')
-      )
-      .limit(1)
-      .maybeSingle();
-
-    if (fetchError || !order) {
-      return NextResponse.json({ received: true, matched: false });
-    }
-
-    if (state === 'FAILED' || state === 'CANCELED' || state === 'CANCELLED') {
-      if (order.status !== 'paid') {
-        await supabaseAdmin
-          .from('orders')
-          .update({
-            status: state === 'FAILED' ? 'failed' : 'cancelled',
-          })
-          .eq('id', order.id);
-      }
-      return NextResponse.json({ received: true, state });
-    }
-
-    if (state !== 'COMPLETE') {
-      return NextResponse.json({ received: true, state });
-    }
-
-    if (order.status === 'paid') {
-      return NextResponse.json({ received: true, already_paid: true });
-    }
-
-    if (
-      Number.isFinite(paidAmount) &&
-      paidAmount > 0 &&
-      Number(order.total_kes) > 0 &&
-      paidAmount < Number(order.total_kes)
-    ) {
+    if (!secretKey) {
       return NextResponse.json(
-        { error: 'Paid amount is less than order total.' },
+        { error: 'INTASEND_SECRET_KEY is not configured in Vercel.' },
+        { status: 500 }
+      );
+    }
+
+    const body = await req.json();
+    const orderRef = String(body.order_ref || '').trim();
+    const shopId = String(body.shop_id || '').trim();
+    const customerName = String(body.customer_name || 'Customer').trim();
+    const phoneE164 = toE164Kenyan(String(body.customer_phone || ''));
+    const totalKes = Number(body.total_kes || 0);
+    const subtotalKes = Number(body.subtotal_kes ?? totalKes);
+    const deliveryFeeKes = Number(body.delivery_fee_kes ?? 0);
+    const paymentMethod =
+      body.payment_method === 'intasend_card' ? 'intasend_card' : 'intasend_mpesa';
+
+    if (!orderRef || !shopId || !phoneE164 || !Number.isFinite(totalKes) || totalKes <= 0) {
+      return NextResponse.json(
+        { error: 'Invalid order details or amount.' },
         { status: 400 }
       );
     }
 
-    await supabaseAdmin
-      .from('orders')
-      .update({
-        status: 'paid',
-        mpesa_receipt: receipt || order.mpesa_receipt || order.order_ref,
-      })
-      .eq('id', order.id);
+    const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
+
+    const baseUrl = isLive
+      ? 'https://payment.intasend.com'
+      : 'https://sandbox.intasend.com';
+
+    let txRef = orderRef;
+    let checkoutUrl: string | null = null;
+
+    if (paymentMethod === 'intasend_mpesa') {
+      const stkRes = await fetch(`${baseUrl}/api/v1/payment/mpesa-stk-push/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${secretKey}`,
+        },
+        body: JSON.stringify({
+          amount: totalKes,
+          phone_number: phoneE164,
+          api_ref: orderRef,
+          name: customerName,
+        }),
+      });
+
+      const stkData = await stkRes.json().catch(() => ({}));
+      if (!stkRes.ok) {
+        return NextResponse.json(
+          {
+            error:
+              stkData?.detail ||
+              stkData?.error ||
+              `IntaSend STK push failed (${stkRes.status}).`,
+          },
+          { status: 502 }
+        );
+      }
+
+      txRef = String(stkData?.invoice?.invoice_id || stkData?.id || orderRef);
+    } else {
+      const origin =
+        req.headers.get('origin') ||
+        (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '');
+
+      const linkRes = await fetch(`${baseUrl}/api/v1/checkout/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${secretKey}`,
+        },
+        body: JSON.stringify({
+          public_key: process.env.NEXT_PUBLIC_INTASEND_PUBLISHABLE_KEY || '',
+          amount: totalKes,
+          currency: 'KES',
+          api_ref: orderRef,
+          phone_number: phoneE164,
+          redirect_url: origin ? `${origin}/?track=${encodeURIComponent(orderRef)}` : undefined,
+        }),
+      });
+
+      const linkData = await linkRes.json().catch(() => ({}));
+      if (!linkRes.ok || !linkData?.url) {
+        return NextResponse.json(
+          {
+            error:
+              linkData?.detail ||
+              linkData?.error ||
+              `Could not create card checkout link (${linkRes.status}).`,
+          },
+          { status: 502 }
+        );
+      }
+
+      txRef = String(linkData?.id || orderRef);
+      checkoutUrl = String(linkData.url);
+    }
+
+    const { error: insertError } = await supabaseAdmin.from('orders').insert({
+      order_ref: orderRef,
+      tx_ref: txRef,
+      shop_id: shopId,
+      customer_name: customerName,
+      customer_phone: phoneE164,
+      delivery_zone: body.delivery_zone || null,
+      delivery_address: body.delivery_address || null,
+      subtotal_kes: subtotalKes,
+      delivery_fee_kes: deliveryFeeKes,
+      total_kes: totalKes,
+      payment_method: paymentMethod,
+      status: paymentMethod === 'intasend_card' ? 'card_initiated' : 'stk_sent',
+      items: body.items || null,
+    });
+
+    if (insertError) {
+      return NextResponse.json(
+        { error: `Failed to save order: ${insertError.message}` },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
-      received: true,
-      order_ref: order.order_ref,
-      status: 'paid',
+      order_ref: orderRef,
+      tx_ref: txRef,
+      checkout_url: checkoutUrl,
     });
-  } catch {
-    return NextResponse.json(
-      { error: 'Webhook processing error.' },
-      { status: 500 }
-    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Checkout error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
