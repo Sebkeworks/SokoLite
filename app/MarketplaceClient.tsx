@@ -34,8 +34,6 @@ type MarketplaceShop = Shop & {
   verification_status?: string | null;
 };
 
-type ActiveTab = 'shop' | 'vendors' | 'orders' | 'sell';
-
 type SavedBuyerDelivery = {
   phone: string;
   zone: string;
@@ -91,60 +89,11 @@ async function checkEmailAccountStatus(email: string): Promise<{
   };
 }
 
-function NavIcon({ tab }: { tab: ActiveTab }) {
-  const props = {
-    width: 18,
-    height: 18,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    'aria-hidden': true,
-  };
-
-  if (tab === 'shop') {
-    return (
-      <svg {...props}>
-        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-      </svg>
-    );
-  }
-  if (tab === 'vendors') {
-    return (
-      <svg {...props}>
-        <path d="M3 9l1.5-5h15L21 9" />
-        <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
-        <path d="M5 12v8h14v-8" />
-      </svg>
-    );
-  }
-  if (tab === 'orders') {
-    return (
-      <svg {...props}>
-        <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />
-        <path d="M3.3 7.3L12 12l8.7-4.7" />
-        <path d="M12 22V12" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...props}>
-      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-      <line x1="7" y1="7" x2="7.01" y2="7" />
-    </svg>
-  );
-}
-
 function HamburgerIcon({ open }: { open: boolean }) {
   return (
     <svg
-      width="19"
-      height="19"
+      width="18"
+      height="18"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -172,8 +121,8 @@ function HamburgerIcon({ open }: { open: boolean }) {
 function SearchHeaderIcon() {
   return (
     <svg
-      width="19"
-      height="19"
+      width="17"
+      height="17"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -188,11 +137,31 @@ function SearchHeaderIcon() {
   );
 }
 
+function OrdersTrackIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />
+      <path d="M3.3 7.3L12 12l8.7-4.7" />
+      <path d="M12 22V12" />
+    </svg>
+  );
+}
+
 function CartHeaderIcon() {
   return (
     <svg
-      width="20"
-      height="20"
+      width="17"
+      height="17"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -211,8 +180,8 @@ function CartHeaderIcon() {
 function UserProfileIcon() {
   return (
     <svg
-      width="18"
-      height="18"
+      width="17"
+      height="17"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -240,9 +209,10 @@ export default function MarketplaceClient({
   >(null);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('shop');
+  const [showingVendors, setShowingVendors] = useState(false);
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
@@ -751,7 +721,7 @@ export default function MarketplaceClient({
       const trackParam = params.get('track') || params.get('card_ref');
       if (trackParam) {
         setTrackRefInput(trackParam);
-        setActiveTab('orders');
+        setShowingVendors(false);
         setIsTrackOpen(true);
         void lookupOrderByRef(trackParam);
       }
@@ -850,7 +820,7 @@ export default function MarketplaceClient({
     });
   };
 
-    const reorderFromHistory = (order: TrackedOrder) => {
+  const reorderFromHistory = (order: TrackedOrder) => {
     if (!Array.isArray(order.items)) return;
     let addedCount = 0;
 
@@ -877,7 +847,6 @@ export default function MarketplaceClient({
       setTrackingError('Items from that order are no longer in stock.');
     }
   };
-
 
   const updateQuantity = (productId: string, delta: number) => {
     setCart((prev) => {
@@ -933,7 +902,7 @@ export default function MarketplaceClient({
     setSelectedShopId(shopId);
     setSelectedCategory('All');
     setSearchQuery('');
-    setActiveTab('shop');
+    setShowingVendors(false);
   };
 
   const resolveSellerOrdersDestination = async () => {
@@ -990,7 +959,7 @@ export default function MarketplaceClient({
       return;
     }
 
-    setActiveTab('orders');
+    setShowingVendors(false);
     setIsTrackOpen(true);
     setTrackingError('');
     if (buyerUser?.phone) {
@@ -1003,47 +972,13 @@ export default function MarketplaceClient({
     setActiveProductId(null);
     setIsUserMenuOpen(false);
     setIsNavMenuOpen(false);
-    setActiveTab('shop');
+    setShowingVendors(false);
     setSelectedShopId('all');
     setSelectedCategory('All');
     setSearchQuery('');
+    setIsSearchOpen(false);
     setIsTrackOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleTabClick = (tab: ActiveTab) => {
-    setActiveProductId(null);
-    setIsUserMenuOpen(false);
-    setIsNavMenuOpen(false);
-
-    if (tab === 'shop') {
-      setActiveTab('shop');
-      setSelectedShopId('all');
-      setSelectedCategory('All');
-      setSearchQuery('');
-      setIsTrackOpen(false);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    if (tab === 'vendors') {
-      setActiveTab('vendors');
-      setIsTrackOpen(false);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    if (tab === 'orders') {
-      openOrdersForCurrentRole();
-      return;
-    }
-
-    if (tab === 'sell') {
-      void (async () => {
-        const dest = await resolveSellerOrdersDestination();
-        window.location.href = dest;
-      })();
-    }
   };
 
   const handleDrawerAction = (
@@ -1053,14 +988,14 @@ export default function MarketplaceClient({
     setActiveProductId(null);
 
     if (item === 'shop') {
-      setActiveTab('shop');
+      setShowingVendors(false);
       setIsTrackOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     if (item === 'vendors') {
-      setActiveTab('vendors');
+      setShowingVendors(true);
       setIsTrackOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -1085,135 +1020,6 @@ export default function MarketplaceClient({
       setActiveInfoModal('support');
     }
   };
-
-  function renderBottomDock() {
-    if (totalItems > 0) {
-      return (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            background: INK,
-            color: SURFACE,
-            padding: '12px 18px',
-            zIndex: 35,
-          }}
-        >
-          <div
-            style={{
-              maxWidth: 640,
-              margin: '0 auto',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
-            <div>
-              <div
-                style={{
-                  fontSize: 10.5,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  color: '#94a3b8',
-                  fontWeight: 700,
-                }}
-              >
-                {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} IN BAG
-              </div>
-              <div style={{ fontSize: 16, fontWeight: 800 }}>
-                KES {subtotalKes.toLocaleString()}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsCheckoutOpen(true)}
-              style={{
-                background: AMBER,
-                color: INK,
-                border: 'none',
-                borderRadius: 999,
-                padding: '10px 20px',
-                fontSize: 13.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              View bag →
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    const tabs: Array<{ id: ActiveTab; label: string }> = buyerUser
-      ? [
-          { id: 'shop', label: 'Shop' },
-          { id: 'vendors', label: 'Vendors' },
-          { id: 'orders', label: 'My Orders' },
-        ]
-      : [
-          { id: 'shop', label: 'Shop' },
-          { id: 'vendors', label: 'Vendors' },
-          { id: 'orders', label: isSellerLoggedIn ? 'Shop Orders' : 'Orders' },
-          { id: 'sell', label: 'Sell' },
-        ];
-
-    return (
-      <nav
-        aria-label="Primary navigation"
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          background: INK,
-          borderTop: `1px solid ${HAIRLINE}`,
-          zIndex: 35,
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 640,
-            margin: '0 auto',
-            display: 'grid',
-            gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
-            padding: '8px 8px 10px',
-            textAlign: 'center',
-          }}
-        >
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => handleTabClick(tab.id)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: isActive ? AMBER : '#cbd5e1',
-                  fontSize: 11.5,
-                  fontWeight: isActive ? 700 : 500,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 3,
-                }}
-              >
-                <NavIcon tab={tab.id} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-    );
-  }
 
   if (activeProduct) {
     const seller = activeProduct.shop_id ? shopMap.get(activeProduct.shop_id) || null : null;
@@ -1261,7 +1067,7 @@ export default function MarketplaceClient({
         minHeight: '100vh',
         background: PAPER,
         color: INK,
-        padding: '14px 18px 96px',
+        padding: '12px 10px 88px',
         width: '100%',
         maxWidth: '100%',
         minWidth: 0,
@@ -1273,20 +1079,21 @@ export default function MarketplaceClient({
           maxWidth: 640,
           margin: '0 auto',
           display: 'grid',
-          gap: 12,
+          gap: 10,
           minWidth: 0,
         }}
       >
+        {/* Single Top Bar: Hamburger + Clean Logo on left; Orders + Search + Bag + Profile on right */}
         <header
           style={{
             position: 'relative',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 10,
+            gap: 6,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             <button
               type="button"
               aria-label={isNavMenuOpen ? 'Close menu' : 'Open menu'}
@@ -1296,9 +1103,9 @@ export default function MarketplaceClient({
                 setIsNavMenuOpen((prev) => !prev);
               }}
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: 11,
+                width: 34,
+                height: 34,
+                borderRadius: 10,
                 background: isNavMenuOpen ? INK : SURFACE,
                 color: isNavMenuOpen ? SURFACE : INK,
                 border: `1px solid ${HAIRLINE}`,
@@ -1328,7 +1135,7 @@ export default function MarketplaceClient({
                 minWidth: 0,
               }}
             >
-              <SokoLiteLogo subtitle="Electrical & Solar Marketplace • Nairobi" />
+              <SokoLiteLogo subtitle="" />
             </div>
           </div>
 
@@ -1336,29 +1143,67 @@ export default function MarketplaceClient({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 8,
+              gap: 5,
               flexShrink: 0,
             }}
           >
             <button
               type="button"
-              aria-label="Search products"
+              aria-label={isSellerLoggedIn ? 'Shop orders' : 'Track orders'}
               onClick={() => {
-                setActiveTab('shop');
-                window.setTimeout(() => {
-                  searchInputRef.current?.focus();
-                  searchInputRef.current?.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'center',
-                  });
-                }, 40);
+                if (isSellerLoggedIn) {
+                  openOrdersForCurrentRole();
+                  return;
+                }
+                const nextOpen = !isTrackOpen;
+                setIsTrackOpen(nextOpen);
+                setShowingVendors(false);
+                setTrackingError('');
+                if (nextOpen && buyerUser?.phone) {
+                  void loadBuyerOrders(buyerUser.phone);
+                }
               }}
               style={{
-                width: 38,
-                height: 38,
+                height: 34,
+                padding: '0 9px',
                 borderRadius: 999,
-                background: SURFACE,
-                color: INK,
+                background: isTrackOpen ? '#ecfdf5' : SURFACE,
+                color: isTrackOpen ? SIGNAL : INK,
+                border: isTrackOpen ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                cursor: 'pointer',
+                boxShadow: SHADOW,
+                fontSize: 11.5,
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <OrdersTrackIcon />
+              <span>{isSellerLoggedIn ? 'Shop' : 'Track'}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-label="Search products"
+              aria-expanded={isSearchOpen}
+              onClick={() => {
+                setShowingVendors(false);
+                setIsSearchOpen((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                  }
+                  return next;
+                });
+              }}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 999,
+                background: isSearchOpen ? INK : SURFACE,
+                color: isSearchOpen ? SURFACE : INK,
                 border: `1px solid ${HAIRLINE}`,
                 display: 'flex',
                 alignItems: 'center',
@@ -1377,14 +1222,14 @@ export default function MarketplaceClient({
                 if (totalItems > 0) {
                   setIsCheckoutOpen(true);
                 } else {
-                  setActiveTab('shop');
+                  setShowingVendors(false);
                 }
               }}
               style={{
                 position: 'relative',
-                height: 38,
-                padding: totalItems > 0 ? '0 11px' : '0',
-                width: totalItems > 0 ? 'auto' : 38,
+                height: 34,
+                padding: totalItems > 0 ? '0 9px' : '0',
+                width: totalItems > 0 ? 'auto' : 34,
                 borderRadius: 999,
                 background: totalItems > 0 ? INK : SURFACE,
                 color: totalItems > 0 ? SURFACE : INK,
@@ -1392,11 +1237,11 @@ export default function MarketplaceClient({
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
+                gap: 4,
                 cursor: 'pointer',
                 boxShadow: SHADOW,
                 fontFamily: HEAD,
-                fontSize: 12.5,
+                fontSize: 12,
                 fontWeight: 700,
               }}
             >
@@ -1414,8 +1259,8 @@ export default function MarketplaceClient({
                   setIsUserMenuOpen((prev) => !prev);
                 }}
                 style={{
-                  width: 38,
-                  height: 38,
+                  width: 34,
+                  height: 34,
                   borderRadius: 999,
                   background:
                     buyerUser || isSellerLoggedIn ? '#ecfdf5' : SURFACE,
@@ -1846,9 +1691,9 @@ export default function MarketplaceClient({
               role="menu"
               style={{
                 position: 'fixed',
-                top: 66,
-                left: 18,
-                right: 18,
+                top: 56,
+                left: 10,
+                right: 10,
                 maxWidth: 640,
                 margin: '0 auto',
                 background: INK,
@@ -1912,60 +1757,62 @@ export default function MarketplaceClient({
           )}
         </header>
 
-        {/* Retained Track Order Row */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-          }}
-        >
-          <span style={{ fontSize: 12.5, color: INK_MUTED }}>
-            {totalItems > 0
-              ? `${totalItems} ${totalItems === 1 ? 'item' : 'items'} in bag · KES ${subtotalKes.toLocaleString()}`
-              : isSellerLoggedIn && ownedShop?.name
-                ? `Managing ${ownedShop.name}`
-                : 'Ready for pickup & delivery in Nairobi'}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (isSellerLoggedIn) {
-                openOrdersForCurrentRole();
-                return;
-              }
-              const nextOpen = !isTrackOpen;
-              setIsTrackOpen(nextOpen);
-              setActiveTab(nextOpen ? 'orders' : 'shop');
-              setTrackingError('');
-              if (nextOpen && buyerUser?.phone) {
-                void loadBuyerOrders(buyerUser.phone);
-              }
-            }}
+        {/* Collapsible Search Input opened from Top Search Icon */}
+        {(isSearchOpen || searchQuery.trim().length > 0) && (
+          <div
             style={{
-              background: isTrackOpen ? '#ecfdf5' : SURFACE,
-              color: isTrackOpen ? SIGNAL : INK,
-              border: isTrackOpen ? `1.5px solid ${SIGNAL}` : `1.5px solid ${INK}`,
+              position: 'relative',
+              display: 'flex',
+              alignItems: 'center',
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
               borderRadius: 999,
-              padding: '7px 15px',
-              fontSize: 12.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
+              boxShadow: SHADOW,
+              padding: '0 14px',
             }}
           >
-            {isSellerLoggedIn
-              ? 'Shop orders →'
-              : isTrackOpen
-                ? 'Close orders'
-                : 'Track order'}
-          </button>
-        </div>
+            <input
+              ref={searchInputRef}
+              type="search"
+              placeholder={
+                activeShopFilter
+                  ? `Search ${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}...`
+                  : 'Search voltage guards, ESP32, MPPT...'
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{
+                width: '100%',
+                height: 40,
+                border: 'none',
+                background: 'transparent',
+                color: INK,
+                fontSize: 13.5,
+                outline: 'none',
+              }}
+            />
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => {
+                setSearchQuery('');
+                setIsSearchOpen(false);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: INK_MUTED,
+                fontSize: 13,
+                cursor: 'pointer',
+                paddingLeft: 6,
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
-        {activeTab === 'vendors' ? (
+        {showingVendors ? (
           <ShopsDirectoryView
             shops={shops}
             products={products}
@@ -2367,56 +2214,6 @@ export default function MarketplaceClient({
 
             <div
               style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                background: SURFACE,
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 999,
-                boxShadow: SHADOW,
-                padding: '0 18px',
-              }}
-            >
-              <input
-                ref={searchInputRef}
-                type="search"
-                placeholder={
-                  activeShopFilter
-                    ? `Search ${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}...`
-                    : 'Search voltage guards, ESP32, MPPT...'
-                }
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: 46,
-                  border: 'none',
-                  background: 'transparent',
-                  color: INK,
-                  fontSize: 14.5,
-                  outline: 'none',
-                }}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: INK_MUTED,
-                    fontSize: 13,
-                    cursor: 'pointer',
-                    paddingLeft: 8,
-                  }}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-
-            <div
-              style={{
                 display: 'flex',
                 gap: 8,
                 overflowX: 'auto',
@@ -2431,7 +2228,7 @@ export default function MarketplaceClient({
                     type="button"
                     onClick={() => {
                       setSelectedCategory(cat);
-                      setActiveTab('shop');
+                      setShowingVendors(false);
                       if (cat === 'All') setSearchQuery('');
                     }}
                     style={{
@@ -3188,7 +2985,66 @@ export default function MarketplaceClient({
         )}
       </div>
 
-      {renderBottomDock()}
+      {/* Floating Bag Bar only when items are in the bag */}
+      {totalItems > 0 && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            background: INK,
+            color: SURFACE,
+            padding: '12px 14px',
+            zIndex: 35,
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 640,
+              margin: '0 auto',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: 10.5,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: '#94a3b8',
+                  fontWeight: 700,
+                }}
+              >
+                {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} IN BAG
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>
+                KES {subtotalKes.toLocaleString()}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsCheckoutOpen(true)}
+              style={{
+                background: AMBER,
+                color: INK,
+                border: 'none',
+                borderRadius: 999,
+                padding: '10px 20px',
+                fontSize: 13.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              View bag →
+            </button>
+          </div>
+        </div>
+      )}
 
       {activeInfoModal && (
         <div
