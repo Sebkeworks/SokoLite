@@ -31,6 +31,18 @@ type DeliveryOption = {
   feeKes: number;
 };
 
+const DELIVERY_OPTIONS: DeliveryOption[] = [
+  { id: 'pickup', label: 'Store pickup — Free', feeKes: 0 },
+  { id: 'nairobi_cbd', label: 'Nairobi CBD — KES 150', feeKes: 150 },
+  { id: 'westlands_kilimani', label: 'Westlands / Kilimani / Upper Hill — KES 200', feeKes: 200 },
+  { id: 'south_industrial', label: 'South B / South C / Industrial Area — KES 200', feeKes: 200 },
+  { id: 'thika_roysambu', label: 'Thika Road / Roysambu / Kasarani — KES 250', feeKes: 250 },
+  { id: 'eastlands_buruburu', label: 'Eastlands / Buruburu / Donholm — KES 250', feeKes: 250 },
+  { id: 'karen_ngong', label: "Karen / Lang'ata / Ngong Road — KES 300", feeKes: 300 },
+  { id: 'mombasa_syokimau', label: 'Mombasa Rd / Syokimau / Kitengela — KES 350', feeKes: 350 },
+  { id: 'upcountry_parcel', label: 'Upcountry Parcel (G4S / Wells Fargo) — KES 450', feeKes: 450 },
+];
+
 function validateKenyanPhone(raw: string): string | null {
   const digits = raw.replace(/\D/g, '');
   let local10 = '';
@@ -82,54 +94,6 @@ export function BagCheckoutDrawer({
   }) => void;
 }) {
   const shopExtras = (activeBagShop || shops[0] || null) as ShopWithExtras | null;
-  const baseFee =
-    typeof shopExtras?.delivery_fee_kes === 'number' && shopExtras.delivery_fee_kes >= 0
-      ? shopExtras.delivery_fee_kes
-      : 200;
-
-  const deliveryOptions: DeliveryOption[] = [
-    { id: 'pickup', label: 'Store pickup — Free', feeKes: 0 },
-    {
-      id: 'cbd_environs',
-      label: `Nairobi CBD & Environs — KES ${baseFee}`,
-      feeKes: baseFee,
-    },
-    {
-      id: 'westlands_kilimani',
-      label: `Westlands, Kilimani & Lavington — KES ${baseFee + 50}`,
-      feeKes: baseFee + 50,
-    },
-    {
-      id: 'south_industrial',
-      label: `South B, South C & Industrial Area — KES ${baseFee + 50}`,
-      feeKes: baseFee + 50,
-    },
-    {
-      id: 'thika_road_roysambu',
-      label: `Thika Road, Roysambu & Kasarani — KES ${baseFee + 100}`,
-      feeKes: baseFee + 100,
-    },
-    {
-      id: 'eastlands_buruburu',
-      label: `Eastlands, Buruburu & Donholm — KES ${baseFee + 100}`,
-      feeKes: baseFee + 100,
-    },
-    {
-      id: 'karen_ngong',
-      label: `Karen, Lang'ata & Ngong Road — KES ${baseFee + 150}`,
-      feeKes: baseFee + 150,
-    },
-    {
-      id: 'mombasa_rd_syokimau',
-      label: `Mombasa Rd, Syokimau & JKIA — KES ${baseFee + 150}`,
-      feeKes: baseFee + 150,
-    },
-    {
-      id: 'upcountry_parcel',
-      label: `Upcountry / Parcel Dispatch — KES ${baseFee + 250}`,
-      feeKes: baseFee + 250,
-    },
-  ];
 
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>('pickup');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -151,7 +115,7 @@ export function BagCheckoutDrawer({
   const finalizedRef = useRef(false);
 
   const selectedDelivery =
-    deliveryOptions.find((d) => d.id === selectedDeliveryId) || deliveryOptions[0];
+    DELIVERY_OPTIONS.find((d) => d.id === selectedDeliveryId) || DELIVERY_OPTIONS[0];
   const deliveryFeeKes = selectedDelivery.feeKes;
   const totalKes = subtotalKes + deliveryFeeKes;
 
@@ -177,6 +141,7 @@ export function BagCheckoutDrawer({
     setPendingOrderRef(null);
     setStatusNote('');
     onClearCart();
+    onClose();
     onOrderConfirmed({
       ref: orderRef,
       shopName: overrideShopName || pendingShopName || cleanShopName,
@@ -255,7 +220,7 @@ export function BagCheckoutDrawer({
 
       if (manual) {
         setStatusNote(
-          'Still waiting for IntaSend confirmation. If you just entered your PIN, wait 3 seconds and tap again.'
+          'Still waiting for M-Pesa confirmation. If you just entered your PIN, wait 3 seconds and tap again.'
         );
       }
       return false;
@@ -269,6 +234,7 @@ export function BagCheckoutDrawer({
     }
   };
 
+  // Resume checking any pending order saved in localStorage when drawer mounts
   useEffect(() => {
     let savedRef = '';
     try {
@@ -283,18 +249,29 @@ export function BagCheckoutDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Poll every 2.5s + check immediately when user returns from M-Pesa SIM toolkit popup
   useEffect(() => {
     if (!pendingOrderRef) return;
 
     let cancelled = false;
-    const interval = window.setInterval(() => {
-      if (cancelled || finalizedRef.current) return;
-      void checkOrderPaymentStatus(pendingOrderRef, false);
-    }, 3000);
+    const poll = () => {
+      if (!cancelled && !finalizedRef.current) {
+        void checkOrderPaymentStatus(pendingOrderRef, false);
+      }
+    };
+
+    const interval = window.setInterval(poll, 2500);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') poll();
+    };
+    window.addEventListener('focus', poll);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       cancelled = true;
       window.clearInterval(interval);
+      window.removeEventListener('focus', poll);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingOrderRef]);
@@ -315,7 +292,7 @@ export function BagCheckoutDrawer({
     }
 
     if (selectedDelivery.id !== 'pickup' && !deliveryAddress.trim()) {
-      setCheckoutError('Enter your delivery landmark or building.');
+      setCheckoutError('Enter your delivery landmark, building or town.');
       return;
     }
 
@@ -705,7 +682,7 @@ export function BagCheckoutDrawer({
               cursor: 'pointer',
             }}
           >
-            {deliveryOptions.map((opt) => (
+            {DELIVERY_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
                 {opt.label}
               </option>
@@ -719,7 +696,11 @@ export function BagCheckoutDrawer({
           ) : (
             <input
               type="text"
-              placeholder="Delivery building, road or landmark"
+              placeholder={
+                selectedDelivery.id === 'upcountry_parcel'
+                  ? 'Destination town & preferred courier (G4S / Wells Fargo)'
+                  : 'Delivery building, estate or stage'
+              }
               value={deliveryAddress}
               onChange={(e) => setDeliveryAddress(e.target.value)}
               style={{
@@ -995,7 +976,7 @@ export function BagCheckoutDrawer({
             }}
           >
             <span>
-              Delivery ({selectedDelivery.id === 'pickup' ? 'Store pickup' : 'Nairobi'})
+              Delivery ({selectedDelivery.id === 'pickup' ? 'Store pickup' : selectedDelivery.label.split(' — ')[0]})
             </span>
             <strong style={{ color: SURFACE }}>
               {deliveryFeeKes === 0 ? 'Free' : `KES ${deliveryFeeKes.toLocaleString()}`}
