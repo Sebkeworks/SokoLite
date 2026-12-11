@@ -4,6 +4,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 
+type VerificationStatus = 'pending' | 'verified' | 'rejected' | 'suspended';
+
 interface ShopRow {
   id: string;
   slug: string;
@@ -12,6 +14,15 @@ interface ShopRow {
   pickup_location: string;
   commission_percent?: number;
   is_active?: boolean;
+  is_verified?: boolean;
+  verification_status?: string | null;
+  business_reg_no?: string | null;
+  kra_pin?: string | null;
+  shop_photo_url?: string | null;
+  owner_id_url?: string | null;
+  admin_notes?: string | null;
+  verified_at?: string | null;
+  created_at?: string | null;
 }
 
 interface ProductRow {
@@ -80,6 +91,35 @@ const ORDER_STATUSES = [
   { value: 'payment_failed', label: 'Failed' },
   { value: 'underpaid_flagged', label: 'Underpaid' },
 ];
+
+function normalizeShopStatus(shop: ShopRow): VerificationStatus {
+  const raw = String(shop.verification_status || '').toLowerCase();
+  if (
+    raw === 'verified' ||
+    raw === 'rejected' ||
+    raw === 'suspended' ||
+    raw === 'pending'
+  ) {
+    return raw;
+  }
+  return shop.is_active ? 'verified' : 'pending';
+}
+
+function buildShopOwnerWhatsAppUrl(shop: ShopRow): string | null {
+  if (!shop.phone) return null;
+  const digits = shop.phone.replace(/\D/g, '');
+  let waPhone: string | null = null;
+  if (digits.startsWith('254') && digits.length === 12) waPhone = digits;
+  else if ((digits.startsWith('07') || digits.startsWith('01')) && digits.length === 10) {
+    waPhone = `254${digits.slice(1)}`;
+  } else if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
+    waPhone = `254${digits}`;
+  }
+  if (!waPhone) return null;
+
+  const text = `Hi ${shop.name}, this is SokoLite Verification Team. We are reviewing your storefront application (/s/${shop.slug}) and would like to confirm your shop location (${shop.pickup_location || 'Nairobi'}) before activating your badge.`;
+  return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
+}
 
 function buildCustomerWhatsAppUrl(order: {
   order_ref: string;
@@ -167,7 +207,9 @@ export default function AdminDashboardPage() {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'verification'>(
+    'verification'
+  );
   const [shops, setShops] = useState<ShopRow[]>([]);
   const [selectedShopFilter, setSelectedShopFilter] = useState<string>('all');
   const [orders, setOrders] = useState<OrderRow[]>([]);
@@ -175,6 +217,13 @@ export default function AdminDashboardPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [bannerMessage, setBannerMessage] = useState('');
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+
+  // Shop Verification State
+  const [verificationFilter, setVerificationFilter] = useState<
+    'all' | VerificationStatus
+  >('pending');
+  const [shopNotesDraft, setShopNotesDraft] = useState<Record<string, string>>({});
+  const [updatingShopId, setUpdatingShopId] = useState<string | null>(null);
 
   // New / Edit Product Form State
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -194,6 +243,21 @@ export default function AdminDashboardPage() {
     () => new Map(shops.map((s) => [s.id, s])),
     [shops]
   );
+
+  const verificationCounts = useMemo(() => {
+    const counts = { pending: 0, verified: 0, rejected: 0, suspended: 0 };
+    for (const s of shops) {
+      counts[normalizeShopStatus(s)] += 1;
+    }
+    return counts;
+  }, [shops]);
+
+  const filteredShopsForVetting = useMemo(() => {
+    return shops.filter((s) => {
+      if (verificationFilter === 'all') return true;
+      return normalizeShopStatus(s) === verificationFilter;
+    });
+  }, [shops, verificationFilter]);
 
   useEffect(() => {
     try {
@@ -217,7 +281,7 @@ export default function AdminDashboardPage() {
     try {
       const [shopsRes, ordersRes, productsRes] = await Promise.all([
         fetch(
-          `${base}/rest/v1/shops?select=id,slug,name,phone,pickup_location,commission_percent,is_active&order=created_at.asc`,
+          `${base}/rest/v1/shops?select=*&order=created_at.desc`,
           {
             headers,
             cache: 'no-store',
@@ -244,6 +308,15 @@ export default function AdminDashboardPage() {
         if (Array.isArray(shopData)) {
           const typedShops = shopData as ShopRow[];
           setShops(typedShops);
+          setShopNotesDraft((prev) => {
+            const next = { ...prev };
+            for (const s of typedShops) {
+              if (next[s.id] === undefined) {
+                next[s.id] = s.admin_notes || '';
+              }
+            }
+            return next;
+          });
           if (typedShops.length > 0) {
             setProductShopId((prev) => prev || typedShops[0].id);
           }
@@ -292,6 +365,125 @@ export default function AdminDashboardPage() {
       }
     } else {
       setPinError('Incorrect admin passcode.');
+    }
+  };
+
+  const handleShopVerificationAction = async (
+    shop: ShopRow,
+    nextStatus: VerificationStatus
+  ) => {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    const notes = (shopNotesDraft[shop.id] ?? shop.admin_notes ?? '').trim();
+
+    if ((nextStatus === 'rejected' || nextStatus === 'suspended') && !notes) {
+      setBannerMessage(
+        `Add a quick note explaining why "${shop.name}" is being ${nextStatus} (e.g., counterfeit items, unverified location, duplicate account).`
+      );
+      return;
+    }
+
+    setUpdatingShopId(shop.id);
+    setBannerMessage('');
+
+    const isApproved = nextStatus === 'verified';
+    const patchPayload: Record<string, unknown> = {
+      verification_status: nextStatus,
+      is_verified: isApproved,
+      is_active: isApproved,
+      admin_notes: notes || null,
+      verified_at: isApproved ? new Date().toISOString() : null,
+    };
+
+    try {
+      const base = SUPABASE_URL.replace(/\/$/, '');
+      const res = await fetch(`${base}/rest/v1/shops?id=eq.${shop.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify(patchPayload),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        setBannerMessage(
+          `Could not update shop status (${res.status}): ${errText.slice(0, 140)}`
+        );
+        return;
+      }
+
+      setShops((prev) =>
+        prev.map((s) =>
+          s.id === shop.id
+            ? {
+                ...s,
+                verification_status: nextStatus,
+                is_verified: isApproved,
+                is_active: isApproved,
+                admin_notes: notes || null,
+                verified_at: isApproved ? new Date().toISOString() : null,
+              }
+            : s
+        )
+      );
+
+      if (nextStatus === 'verified') {
+        setBannerMessage(
+          `✓ ${shop.name} is now VERIFIED and live on the marketplace.`
+        );
+      } else if (nextStatus === 'rejected') {
+        setBannerMessage(
+          `✕ ${shop.name} rejected as counterfeit / unverified and hidden from buyers.`
+        );
+      } else if (nextStatus === 'suspended') {
+        setBannerMessage(
+          `⚠ ${shop.name} suspended and removed from live storefront.`
+        );
+      } else {
+        setBannerMessage(`${shop.name} moved back to Pending Review.`);
+      }
+    } catch {
+      setBannerMessage('Network error updating shop verification.');
+    } finally {
+      setUpdatingShopId(null);
+    }
+  };
+
+  const handleSaveShopNotesOnly = async (shop: ShopRow) => {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    setUpdatingShopId(shop.id);
+    setBannerMessage('');
+
+    const notes = (shopNotesDraft[shop.id] ?? '').trim();
+    try {
+      const base = SUPABASE_URL.replace(/\/$/, '');
+      const res = await fetch(`${base}/rest/v1/shops?id=eq.${shop.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({ admin_notes: notes || null }),
+      });
+
+      if (!res.ok) {
+        setBannerMessage('Failed to save admin note.');
+        return;
+      }
+
+      setShops((prev) =>
+        prev.map((s) => (s.id === shop.id ? { ...s, admin_notes: notes || null } : s))
+      );
+      setBannerMessage(`Saved internal vetting note for ${shop.name}.`);
+    } catch {
+      setBannerMessage('Network error saving note.');
+    } finally {
+      setUpdatingShopId(null);
     }
   };
 
@@ -484,7 +676,6 @@ export default function AdminDashboardPage() {
       in_stock: inStock,
     };
 
-    // Include explicit text id for new inserts since products.id is text in Supabase
     const payload = editingProductId
       ? basePayload
       : { id: `prod-${Date.now()}`, ...basePayload };
@@ -586,10 +777,10 @@ export default function AdminDashboardPage() {
               marginBottom: 4,
             }}
           >
-            Soko<span style={{ color: SIGNAL }}>Lite</span> Admin
+            Soko<span style={{ color: SIGNAL }}>Lite</span> Super Admin
           </div>
           <p style={{ fontSize: 13, color: INK_MUTED, margin: '0 0 16px' }}>
-            Enter your store passcode to manage orders &amp; inventory.
+            Enter your admin passcode to verify shops, manage orders &amp; inventory.
           </p>
           <input
             type="password"
@@ -627,7 +818,7 @@ export default function AdminDashboardPage() {
               cursor: 'pointer',
             }}
           >
-            Unlock Dashboard
+            Unlock Super Admin
           </button>
         </form>
       </div>
@@ -644,7 +835,7 @@ export default function AdminDashboardPage() {
           '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       }}
     >
-      <div style={{ maxWidth: 820, margin: '0 auto', padding: '20px 16px 80px' }}>
+      <div style={{ maxWidth: 860, margin: '0 auto', padding: '20px 16px 80px' }}>
         {/* Header */}
         <header
           style={{
@@ -664,10 +855,10 @@ export default function AdminDashboardPage() {
                 letterSpacing: '-0.03em',
               }}
             >
-              Soko<span style={{ color: SIGNAL }}>Lite</span> Admin
+              Soko<span style={{ color: SIGNAL }}>Lite</span> Super Admin
             </div>
             <div style={{ fontSize: 12, color: INK_MUTED }}>
-              Live Orders, Multi-Shop Catalog &amp; Automated Alerts
+              Shop Legitimacy Vetting, Anti-Counterfeit Control &amp; Live Orders
             </div>
           </div>
 
@@ -754,8 +945,557 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* Shop Filter Strip */}
-        {shops.length > 0 && (
+        {/* Primary Navigation Tabs */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'wrap',
+            marginBottom: 18,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab('verification')}
+            style={{
+              padding: '9px 18px',
+              borderRadius: 999,
+              border:
+                activeTab === 'verification'
+                  ? `1px solid ${INK}`
+                  : `1px solid ${HAIRLINE}`,
+              background: activeTab === 'verification' ? INK : SURFACE,
+              color: activeTab === 'verification' ? SURFACE : INK_MUTED,
+              fontSize: 12,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <span>Verify Shops ({shops.length})</span>
+            {verificationCounts.pending > 0 && (
+              <span
+                style={{
+                  background: '#f59e0b',
+                  color: INK,
+                  borderRadius: 999,
+                  padding: '1px 7px',
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                }}
+              >
+                {verificationCounts.pending} pending
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('orders')}
+            style={{
+              padding: '9px 18px',
+              borderRadius: 999,
+              border:
+                activeTab === 'orders'
+                  ? `1px solid ${INK}`
+                  : `1px solid ${HAIRLINE}`,
+              background: activeTab === 'orders' ? INK : SURFACE,
+              color: activeTab === 'orders' ? SURFACE : INK_MUTED,
+              fontSize: 12,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              cursor: 'pointer',
+            }}
+          >
+            Orders ({filteredOrders.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('catalog')}
+            style={{
+              padding: '9px 18px',
+              borderRadius: 999,
+              border:
+                activeTab === 'catalog'
+                  ? `1px solid ${INK}`
+                  : `1px solid ${HAIRLINE}`,
+              background: activeTab === 'catalog' ? INK : SURFACE,
+              color: activeTab === 'catalog' ? SURFACE : INK_MUTED,
+              fontSize: 12,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              cursor: 'pointer',
+            }}
+          >
+            Catalog ({filteredProducts.length})
+          </button>
+        </div>
+
+        {/* VERIFY SHOPS TAB */}
+        {activeTab === 'verification' && (
+          <div style={{ display: 'grid', gap: 14 }}>
+            {/* Status Filter Pills */}
+            <div
+              style={{
+                display: 'flex',
+                gap: 6,
+                flexWrap: 'wrap',
+              }}
+            >
+              {(
+                [
+                  {
+                    id: 'pending',
+                    label: `Pending Review (${verificationCounts.pending})`,
+                  },
+                  {
+                    id: 'verified',
+                    label: `Verified Live (${verificationCounts.verified})`,
+                  },
+                  {
+                    id: 'rejected',
+                    label: `Flagged / Counterfeit (${verificationCounts.rejected})`,
+                  },
+                  {
+                    id: 'suspended',
+                    label: `Suspended (${verificationCounts.suspended})`,
+                  },
+                  { id: 'all', label: `All Signups (${shops.length})` },
+                ] as const
+              ).map((pill) => {
+                const active = verificationFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setVerificationFilter(pill.id)}
+                    style={{
+                      padding: '6px 13px',
+                      borderRadius: 999,
+                      border: active
+                        ? `1.5px solid ${SIGNAL}`
+                        : `1px solid ${HAIRLINE}`,
+                      background: active ? '#ecfdf5' : SURFACE,
+                      color: active ? '#065f46' : INK_MUTED,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {filteredShopsForVetting.length === 0 ? (
+              <div
+                style={{
+                  background: SURFACE,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 16,
+                  padding: 28,
+                  textAlign: 'center',
+                  color: INK_MUTED,
+                  fontSize: 13.5,
+                }}
+              >
+                No shops in this verification queue right now.
+              </div>
+            ) : (
+              filteredShopsForVetting.map((shop) => {
+                const status = normalizeShopStatus(shop);
+                const ownerWaUrl = buildShopOwnerWhatsAppUrl(shop);
+                const shopProductCount = products.filter(
+                  (p) => p.shop_id === shop.id
+                ).length;
+
+                const badgeStyle: Record<
+                  VerificationStatus,
+                  { bg: string; fg: string; label: string }
+                > = {
+                  pending: {
+                    bg: '#fef3c7',
+                    fg: '#92400e',
+                    label: 'PENDING VETTING',
+                  },
+                  verified: {
+                    bg: '#ecfdf5',
+                    fg: '#065f46',
+                    label: 'VERIFIED & LIVE',
+                  },
+                  rejected: {
+                    bg: '#fef2f2',
+                    fg: '#991b1b',
+                    label: 'REJECTED / COUNTERFEIT',
+                  },
+                  suspended: {
+                    bg: '#f3f4f6',
+                    fg: '#374151',
+                    label: 'SUSPENDED',
+                  },
+                };
+
+                const badge = badgeStyle[status];
+
+                return (
+                  <div
+                    key={shop.id}
+                    style={{
+                      background: SURFACE,
+                      border:
+                        status === 'pending'
+                          ? '1.5px solid #f59e0b'
+                          : `1px solid ${HAIRLINE}`,
+                      borderRadius: 18,
+                      padding: 16,
+                      display: 'grid',
+                      gap: 12,
+                    }}
+                  >
+                    {/* Top Row: Shop Name + Status Badge */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        flexWrap: 'wrap',
+                        gap: 10,
+                      }}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <strong style={{ fontSize: 16, color: INK }}>
+                            {shop.name}
+                          </strong>
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 800,
+                              padding: '3px 9px',
+                              borderRadius: 999,
+                              background: badge.bg,
+                              color: badge.fg,
+                              letterSpacing: '0.04em',
+                            }}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: INK_MUTED,
+                            marginTop: 3,
+                          }}
+                        >
+                          Slug: <code>/s/{shop.slug}</code> •{' '}
+                          {shopProductCount} listed product
+                          {shopProductCount === 1 ? '' : 's'}
+                          {shop.created_at
+                            ? ` • Applied ${new Date(
+                                shop.created_at
+                              ).toLocaleDateString()}`
+                            : ''}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {shop.phone && (
+                          <a
+                            href={`tel:${shop.phone}`}
+                            style={{
+                              background: PAPER,
+                              color: INK,
+                              border: `1px solid ${HAIRLINE}`,
+                              textDecoration: 'none',
+                              borderRadius: 999,
+                              padding: '6px 12px',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Call {shop.phone}
+                          </a>
+                        )}
+                        {ownerWaUrl && (
+                          <a
+                            href={ownerWaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              background: SIGNAL,
+                              color: '#ffffff',
+                              textDecoration: 'none',
+                              borderRadius: 999,
+                              padding: '6px 12px',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                            }}
+                          >
+                            WhatsApp Owner ↗
+                          </a>
+                        )}
+                        <a
+                          href={`/s/${shop.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            background: PAPER,
+                            color: INK,
+                            border: `1px solid ${HAIRLINE}`,
+                            textDecoration: 'none',
+                            borderRadius: 999,
+                            padding: '6px 12px',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          Preview Store ↗
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Legitimacy & Location Evidence Grid */}
+                    <div
+                      style={{
+                        background: PAPER,
+                        borderRadius: 12,
+                        padding: 12,
+                        display: 'grid',
+                        gridTemplateColumns:
+                          'repeat(auto-fit, minmax(190px, 1fr))',
+                        gap: 10,
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <div>
+                        <div style={{ color: INK_MUTED, fontSize: 11 }}>
+                          Physical Pickup Location
+                        </div>
+                        <strong style={{ color: INK }}>
+                          {shop.pickup_location || 'Not provided (Risk flag)'}
+                        </strong>
+                      </div>
+                      <div>
+                        <div style={{ color: INK_MUTED, fontSize: 11 }}>
+                          Business Reg / Permit No.
+                        </div>
+                        <strong style={{ color: INK }}>
+                          {shop.business_reg_no || 'Not submitted'}
+                        </strong>
+                      </div>
+                      <div>
+                        <div style={{ color: INK_MUTED, fontSize: 11 }}>
+                          KRA PIN / Tax Ref
+                        </div>
+                        <strong style={{ color: INK }}>
+                          {shop.kra_pin || 'Not submitted'}
+                        </strong>
+                      </div>
+                      <div>
+                        <div style={{ color: INK_MUTED, fontSize: 11 }}>
+                          Proof Attachments
+                        </div>
+                        <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+                          {shop.shop_photo_url ? (
+                            <a
+                              href={shop.shop_photo_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                color: SIGNAL,
+                                fontWeight: 700,
+                                textDecoration: 'underline',
+                              }}
+                            >
+                              Shopfront Photo ↗
+                            </a>
+                          ) : (
+                            <span style={{ color: INK_MUTED }}>No shop photo</span>
+                          )}
+                          {shop.owner_id_url ? (
+                            <a
+                              href={shop.owner_id_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                color: SIGNAL,
+                                fontWeight: 700,
+                                textDecoration: 'underline',
+                              }}
+                            >
+                              Owner ID ↗
+                            </a>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Internal Anti-Counterfeit Vetting Notes */}
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <label
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          color: INK_MUTED,
+                        }}
+                      >
+                        Internal Vetting / Anti-Counterfeit Notes (required to reject or suspend)
+                      </label>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <input
+                          type="text"
+                          placeholder="e.g. Verified physical shop at Luthuli Ave / Flagged counterfeit MCBs"
+                          value={shopNotesDraft[shop.id] ?? ''}
+                          onChange={(e) =>
+                            setShopNotesDraft((prev) => ({
+                              ...prev,
+                              [shop.id]: e.target.value,
+                            }))
+                          }
+                          style={{ ...inputStyle, flex: 1, minWidth: 220 }}
+                        />
+                        <button
+                          type="button"
+                          disabled={updatingShopId === shop.id}
+                          onClick={() => void handleSaveShopNotesOnly(shop)}
+                          style={{
+                            background: PAPER,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 12,
+                            padding: '8px 14px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Save Note
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Approve / Reject / Suspend Action Buttons */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                        paddingTop: 4,
+                        borderTop: `1px solid ${HAIRLINE}`,
+                      }}
+                    >
+                      {status !== 'verified' && (
+                        <button
+                          type="button"
+                          disabled={updatingShopId === shop.id}
+                          onClick={() =>
+                            void handleShopVerificationAction(shop, 'verified')
+                          }
+                          style={{
+                            background: SIGNAL,
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: 999,
+                            padding: '8px 16px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✓ Approve &amp; Verify Legit Shop
+                        </button>
+                      )}
+
+                      {status !== 'rejected' && (
+                        <button
+                          type="button"
+                          disabled={updatingShopId === shop.id}
+                          onClick={() =>
+                            void handleShopVerificationAction(shop, 'rejected')
+                          }
+                          style={{
+                            background: '#fef2f2',
+                            color: '#b91c1c',
+                            border: '1px solid #fecaca',
+                            borderRadius: 999,
+                            padding: '8px 16px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✕ Reject / Flag Counterfeit
+                        </button>
+                      )}
+
+                      {status === 'verified' && (
+                        <button
+                          type="button"
+                          disabled={updatingShopId === shop.id}
+                          onClick={() =>
+                            void handleShopVerificationAction(shop, 'suspended')
+                          }
+                          style={{
+                            background: PAPER,
+                            color: '#92400e',
+                            border: '1px solid #fde68a',
+                            borderRadius: 999,
+                            padding: '8px 16px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Suspend Storefront
+                        </button>
+                      )}
+
+                      {(status === 'rejected' || status === 'suspended') && (
+                        <button
+                          type="button"
+                          disabled={updatingShopId === shop.id}
+                          onClick={() =>
+                            void handleShopVerificationAction(shop, 'pending')
+                          }
+                          style={{
+                            background: PAPER,
+                            color: INK,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 999,
+                            padding: '8px 14px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Move to Pending Review
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* Shop Filter Strip for Orders & Catalog */}
+        {activeTab !== 'verification' && shops.length > 0 && (
           <div
             style={{
               display: 'flex',
@@ -812,52 +1552,6 @@ export default function AdminDashboardPage() {
             })}
           </div>
         )}
-
-        {/* Navigation Tabs */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('orders')}
-            style={{
-              padding: '9px 18px',
-              borderRadius: 999,
-              border:
-                activeTab === 'orders'
-                  ? `1px solid ${INK}`
-                  : `1px solid ${HAIRLINE}`,
-              background: activeTab === 'orders' ? INK : SURFACE,
-              color: activeTab === 'orders' ? SURFACE : INK_MUTED,
-              fontSize: 12,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              cursor: 'pointer',
-            }}
-          >
-            Orders ({filteredOrders.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('catalog')}
-            style={{
-              padding: '9px 18px',
-              borderRadius: 999,
-              border:
-                activeTab === 'catalog'
-                  ? `1px solid ${INK}`
-                  : `1px solid ${HAIRLINE}`,
-              background: activeTab === 'catalog' ? INK : SURFACE,
-              color: activeTab === 'catalog' ? SURFACE : INK_MUTED,
-              fontSize: 12,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              cursor: 'pointer',
-            }}
-          >
-            Catalog ({filteredProducts.length})
-          </button>
-        </div>
 
         {/* ORDERS TAB */}
         {activeTab === 'orders' && (
@@ -1039,7 +1733,6 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Customer & Drop-off Details */}
                     <div
                       style={{
                         fontSize: 12.5,
@@ -1064,7 +1757,6 @@ export default function AdminDashboardPage() {
                       </span>
                     </div>
 
-                    {/* Items */}
                     <div
                       style={{
                         background: PAPER,
