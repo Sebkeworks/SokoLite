@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
+
+type VerificationStatus = "pending" | "verified" | "rejected" | "suspended";
 
 interface Shop {
   id: string;
@@ -16,6 +18,14 @@ interface Shop {
   pickup_location: string;
   commission_percent: number;
   is_active: boolean;
+  is_verified?: boolean | null;
+  verification_status?: string | null;
+  business_reg_no?: string | null;
+  kra_pin?: string | null;
+  shop_photo_url?: string | null;
+  owner_id_url?: string | null;
+  admin_notes?: string | null;
+  verified_at?: string | null;
   owner_email?: string | null;
   plan_type?: string | null;
   trial_ends_at?: string | null;
@@ -29,9 +39,43 @@ function daysRemaining(dateIso?: string | null): number | null {
   return Math.ceil(diff / (1000 * 60 * 60 * 24));
 }
 
+function getVerificationStatus(shop: Shop): VerificationStatus {
+  const raw = String(shop.verification_status || "").toLowerCase();
+  if (
+    raw === "pending" ||
+    raw === "verified" ||
+    raw === "rejected" ||
+    raw === "suspended"
+  ) {
+    return raw;
+  }
+  return shop.is_active ? "verified" : "pending";
+}
+
+function buildOwnerWhatsAppUrl(shop: Shop): string | null {
+  if (!shop.phone) return null;
+  const digits = shop.phone.replace(/\D/g, "");
+  let waPhone: string | null = null;
+  if (digits.startsWith("254") && digits.length === 12) waPhone = digits;
+  else if ((digits.startsWith("07") || digits.startsWith("01")) && digits.length === 10) {
+    waPhone = `254${digits.slice(1)}`;
+  } else if ((digits.startsWith("7") || digits.startsWith("1")) && digits.length === 9) {
+    waPhone = `254${digits}`;
+  }
+  if (!waPhone) return null;
+
+  const msg = `Hi ${shop.name}, SokoLite Verification here. We are vetting your shop (${shop.pickup_location || "Nairobi"}) before approving your storefront badge and live listings.`;
+  return `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
+}
+
 export default function AdminShopsPage() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [loadingShops, setLoadingShops] = useState(true);
+  const [queueFilter, setQueueFilter] = useState<"all" | VerificationStatus>(
+    "all"
+  );
+  const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
+  const [savingShopId, setSavingShopId] = useState<string | null>(null);
 
   // Existing Shop Login Provisioning State
   const [assignShopId, setAssignShopId] = useState<string | null>(null);
@@ -42,20 +86,119 @@ export default function AdminShopsPage() {
 
   async function loadShops() {
     setLoadingShops(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("shops")
-      .select(
-        "id, slug, name, phone, pickup_location, commission_percent, is_active, owner_email, plan_type, trial_ends_at, subscription_ends_at, monthly_fee_kes"
-      )
+      .select("*")
       .order("created_at", { ascending: false });
 
-    setShops((data as Shop[]) || []);
+    if (error) {
+      setAssignMsg("Error loading shops: " + error.message);
+      setLoadingShops(false);
+      return;
+    }
+
+    const list = (data as Shop[]) || [];
+    setShops(list);
+    setNotesDraft((prev) => {
+      const next = { ...prev };
+      for (const s of list) {
+        if (next[s.id] === undefined) {
+          next[s.id] = s.admin_notes || "";
+        }
+      }
+      return next;
+    });
     setLoadingShops(false);
   }
 
   useEffect(() => {
-    loadShops();
+    void loadShops();
   }, []);
+
+  const counts = useMemo(() => {
+    const map = { pending: 0, verified: 0, rejected: 0, suspended: 0 };
+    for (const s of shops) {
+      map[getVerificationStatus(s)] += 1;
+    }
+    return map;
+  }, [shops]);
+
+  const visibleShops = useMemo(() => {
+    if (queueFilter === "all") return shops;
+    return shops.filter((s) => getVerificationStatus(s) === queueFilter);
+  }, [shops, queueFilter]);
+
+  async function handleVerificationDecision(
+    shop: Shop,
+    decision: VerificationStatus
+  ) {
+    setAssignMsg(null);
+    const note = (notesDraft[shop.id] ?? shop.admin_notes ?? "").trim();
+
+    if ((decision === "rejected" || decision === "suspended") && !note) {
+      setAssignMsg(
+        `Please enter a vetting note before marking ${shop.name} as ${
+          decision === "rejected" ? "Counterfeit / Rejected" : "Suspended"
+        }.`
+      );
+      return;
+    }
+
+    setSavingShopId(shop.id);
+    const approved = decision === "verified";
+
+    const payload: Record<string, unknown> = {
+      verification_status: decision,
+      is_verified: approved,
+      is_active: approved,
+      admin_notes: note || null,
+      verified_at: approved ? new Date().toISOString() : null,
+    };
+
+    const { error } = await supabase
+      .from("shops")
+      .update(payload)
+      .eq("id", shop.id);
+
+    setSavingShopId(null);
+
+    if (error) {
+      setAssignMsg("Error updating verification: " + error.message);
+      return;
+    }
+
+    if (decision === "verified") {
+      setAssignMsg(`${shop.name} is VERIFIED and live on the marketplace.`);
+    } else if (decision === "rejected") {
+      setAssignMsg(
+        `${shop.name} flagged as Counterfeit / Rejected and hidden from buyers.`
+      );
+    } else if (decision === "suspended") {
+      setAssignMsg(`${shop.name} suspended and removed from active storefront.`);
+    } else {
+      setAssignMsg(`${shop.name} moved to Pending review.`);
+    }
+
+    await loadShops();
+  }
+
+  async function handleSaveNote(shop: Shop) {
+    setAssignMsg(null);
+    setSavingShopId(shop.id);
+    const note = (notesDraft[shop.id] ?? "").trim();
+    const { error } = await supabase
+      .from("shops")
+      .update({ admin_notes: note || null })
+      .eq("id", shop.id);
+    setSavingShopId(null);
+
+    if (error) {
+      setAssignMsg("Error saving note: " + error.message);
+      return;
+    }
+    setAssignMsg(`Saved vetting note for ${shop.name}.`);
+    await loadShops();
+  }
 
   async function handlePlanAction(
     shop: Shop,
@@ -102,7 +245,7 @@ export default function AdminShopsPage() {
         `${shop.name} is now ${!shop.is_active ? "Active" : "Paused"}.`
       );
     }
-    loadShops();
+    await loadShops();
   }
 
   async function handleAssignExistingShopLogin(e: React.FormEvent, shop: Shop) {
@@ -135,7 +278,7 @@ export default function AdminShopsPage() {
     setAssignShopId(null);
     setAssignEmail("");
     setAssignPassword("");
-    loadShops();
+    await loadShops();
   }
 
   const inputStyle: React.CSSProperties = {
@@ -155,11 +298,19 @@ export default function AdminShopsPage() {
         minHeight: "100vh",
         backgroundColor: "#f8fafc",
         color: "#0f172a",
-        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        fontFamily:
+          "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
         padding: "20px 16px",
       }}
     >
-      <div style={{ maxWidth: "760px", margin: "0 auto", display: "grid", gap: "18px" }}>
+      <div
+        style={{
+          maxWidth: "820px",
+          margin: "0 auto",
+          display: "grid",
+          gap: "18px",
+        }}
+      >
         {/* Top Bar */}
         <div
           style={{
@@ -174,33 +325,85 @@ export default function AdminShopsPage() {
             <div style={{ display: "flex", gap: "14px", alignItems: "center" }}>
               <a
                 href="/"
-                style={{ fontSize: "12px", fontWeight: 700, color: "#047857", textDecoration: "none" }}
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#047857",
+                  textDecoration: "none",
+                }}
               >
                 ← Marketplace
               </a>
               <a
                 href="/admin"
-                style={{ fontSize: "12px", fontWeight: 700, color: "#0f172a", textDecoration: "none" }}
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#0f172a",
+                  textDecoration: "none",
+                }}
               >
                 Orders &amp; Revenue →
               </a>
               <a
                 href="/vendor/signup"
-                style={{ fontSize: "12px", fontWeight: 700, color: "#475569", textDecoration: "none" }}
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#475569",
+                  textDecoration: "none",
+                }}
               >
                 Seller Signup Page ↗
               </a>
             </div>
-            <h1 style={{ fontSize: "22px", fontWeight: 800, margin: "6px 0 2px" }}>
-              Shops &amp; Subscriptions ({shops.length})
+            <h1
+              style={{ fontSize: "22px", fontWeight: 800, margin: "6px 0 2px" }}
+            >
+              Shop Verification &amp; Subscriptions ({shops.length})
             </h1>
             <p style={{ fontSize: "13px", color: "#475569", margin: 0 }}>
-              Manage 14-day trials, monthly plans, shop status, and merchant logins.
+              Vet new signups for legitimacy vs. counterfeit risk, manage plans,
+              and assign merchant logins.
             </p>
           </div>
         </div>
 
-        {/* Shops Directory */}
+        {/* Verification Filter Tabs */}
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          {(
+            [
+              { id: "all", label: `All (${shops.length})` },
+              { id: "pending", label: `Pending (${counts.pending})` },
+              { id: "verified", label: `Verified (${counts.verified})` },
+              { id: "rejected", label: `Counterfeit / Rejected (${counts.rejected})` },
+              { id: "suspended", label: `Suspended (${counts.suspended})` },
+            ] as const
+          ).map((tab) => {
+            const active = queueFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setQueueFilter(tab.id)}
+                style={{
+                  padding: "7px 12px",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  borderRadius: "999px",
+                  border: active ? "1px solid #059669" : "1px solid #cbd5e1",
+                  backgroundColor: active ? "#ecfdf5" : "#ffffff",
+                  color: active ? "#065f46" : "#475569",
+                  cursor: "pointer",
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Shops Verification & Subscription Directory */}
         <section
           style={{
             backgroundColor: "#ffffff",
@@ -210,48 +413,110 @@ export default function AdminShopsPage() {
           }}
         >
           {assignMsg && (
-            <p style={{ fontSize: "13px", color: "#047857", fontWeight: 600, margin: "0 0 12px" }}>
+            <p
+              style={{
+                fontSize: "13px",
+                color: "#047857",
+                fontWeight: 600,
+                margin: "0 0 12px",
+              }}
+            >
               {assignMsg}
             </p>
           )}
 
           {loadingShops ? (
             <p style={{ fontSize: "13px", color: "#64748b" }}>Loading shops...</p>
-          ) : shops.length === 0 ? (
+          ) : visibleShops.length === 0 ? (
             <p style={{ fontSize: "13px", color: "#64748b" }}>
-              No shops registered yet. Merchants can sign up at /vendor/signup.
+              No shops match this filter. New merchants can sign up at{" "}
+              <code>/vendor/signup</code>.
             </p>
           ) : (
-            <div style={{ display: "grid", gap: "10px" }}>
-              {shops.map((shop) => {
+            <div style={{ display: "grid", gap: "12px" }}>
+              {visibleShops.map((shop) => {
+                const vStatus = getVerificationStatus(shop);
                 const isPaid = shop.plan_type === "active";
                 const daysLeft = daysRemaining(
                   isPaid ? shop.subscription_ends_at : shop.trial_ends_at
                 );
+                const waUrl = buildOwnerWhatsAppUrl(shop);
+
+                const vBadgeMap: Record<
+                  VerificationStatus,
+                  { bg: string; fg: string; text: string }
+                > = {
+                  pending: {
+                    bg: "#fef3c7",
+                    fg: "#92400e",
+                    text: "Needs Vetting",
+                  },
+                  verified: {
+                    bg: "#ecfdf5",
+                    fg: "#047857",
+                    text: "Verified Legit",
+                  },
+                  rejected: {
+                    bg: "#fef2f2",
+                    fg: "#b91c1c",
+                    text: "Counterfeit / Rejected",
+                  },
+                  suspended: {
+                    bg: "#f1f5f9",
+                    fg: "#334155",
+                    text: "Suspended",
+                  },
+                };
+                const vBadge = vBadgeMap[vStatus];
 
                 return (
                   <div
                     key={shop.id}
                     style={{
-                      padding: "12px",
+                      padding: "14px",
                       borderRadius: "10px",
-                      border: "1px solid #e2e8f0",
+                      border:
+                        vStatus === "pending"
+                          ? "1.5px solid #f59e0b"
+                          : "1px solid #e2e8f0",
                       display: "grid",
                       gap: "10px",
                     }}
                   >
+                    {/* Header Row */}
                     <div
                       style={{
                         display: "flex",
                         justifyContent: "space-between",
-                        alignItems: "center",
+                        alignItems: "flex-start",
                         flexWrap: "wrap",
                         gap: "10px",
                       }}
                     >
                       <div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                          <span style={{ fontWeight: 700, fontSize: "14px" }}>{shop.name}</span>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span style={{ fontWeight: 700, fontSize: "15px" }}>
+                            {shop.name}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              padding: "2px 8px",
+                              borderRadius: "999px",
+                              backgroundColor: vBadge.bg,
+                              color: vBadge.fg,
+                            }}
+                          >
+                            {vBadge.text}
+                          </span>
                           <span
                             style={{
                               fontSize: "11px",
@@ -271,9 +536,11 @@ export default function AdminShopsPage() {
                             }}
                           >
                             {!shop.is_active
-                              ? "Paused"
+                              ? "Hidden / Paused"
                               : isPaid
-                                ? `Paid Plan${daysLeft !== null ? ` (${daysLeft}d left)` : ""}`
+                                ? `Paid Plan${
+                                    daysLeft !== null ? ` (${daysLeft}d left)` : ""
+                                  }`
                                 : `14d Trial${
                                     daysLeft !== null
                                       ? daysLeft > 0
@@ -283,19 +550,156 @@ export default function AdminShopsPage() {
                                   }`}
                           </span>
                         </div>
-                        <div style={{ fontSize: "12px", color: "#475569", marginTop: "2px" }}>
-                          {shop.pickup_location} • {shop.phone} •{" "}
-                          <strong>{shop.commission_percent}% order fee</strong> + KES{" "}
+
+                        <div
+                          style={{
+                            fontSize: "12px",
+                            color: "#475569",
+                            marginTop: "3px",
+                          }}
+                        >
+                          Location: <strong>{shop.pickup_location || "Missing"}</strong> •{" "}
+                          {shop.phone} • <strong>{shop.commission_percent}%</strong>{" "}
+                          order fee + KES{" "}
                           {Number(shop.monthly_fee_kes ?? 750).toLocaleString()}/mo
                         </div>
-                        <div style={{ fontSize: "11.5px", color: "#047857", marginTop: "2px" }}>
+
+                        <div
+                          style={{
+                            fontSize: "11.5px",
+                            color: "#475569",
+                            marginTop: "2px",
+                          }}
+                        >
+                          Reg/Permit: <strong>{shop.business_reg_no || "—"}</strong> •
+                          KRA PIN: <strong>{shop.kra_pin || "—"}</strong>
+                          {shop.shop_photo_url ? (
+                            <>
+                              {" "}
+                              •{" "}
+                              <a
+                                href={shop.shop_photo_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ color: "#059669", fontWeight: 700 }}
+                              >
+                                Shop Photo ↗
+                              </a>
+                            </>
+                          ) : null}
+                          {shop.owner_id_url ? (
+                            <>
+                              {" "}
+                              •{" "}
+                              <a
+                                href={shop.owner_id_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ color: "#059669", fontWeight: 700 }}
+                              >
+                                ID Doc ↗
+                              </a>
+                            </>
+                          ) : null}
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: "11.5px",
+                            color: "#047857",
+                            marginTop: "2px",
+                          }}
+                        >
                           {shop.owner_email
                             ? `Vendor Login: ${shop.owner_email}`
                             : "No vendor login assigned yet"}
                         </div>
                       </div>
 
+                      {/* Verification & Plan Controls */}
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                        {vStatus !== "verified" && (
+                          <button
+                            type="button"
+                            disabled={savingShopId === shop.id}
+                            onClick={() =>
+                              void handleVerificationDecision(shop, "verified")
+                            }
+                            style={{
+                              padding: "6px 10px",
+                              fontSize: "11.5px",
+                              fontWeight: 700,
+                              borderRadius: "6px",
+                              border: "none",
+                              backgroundColor: "#059669",
+                              color: "#ffffff",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Verify Legit
+                          </button>
+                        )}
+                        {vStatus !== "rejected" && (
+                          <button
+                            type="button"
+                            disabled={savingShopId === shop.id}
+                            onClick={() =>
+                              void handleVerificationDecision(shop, "rejected")
+                            }
+                            style={{
+                              padding: "6px 10px",
+                              fontSize: "11.5px",
+                              fontWeight: 700,
+                              borderRadius: "6px",
+                              border: "1px solid #fecaca",
+                              backgroundColor: "#fef2f2",
+                              color: "#b91c1c",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Flag Counterfeit
+                          </button>
+                        )}
+                        {vStatus === "verified" && (
+                          <button
+                            type="button"
+                            disabled={savingShopId === shop.id}
+                            onClick={() =>
+                              void handleVerificationDecision(shop, "suspended")
+                            }
+                            style={{
+                              padding: "6px 10px",
+                              fontSize: "11.5px",
+                              fontWeight: 600,
+                              borderRadius: "6px",
+                              border: "1px solid #cbd5e1",
+                              backgroundColor: "#f8fafc",
+                              color: "#334155",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Suspend
+                          </button>
+                        )}
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              padding: "6px 10px",
+                              fontSize: "11.5px",
+                              fontWeight: 600,
+                              borderRadius: "6px",
+                              border: "1px solid #cbd5e1",
+                              backgroundColor: "#ffffff",
+                              color: "#047857",
+                              textDecoration: "none",
+                            }}
+                          >
+                            WhatsApp ↗
+                          </a>
+                        )}
                         <button
                           type="button"
                           onClick={() => void handlePlanAction(shop, "extend_trial")}
@@ -320,9 +724,9 @@ export default function AdminShopsPage() {
                             fontSize: "11.5px",
                             fontWeight: 600,
                             borderRadius: "6px",
-                            border: "none",
-                            backgroundColor: "#059669",
-                            color: "#ffffff",
+                            border: "1px solid #059669",
+                            backgroundColor: "#ecfdf5",
+                            color: "#065f46",
                             cursor: "pointer",
                           }}
                         >
@@ -347,7 +751,9 @@ export default function AdminShopsPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setAssignShopId(assignShopId === shop.id ? null : shop.id);
+                            setAssignShopId(
+                              assignShopId === shop.id ? null : shop.id
+                            );
                             setAssignEmail(shop.owner_email || "");
                             setAssignPassword("");
                             setAssignMsg(null);
@@ -382,9 +788,49 @@ export default function AdminShopsPage() {
                       </div>
                     </div>
 
+                    {/* Vetting Notes Bar */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr auto",
+                        gap: "8px",
+                      }}
+                    >
+                      <input
+                        type="text"
+                        placeholder="Vetting notes (e.g., physical shop confirmed, genuine stock, or counterfeit flag reason)"
+                        value={notesDraft[shop.id] ?? ""}
+                        onChange={(e) =>
+                          setNotesDraft((prev) => ({
+                            ...prev,
+                            [shop.id]: e.target.value,
+                          }))
+                        }
+                        style={inputStyle}
+                      />
+                      <button
+                        type="button"
+                        disabled={savingShopId === shop.id}
+                        onClick={() => void handleSaveNote(shop)}
+                        style={{
+                          padding: "0 12px",
+                          borderRadius: "8px",
+                          border: "1px solid #cbd5e1",
+                          backgroundColor: "#f8fafc",
+                          color: "#0f172a",
+                          fontWeight: 700,
+                          fontSize: "12px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Save Note
+                      </button>
+                    </div>
+
+                    {/* Vendor Login Form */}
                     {assignShopId === shop.id && (
                       <form
-                        onSubmit={(e) => handleAssignExistingShopLogin(e, shop)}
+                        onSubmit={(e) => void handleAssignExistingShopLogin(e, shop)}
                         style={{
                           display: "grid",
                           gridTemplateColumns: "1fr 1fr auto",
