@@ -90,6 +90,7 @@ export async function POST(req: Request) {
 
     const reasonText = (body.notes ?? shop.admin_notes ?? '').trim();
     const storeUrl = `https://soko-lite-ten.vercel.app/s/${shop.slug}`;
+    const statusUrl = `https://soko-lite-ten.vercel.app/vendor/status?slug=${encodeURIComponent(shop.slug)}`;
 
     let subject = '';
     let smsText = '';
@@ -111,17 +112,18 @@ export async function POST(req: Request) {
       const reasonLine = reasonText
         ? `Reason: ${reasonText}`
         : 'Reason: Could not verify shop authenticity or stock documentation.';
-      subject = `SokoLite: Update on your shop application (${shop.name})`;
-      smsText = `SokoLite: Your shop application for "${shop.name}" was not approved. ${reasonLine}`;
+      subject = `SokoLite: Action needed on your shop application (${shop.name})`;
+      smsText = `SokoLite: Your shop application for "${shop.name}" needs correction. ${reasonLine}. Fix & resubmit here: ${statusUrl}`;
       htmlBody = `
         <div style="font-family:sans-serif;max-width:520px;color:#0f172a;line-height:1.5;">
-          <h2 style="color:#b91c1c;margin-bottom:8px;">Shop Verification Not Approved</h2>
+          <h2 style="color:#b91c1c;margin-bottom:8px;">Action Needed on Your Shop Application</h2>
           <p>Hi <strong>${shop.name}</strong>,</p>
-          <p>We reviewed your SokoLite merchant application and could not approve it at this time.</p>
+          <p>We reviewed your SokoLite merchant application and need a correction before we can approve it:</p>
           <p style="background:#fef2f2;border:1px solid #fecaca;padding:12px;border-radius:8px;color:#991b1b;">
             <strong>${reasonLine}</strong>
           </p>
-          <p>If you have updated business permits or authentic stock proof, please reply to our team or submit valid verification details.</p>
+          <p>Update your details or upload clearer verification documents here:</p>
+          <p><a href="${statusUrl}" style="display:inline-block;background:#059669;color:#ffffff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:700;">Review &amp; Resubmit Application →</a></p>
         </div>
       `;
     } else {
@@ -129,7 +131,7 @@ export async function POST(req: Request) {
         ? `Reason: ${reasonText}`
         : 'Reason: Storefront temporarily suspended pending compliance review.';
       subject = `SokoLite: Your storefront (${shop.name}) has been suspended`;
-      smsText = `SokoLite: Your storefront "${shop.name}" has been temporarily suspended. ${reasonLine}`;
+      smsText = `SokoLite: Your storefront "${shop.name}" has been temporarily suspended. ${reasonLine}. Check details: ${statusUrl}`;
       htmlBody = `
         <div style="font-family:sans-serif;max-width:520px;color:#0f172a;line-height:1.5;">
           <h2 style="color:#92400e;margin-bottom:8px;">Storefront Suspended</h2>
@@ -138,7 +140,7 @@ export async function POST(req: Request) {
           <p style="background:#fef3c7;border:1px solid #fde68a;padding:12px;border-radius:8px;color:#92400e;">
             <strong>${reasonLine}</strong>
           </p>
-          <p>Contact SokoLite Admin to resolve this review.</p>
+          <p>Review your status and submit updates here: <a href="${statusUrl}" style="color:#059669;font-weight:700;">${statusUrl}</a></p>
         </div>
       `;
     }
