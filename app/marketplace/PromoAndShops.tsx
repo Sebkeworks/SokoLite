@@ -18,6 +18,19 @@ import {
   Shop,
 } from './marketplaceConfig';
 
+type DirectoryShop = Shop & {
+  is_verified?: boolean | null;
+  verification_status?: string | null;
+};
+
+function hasShopBlueTick(shop: DirectoryShop | null | undefined): boolean {
+  if (!shop) return false;
+  return (
+    Boolean(shop.is_verified) &&
+    String(shop.verification_status || '').toLowerCase() === 'verified'
+  );
+}
+
 /* =========================================================================
    1. AUTO-SLIDING PROMO AD CAROUSEL
    ========================================================================= */
@@ -213,7 +226,7 @@ export function PromoCarousel({
 }
 
 /* =========================================================================
-   2. DEDICATED VERIFIED SHOPS DIRECTORY ("Shops" Tab)
+   2. DEDICATED SHOPS DIRECTORY ("Shops" Tab)
    ========================================================================= */
 export function ShopsDirectoryView({
   shops,
@@ -221,7 +234,7 @@ export function ShopsDirectoryView({
   productCountByShop,
   onSelectShop,
 }: {
-  shops: Shop[];
+  shops: DirectoryShop[];
   products: Product[];
   productCountByShop: Map<string, number>;
   onSelectShop: (shopId: string) => void;
@@ -250,7 +263,7 @@ export function ShopsDirectoryView({
             color: INK,
           }}
         >
-          Verified shops ({shops.length})
+          Active shops ({shops.length})
         </h1>
         <p style={{ margin: '2px 0 0', fontSize: 13, color: INK_MUTED }}>
           Tap a shop to browse only its electrical &amp; solar catalog
@@ -328,6 +341,7 @@ export function ShopsDirectoryView({
             const shopPreviewProducts = products
               .filter((p) => p.shop_id === shop.id)
               .slice(0, 3);
+            const isVerified = hasShopBlueTick(shop);
 
             return (
               <div
@@ -385,7 +399,8 @@ export function ShopsDirectoryView({
                         style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 5,
+                          gap: 6,
+                          flexWrap: 'wrap',
                           fontFamily: HEAD,
                           fontSize: 15.5,
                           fontWeight: 700,
@@ -401,7 +416,23 @@ export function ShopsDirectoryView({
                         >
                           {shop.name}
                         </span>
-                        <BlueVerifiedTick size={16} />
+                        {isVerified ? (
+                          <BlueVerifiedTick size={16} />
+                        ) : (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              color: INK_MUTED,
+                              background: PAPER,
+                              border: `1px solid ${HAIRLINE}`,
+                              borderRadius: 999,
+                              padding: '2px 8px',
+                            }}
+                          >
+                            Unverified
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
                         {shop.pickup_location}
