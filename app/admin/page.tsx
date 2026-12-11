@@ -123,7 +123,7 @@ function buildShopOwnerWhatsAppUrl(shop: ShopRow): string | null {
   }
   if (!waPhone) return null;
 
-  const text = `Hi ${shop.name}, this is SokoLite Verification Team. We are reviewing your storefront application (/s/${shop.slug}) and would like to confirm your shop location (${shop.pickup_location || 'Nairobi'}) before activating your badge.`;
+  const text = `Hi ${shop.name}, this is SokoLite Verification Team. We are reviewing your storefront (/s/${shop.slug}) and confirming your shop location (${shop.pickup_location || 'Nairobi'}) and stock authenticity.`;
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
 }
 
@@ -519,7 +519,6 @@ export default function AdminDashboardPage() {
     };
 
     try {
-      // Detach linked products & orders so foreign key constraints don't block deletion
       await Promise.all([
         fetch(`${base}/rest/v1/products?shop_id=eq.${shop.id}`, {
           method: 'PATCH',
@@ -952,21 +951,6 @@ export default function AdminDashboardPage() {
               {isLoading ? 'Refreshing...' : '↻ Refresh'}
             </button>
             <a
-              href="/vendor/signup"
-              style={{
-                background: SURFACE,
-                color: INK,
-                border: `1px solid ${HAIRLINE}`,
-                textDecoration: 'none',
-                borderRadius: 999,
-                padding: '7px 14px',
-                fontSize: 11.5,
-                fontWeight: 700,
-              }}
-            >
-              Seller Signup ↗
-            </a>
-            <a
               href="/"
               style={{
                 background: INK,
@@ -1114,7 +1098,6 @@ export default function AdminDashboardPage() {
         {/* VERIFY SHOPS TAB */}
         {activeTab === 'verification' && (
           <div style={{ display: 'grid', gap: 14 }}>
-            {/* Status Filter Pills */}
             <div
               style={{
                 display: 'flex',
@@ -1233,7 +1216,6 @@ export default function AdminDashboardPage() {
                       gap: 12,
                     }}
                   >
-                    {/* Top Row: Shop Name + Status Badge */}
                     <div
                       style={{
                         display: 'flex',
@@ -1280,7 +1262,7 @@ export default function AdminDashboardPage() {
                           {shopProductCount} listed product
                           {shopProductCount === 1 ? '' : 's'}
                           {shop.created_at
-                            ? ` • Applied ${new Date(
+                            ? ` • Added ${new Date(
                                 shop.created_at
                               ).toLocaleDateString()}`
                             : ''}
@@ -1343,7 +1325,6 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Legitimacy & Location Evidence Grid */}
                     <div
                       style={{
                         background: PAPER,
@@ -1421,7 +1402,6 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Internal Anti-Counterfeit Vetting Notes */}
                     <div style={{ display: 'grid', gap: 6 }}>
                       <label
                         style={{
@@ -1465,7 +1445,6 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Approve / Reject / Suspend / Delete Action Buttons */}
                     <div
                       style={{
                         display: 'flex',
