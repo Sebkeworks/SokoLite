@@ -57,14 +57,22 @@ function buildOwnerWhatsAppUrl(shop: Shop): string | null {
   const digits = shop.phone.replace(/\D/g, "");
   let waPhone: string | null = null;
   if (digits.startsWith("254") && digits.length === 12) waPhone = digits;
-  else if ((digits.startsWith("07") || digits.startsWith("01")) && digits.length === 10) {
+  else if (
+    (digits.startsWith("07") || digits.startsWith("01")) &&
+    digits.length === 10
+  ) {
     waPhone = `254${digits.slice(1)}`;
-  } else if ((digits.startsWith("7") || digits.startsWith("1")) && digits.length === 9) {
+  } else if (
+    (digits.startsWith("7") || digits.startsWith("1")) &&
+    digits.length === 9
+  ) {
     waPhone = `254${digits}`;
   }
   if (!waPhone) return null;
 
-  const msg = `Hi ${shop.name}, SokoLite Verification here. We are vetting your shop (${shop.pickup_location || "Nairobi"}) before approving your storefront badge and live listings.`;
+  const msg = `Hi ${shop.name}, SokoLite Verification here. We are vetting your shop (${
+    shop.pickup_location || "Nairobi"
+  }) before approving your storefront badge and live listings.`;
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -200,6 +208,41 @@ export default function AdminShopsPage() {
     await loadShops();
   }
 
+  async function handleDeleteShop(shop: Shop) {
+    setAssignMsg(null);
+    const confirmed = window.confirm(
+      `Permanently delete "${shop.name}"? Linked products and orders will be detached, and this cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setSavingShopId(shop.id);
+
+    // Detach any linked products & orders first so foreign keys don't block deletion
+    await supabase
+      .from("products")
+      .update({ shop_id: null })
+      .eq("shop_id", shop.id);
+
+    await supabase
+      .from("orders")
+      .update({ shop_id: null })
+      .eq("shop_id", shop.id);
+
+    const { error } = await supabase.from("shops").delete().eq("id", shop.id);
+    setSavingShopId(null);
+
+    if (error) {
+      setAssignMsg(`Could not delete ${shop.name}: ${error.message}`);
+      return;
+    }
+
+    if (assignShopId === shop.id) {
+      setAssignShopId(null);
+    }
+    setAssignMsg(`Deleted shop "${shop.name}".`);
+    await loadShops();
+  }
+
   async function handlePlanAction(
     shop: Shop,
     action: "extend_trial" | "activate_paid" | "toggle_active"
@@ -252,7 +295,9 @@ export default function AdminShopsPage() {
     e.preventDefault();
     setAssignMsg(null);
     if (!assignEmail.trim() || assignPassword.trim().length < 6) {
-      setAssignMsg("Enter a valid email and a password of at least 6 characters.");
+      setAssignMsg(
+        "Enter a valid email and a password of at least 6 characters."
+      );
       return;
     }
     setAssigningLogin(true);
@@ -376,7 +421,10 @@ export default function AdminShopsPage() {
               { id: "all", label: `All (${shops.length})` },
               { id: "pending", label: `Pending (${counts.pending})` },
               { id: "verified", label: `Verified (${counts.verified})` },
-              { id: "rejected", label: `Counterfeit / Rejected (${counts.rejected})` },
+              {
+                id: "rejected",
+                label: `Counterfeit / Rejected (${counts.rejected})`,
+              },
               { id: "suspended", label: `Suspended (${counts.suspended})` },
             ] as const
           ).map((tab) => {
@@ -558,10 +606,13 @@ export default function AdminShopsPage() {
                             marginTop: "3px",
                           }}
                         >
-                          Location: <strong>{shop.pickup_location || "Missing"}</strong> •{" "}
-                          {shop.phone} • <strong>{shop.commission_percent}%</strong>{" "}
-                          order fee + KES{" "}
-                          {Number(shop.monthly_fee_kes ?? 750).toLocaleString()}/mo
+                          Location:{" "}
+                          <strong>{shop.pickup_location || "Missing"}</strong> •{" "}
+                          {shop.phone} •{" "}
+                          <strong>{shop.commission_percent}%</strong> order fee +
+                          KES{" "}
+                          {Number(shop.monthly_fee_kes ?? 750).toLocaleString()}
+                          /mo
                         </div>
 
                         <div
@@ -571,8 +622,9 @@ export default function AdminShopsPage() {
                             marginTop: "2px",
                           }}
                         >
-                          Reg/Permit: <strong>{shop.business_reg_no || "—"}</strong> •
-                          KRA PIN: <strong>{shop.kra_pin || "—"}</strong>
+                          Reg/Permit:{" "}
+                          <strong>{shop.business_reg_no || "—"}</strong> • KRA
+                          PIN: <strong>{shop.kra_pin || "—"}</strong>
                           {shop.shop_photo_url ? (
                             <>
                               {" "}
@@ -616,7 +668,7 @@ export default function AdminShopsPage() {
                         </div>
                       </div>
 
-                      {/* Verification & Plan Controls */}
+                      {/* Verification, Plan & Delete Controls */}
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                         {vStatus !== "verified" && (
                           <button
@@ -785,6 +837,23 @@ export default function AdminShopsPage() {
                         >
                           Storefront
                         </a>
+                        <button
+                          type="button"
+                          disabled={savingShopId === shop.id}
+                          onClick={() => void handleDeleteShop(shop)}
+                          style={{
+                            padding: "6px 10px",
+                            fontSize: "11.5px",
+                            fontWeight: 700,
+                            borderRadius: "6px",
+                            border: "1px solid #fecaca",
+                            backgroundColor: "#fef2f2",
+                            color: "#b91c1c",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Delete
+                        </button>
                       </div>
                     </div>
 
