@@ -10,6 +10,8 @@ const supabase = createClient(
 
 const VERIFICATION_BUCKET = "shop-verification";
 
+type SignupMode = "standard_vetting" | "live_without_tick";
+
 function slugifyShopName(raw: string): string {
   const base = raw
     .toLowerCase()
@@ -118,6 +120,7 @@ async function uploadVerificationAsset(
 }
 
 export default function VendorSignupPage() {
+  const [signupMode, setSignupMode] = useState<SignupMode>("standard_vetting");
   const [name, setName] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -138,6 +141,7 @@ export default function VendorSignupPage() {
   const [submittedShop, setSubmittedShop] = useState<{
     name: string;
     slug: string;
+    liveWithoutTick: boolean;
   } | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -223,7 +227,8 @@ export default function VendorSignupPage() {
         ownerIdUrl = await uploadVerificationAsset(ownerIdFile, "id");
       }
 
-      // 4. Insert pending shop record
+      // 4. Insert shop record based on chosen onboarding mode
+      const isLiveWithoutTick = signupMode === "live_without_tick";
       const slug = slugifyShopName(name);
       const payload = {
         name: name.trim(),
@@ -235,9 +240,11 @@ export default function VendorSignupPage() {
         kra_pin: kraPin.trim().toUpperCase() || null,
         shop_photo_url: shopPhotoUrl,
         owner_id_url: ownerIdUrl,
-        verification_status: "pending",
+        verification_status: isLiveWithoutTick
+          ? "unverified_active"
+          : "pending",
         is_verified: false,
-        is_active: false,
+        is_active: isLiveWithoutTick,
         plan_type: "trial",
         commission_percent: 5,
         monthly_fee_kes: 750,
@@ -256,7 +263,11 @@ export default function VendorSignupPage() {
         return;
       }
 
-      setSubmittedShop({ name: name.trim(), slug });
+      setSubmittedShop({
+        name: name.trim(),
+        slug,
+        liveWithoutTick: isLiveWithoutTick,
+      });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Upload failed. Try again.";
@@ -326,7 +337,7 @@ export default function VendorSignupPage() {
           }}
         >
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 6px" }}>
-            Apply as a Verified SokoLite Shop
+            Open a SokoLite Shop
           </h1>
           <p
             style={{
@@ -336,9 +347,9 @@ export default function VendorSignupPage() {
               lineHeight: 1.45,
             }}
           >
-            Every new shop goes through a quick legitimacy check to protect
-            buyers from counterfeit electrical and electronics stock before going
-            live.
+            Submit your shop details to start selling or apply for full
+            verification. Shops without approved documents operate{" "}
+            <strong>without the verified blue tick</strong> until verified.
           </p>
 
           {submittedShop ? (
@@ -353,7 +364,9 @@ export default function VendorSignupPage() {
               }}
             >
               <strong style={{ fontSize: 15, color: "#065f46" }}>
-                Application Received for {submittedShop.name}
+                {submittedShop.liveWithoutTick
+                  ? `${submittedShop.name} Is Live Without Blue Tick`
+                  : `Application Received for ${submittedShop.name}`}
               </strong>
               <p
                 style={{
@@ -363,10 +376,20 @@ export default function VendorSignupPage() {
                   lineHeight: 1.45,
                 }}
               >
-                Your storefront (<code>/s/{submittedShop.slug}</code>) is
-                currently <strong>Pending Review</strong>. Save your tracking
-                link below to check approval progress or fix any requested
-                details:
+                {submittedShop.liveWithoutTick ? (
+                  <>
+                    Your storefront (<code>/s/{submittedShop.slug}</code>) is
+                    active without the verified blue tick. You can upload your
+                    business registration, KRA PIN, storefront photo, and ID
+                    anytime to earn the blue tick.
+                  </>
+                ) : (
+                  <>
+                    Your storefront (<code>/s/{submittedShop.slug}</code>) is
+                    currently <strong>Pending Review</strong>. Use your tracking
+                    link below to check progress or upload/fix details:
+                  </>
+                )}
               </p>
               <div
                 style={{
@@ -404,8 +427,24 @@ export default function VendorSignupPage() {
                     fontWeight: 700,
                   }}
                 >
-                  Track Verification &amp; Make Corrections →
+                  Track &amp; Upload Documents →
                 </a>
+                {submittedShop.liveWithoutTick && (
+                  <a
+                    href={`/s/${encodeURIComponent(submittedShop.slug)}`}
+                    style={{
+                      backgroundColor: "#0f172a",
+                      color: "#ffffff",
+                      textDecoration: "none",
+                      borderRadius: 999,
+                      padding: "9px 16px",
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                    }}
+                  >
+                    View Live Storefront ↗
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -430,12 +469,67 @@ export default function VendorSignupPage() {
                     cursor: "pointer",
                   }}
                 >
-                  Submit Another Shop
+                  Register Another Shop
                 </button>
               </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14 }}>
+              {/* Onboarding Path Selector */}
+              <div style={pickerBoxStyle}>
+                <label style={labelStyle}>How do you want to start?</label>
+                <div style={{ display: "grid", gap: 8 }}>
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 8,
+                      fontSize: 12.5,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="signupMode"
+                      checked={signupMode === "standard_vetting"}
+                      onChange={() => setSignupMode("standard_vetting")}
+                      style={{ marginTop: 2 }}
+                    />
+                    <span>
+                      <strong>Apply for Full Verification (Pending Review)</strong>{" "}
+                      — Reviewed before going live, then eligible for the
+                      verified blue tick.
+                    </span>
+                  </label>
+
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 8,
+                      fontSize: 12.5,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="signupMode"
+                      checked={signupMode === "live_without_tick"}
+                      onChange={() => setSignupMode("live_without_tick")}
+                      style={{ marginTop: 2 }}
+                    />
+                    <span>
+                      <strong>
+                        Go Live Without Blue Tick (No Docs Yet / Upload Later)
+                      </strong>{" "}
+                      — Start operating right away without the blue tick, and
+                      upload verification documents anytime in your status
+                      portal.
+                    </span>
+                  </label>
+                </div>
+              </div>
+
               <div>
                 <label style={labelStyle}>Shop / Business Name *</label>
                 <input
@@ -497,7 +591,7 @@ export default function VendorSignupPage() {
                   <label style={labelStyle}>Business Reg / Permit No.</label>
                   <input
                     type="text"
-                    placeholder="Optional / if registered"
+                    placeholder="Optional / upload later"
                     value={businessRegNo}
                     onChange={(e) => setBusinessRegNo(e.target.value)}
                     style={fieldStyle}
@@ -507,7 +601,7 @@ export default function VendorSignupPage() {
                   <label style={labelStyle}>KRA PIN</label>
                   <input
                     type="text"
-                    placeholder="Optional"
+                    placeholder="Optional / upload later"
                     value={kraPin}
                     onChange={(e) => setKraPin(e.target.value)}
                     style={fieldStyle}
@@ -518,7 +612,7 @@ export default function VendorSignupPage() {
               {/* Storefront / Stock Photo: Camera + File Picker */}
               <div style={pickerBoxStyle}>
                 <label style={labelStyle}>
-                  Storefront / Stock Photo (optional)
+                  Storefront / Stock Photo (optional now or upload later)
                 </label>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button
@@ -574,7 +668,7 @@ export default function VendorSignupPage() {
               {/* Owner ID Document: Camera + File Picker */}
               <div style={pickerBoxStyle}>
                 <label style={labelStyle}>
-                  Owner ID Document (optional)
+                  Owner ID Document (optional now or upload later)
                 </label>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button
@@ -656,7 +750,9 @@ export default function VendorSignupPage() {
               >
                 {submitting
                   ? "Uploading & Submitting..."
-                  : "Submit for Verification"}
+                  : signupMode === "live_without_tick"
+                    ? "Go Live Without Blue Tick"
+                    : "Submit for Verification"}
               </button>
             </form>
           )}
