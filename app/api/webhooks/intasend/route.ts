@@ -181,6 +181,7 @@ export async function POST(req: Request) {
         tx_ref: txRef,
         shop_id: shopId,
         customer_phone: phoneE164 || null,
+        customer_email: customerEmail || null,
         delivery_zone: body.delivery_zone || null,
         delivery_address: body.delivery_address || null,
         subtotal_kes: subtotalKes,
@@ -244,7 +245,9 @@ export async function POST(req: Request) {
 
     const { data: order, error: fetchError } = await supabaseAdmin
       .from('orders')
-      .select('id, order_ref, tx_ref, status, total_kes, mpesa_receipt')
+      .select(
+        'id, order_ref, tx_ref, shop_id, customer_phone, customer_email, delivery_zone, delivery_address, status, total_kes, mpesa_receipt, items'
+      )
       .or(
         [
           apiRef ? `order_ref.eq.${apiRef}` : '',
@@ -278,13 +281,93 @@ export async function POST(req: Request) {
     }
 
     if (order.status !== 'paid') {
+      const confirmedReceipt = receipt || order.mpesa_receipt || order.order_ref;
+
       await supabaseAdmin
         .from('orders')
         .update({
           status: 'paid',
-          mpesa_receipt: receipt || order.mpesa_receipt || order.order_ref,
+          mpesa_receipt: confirmedReceipt,
         })
         .eq('id', order.id);
+
+      const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+      const resendFrom = (
+        process.env.RESEND_FROM_EMAIL || 'SokoLite <onboarding@resend.dev>'
+      ).trim();
+
+      if (resendApiKey) {
+        const { data: shop } = await supabaseAdmin
+          .from('shops')
+          .select('name, owner_email')
+          .eq('id', order.shop_id)
+          .maybeSingle();
+
+        const itemSummary = Array.isArray(order.items)
+          ? order.items
+              .map(
+                (i: { quantity?: number; name?: string; unit_price_kes?: number }) =>
+                  `<li>${i.quantity || 1}x ${i.name || 'Item'} — KES ${(
+                    Number(i.unit_price_kes || 0) * Number(i.quantity || 1)
+                  ).toLocaleString()}</li>`
+              )
+              .join('')
+          : '';
+
+        if (shop?.owner_email) {
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${resendApiKey}`,
+            },
+            body: JSON.stringify({
+              from: resendFrom,
+              to: [shop.owner_email],
+              subject: `New paid order ${order.order_ref} — KES ${Number(
+                order.total_kes || 0
+              ).toLocaleString()}`,
+              html: `
+                <div style="font-family:sans-serif;max-width:520px;margin:0 auto;color:#0f172a;line-height:1.5">
+                  <h2>New Paid Order (${order.order_ref})</h2>
+                  <p><strong>Total:</strong> KES ${Number(order.total_kes || 0).toLocaleString()}</p>
+                  <p><strong>Receipt:</strong> ${confirmedReceipt}</p>
+                  <p><strong>Customer Phone:</strong> ${order.customer_phone || 'N/A'}</p>
+                  <p><strong>Fulfillment:</strong> ${order.delivery_zone || 'Store pickup'}${
+                    order.delivery_address ? ` — ${order.delivery_address}` : ''
+                  }</p>
+                  ${itemSummary ? `<ul>${itemSummary}</ul>` : ''}
+                </div>
+              `,
+            }),
+          }).catch(() => {});
+        }
+
+        if (order.customer_email) {
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${resendApiKey}`,
+            },
+            body: JSON.stringify({
+              from: resendFrom,
+              to: [order.customer_email],
+              subject: `SokoLite Receipt — Order ${order.order_ref}`,
+              html: `
+                <div style="font-family:sans-serif;max-width:520px;margin:0 auto;color:#0f172a;line-height:1.5">
+                  <h2>Payment Confirmed</h2>
+                  <p>Thank you for ordering from <strong>${shop?.name || 'SokoLite'}</strong>.</p>
+                  <p><strong>Order Ref:</strong> ${order.order_ref}<br/>
+                     <strong>Receipt:</strong> ${confirmedReceipt}<br/>
+                     <strong>Amount Paid:</strong> KES ${Number(order.total_kes || 0).toLocaleString()}</p>
+                  ${itemSummary ? `<ul>${itemSummary}</ul>` : ''}
+                </div>
+              `,
+            }),
+          }).catch(() => {});
+        }
+      }
     }
 
     return NextResponse.json({
