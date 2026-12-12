@@ -25,6 +25,10 @@ function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 function normalizePhoneDigits(raw: string): string {
   const digits = raw.replace(/\D/g, "");
   if (digits.startsWith("254") && digits.length === 12) return digits;
@@ -38,6 +42,40 @@ function normalizePhoneDigits(raw: string): string {
     return `254${digits}`;
   }
   return digits;
+}
+
+function isValidKenyanMobile(phoneDigits: string): boolean {
+  if (!/^254[17]\d{8}$/.test(phoneDigits)) return false;
+  if (/^(\d)\1{7}$/.test(phoneDigits.slice(4))) return false;
+  return true;
+}
+
+async function requestOtpCode(channel: "email" | "phone", target: string) {
+  const res = await fetch("/api/auth/otp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "send", channel, target }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Could not send ${channel} verification code.`);
+  }
+}
+
+async function confirmOtpCode(
+  channel: "email" | "phone",
+  target: string,
+  code: string
+) {
+  const res = await fetch("/api/auth/otp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "verify", channel, target, code }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.verified) {
+    throw new Error(data?.error || `Invalid or expired ${channel} code.`);
+  }
 }
 
 async function prepareUploadFile(
@@ -128,6 +166,20 @@ export default function VendorSignupPage() {
   const [businessRegNo, setBusinessRegNo] = useState("");
   const [kraPin, setKraPin] = useState("");
 
+  // Email verification state
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpCode, setEmailOtpCode] = useState("");
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [emailOtpBusy, setEmailOtpBusy] = useState(false);
+  const [emailOtpNotice, setEmailOtpNotice] = useState<string | null>(null);
+
+  // Phone verification state
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
+  const [phoneOtpCode, setPhoneOtpCode] = useState("");
+  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [phoneOtpBusy, setPhoneOtpBusy] = useState(false);
+  const [phoneOtpNotice, setPhoneOtpNotice] = useState<string | null>(null);
+
   const [shopPhotoFile, setShopPhotoFile] = useState<File | null>(null);
   const [ownerIdFile, setOwnerIdFile] = useState<File | null>(null);
 
@@ -143,6 +195,98 @@ export default function VendorSignupPage() {
     slug: string;
     liveWithoutTick: boolean;
   } | null>(null);
+
+  async function handleSendEmailOtp() {
+    setErrorMsg(null);
+    setEmailOtpNotice(null);
+    const cleanEmail = normalizeEmail(ownerEmail);
+    if (!isValidEmail(cleanEmail)) {
+      setErrorMsg("Enter a valid email address first.");
+      return;
+    }
+
+    setEmailOtpBusy(true);
+    try {
+      await requestOtpCode("email", cleanEmail);
+      setEmailOtpSent(true);
+      setEmailOtpNotice(`Code sent to ${cleanEmail}.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not send email code."
+      );
+    } finally {
+      setEmailOtpBusy(false);
+    }
+  }
+
+  async function handleVerifyEmailOtp() {
+    setErrorMsg(null);
+    setEmailOtpNotice(null);
+    const cleanEmail = normalizeEmail(ownerEmail);
+    if (emailOtpCode.trim().length < 4) {
+      setErrorMsg("Enter the verification code sent to your email.");
+      return;
+    }
+
+    setEmailOtpBusy(true);
+    try {
+      await confirmOtpCode("email", cleanEmail, emailOtpCode.trim());
+      setEmailVerified(true);
+      setEmailOtpNotice("Email verified.");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Email code verification failed."
+      );
+    } finally {
+      setEmailOtpBusy(false);
+    }
+  }
+
+  async function handleSendPhoneOtp() {
+    setErrorMsg(null);
+    setPhoneOtpNotice(null);
+    const cleanPhone = normalizePhoneDigits(phone);
+    if (!isValidKenyanMobile(cleanPhone)) {
+      setErrorMsg("Enter a valid 10-digit Kenyan number (e.g. 0712345678).");
+      return;
+    }
+
+    setPhoneOtpBusy(true);
+    try {
+      await requestOtpCode("phone", cleanPhone);
+      setPhoneOtpSent(true);
+      setPhoneOtpNotice(`SMS code sent to +${cleanPhone}.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not send SMS code."
+      );
+    } finally {
+      setPhoneOtpBusy(false);
+    }
+  }
+
+  async function handleVerifyPhoneOtp() {
+    setErrorMsg(null);
+    setPhoneOtpNotice(null);
+    const cleanPhone = normalizePhoneDigits(phone);
+    if (phoneOtpCode.trim().length < 4) {
+      setErrorMsg("Enter the SMS code sent to your phone.");
+      return;
+    }
+
+    setPhoneOtpBusy(true);
+    try {
+      await confirmOtpCode("phone", cleanPhone, phoneOtpCode.trim());
+      setPhoneVerified(true);
+      setPhoneOtpNotice("Phone number verified.");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Phone code verification failed."
+      );
+    } finally {
+      setPhoneOtpBusy(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -163,14 +307,20 @@ export default function VendorSignupPage() {
     const cleanEmail = normalizeEmail(ownerEmail);
     const cleanPhoneDigits = normalizePhoneDigits(phone);
 
-    if (!cleanEmail || cleanPhoneDigits.length < 9) {
-      setErrorMsg("Enter a valid email address and phone number.");
+    if (!isValidEmail(cleanEmail) || !isValidKenyanMobile(cleanPhoneDigits)) {
+      setErrorMsg("Enter a valid email address and Kenyan mobile number.");
+      return;
+    }
+
+    if (!emailVerified || !phoneVerified) {
+      setErrorMsg(
+        "Please verify both your email address and phone number before submitting."
+      );
       return;
     }
 
     setSubmitting(true);
     try {
-      // 1. Block duplicate email across existing shops
       const { data: existingByEmail, error: emailLookupErr } = await supabase
         .from("shops")
         .select("id")
@@ -193,7 +343,6 @@ export default function VendorSignupPage() {
         return;
       }
 
-      // 2. Block duplicate phone number across existing shops (normalized)
       const { data: existingShops, error: phoneLookupErr } = await supabase
         .from("shops")
         .select("id, phone");
@@ -216,7 +365,6 @@ export default function VendorSignupPage() {
         return;
       }
 
-      // 3. Upload verification assets if selected
       let shopPhotoUrl: string | null = null;
       let ownerIdUrl: string | null = null;
 
@@ -227,14 +375,15 @@ export default function VendorSignupPage() {
         ownerIdUrl = await uploadVerificationAsset(ownerIdFile, "id");
       }
 
-      // 4. Insert shop record based on chosen onboarding mode
       const isLiveWithoutTick = signupMode === "live_without_tick";
       const slug = slugifyShopName(name);
       const payload = {
         name: name.trim(),
         slug,
         owner_email: cleanEmail,
+        email_verified: true,
         phone: cleanPhoneDigits,
+        phone_verified: true,
         pickup_location: pickupLocation.trim(),
         business_reg_no: businessRegNo.trim() || null,
         kra_pin: kraPin.trim().toUpperCase() || null,
@@ -347,8 +496,8 @@ export default function VendorSignupPage() {
               lineHeight: 1.45,
             }}
           >
-            Submit your shop details to start selling or apply for full
-            verification. Shops without approved documents operate{" "}
+            Verify your email and phone number to get started. Shops without
+            approved business documents operate{" "}
             <strong>without the verified blue tick</strong> until verified.
           </p>
 
@@ -455,6 +604,14 @@ export default function VendorSignupPage() {
                     setPickupLocation("");
                     setBusinessRegNo("");
                     setKraPin("");
+                    setEmailOtpSent(false);
+                    setEmailOtpCode("");
+                    setEmailVerified(false);
+                    setEmailOtpNotice(null);
+                    setPhoneOtpSent(false);
+                    setPhoneOtpCode("");
+                    setPhoneVerified(false);
+                    setPhoneOtpNotice(null);
                     setShopPhotoFile(null);
                     setOwnerIdFile(null);
                   }}
@@ -475,7 +632,6 @@ export default function VendorSignupPage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14 }}>
-              {/* Onboarding Path Selector */}
               <div style={pickerBoxStyle}>
                 <label style={labelStyle}>How do you want to start?</label>
                 <div style={{ display: "grid", gap: 8 }}>
@@ -542,28 +698,150 @@ export default function VendorSignupPage() {
                 />
               </div>
 
-              <div>
-                <label style={labelStyle}>Owner / Login Email *</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="owner@yourshop.co.ke"
-                  value={ownerEmail}
-                  onChange={(e) => setOwnerEmail(e.target.value)}
-                  style={fieldStyle}
-                />
+              {/* Owner Email + OTP */}
+              <div style={pickerBoxStyle}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <label style={{ ...labelStyle, marginBottom: 0 }}>
+                    Owner / Login Email *
+                  </label>
+                  {emailVerified && (
+                    <span style={verifiedBadgeStyle}>✓ Verified</span>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    type="email"
+                    required
+                    placeholder="owner@yourshop.co.ke"
+                    value={ownerEmail}
+                    onChange={(e) => {
+                      setOwnerEmail(e.target.value);
+                      setEmailVerified(false);
+                      setEmailOtpSent(false);
+                      setEmailOtpNotice(null);
+                    }}
+                    style={{ ...fieldStyle, flex: 1 }}
+                  />
+                  {!emailVerified && (
+                    <button
+                      type="button"
+                      disabled={emailOtpBusy}
+                      onClick={() => void handleSendEmailOtp()}
+                      style={actionBtnStyle}
+                    >
+                      {emailOtpBusy
+                        ? "Sending..."
+                        : emailOtpSent
+                          ? "Resend"
+                          : "Verify Email"}
+                    </button>
+                  )}
+                </div>
+
+                {emailOtpSent && !emailVerified && (
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Enter 6-digit email code"
+                      value={emailOtpCode}
+                      onChange={(e) => setEmailOtpCode(e.target.value)}
+                      style={{ ...fieldStyle, flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      disabled={emailOtpBusy}
+                      onClick={() => void handleVerifyEmailOtp()}
+                      style={verifyConfirmBtnStyle}
+                    >
+                      Confirm Code
+                    </button>
+                  </div>
+                )}
+
+                {emailOtpNotice && (
+                  <div style={fileStatusStyle}>{emailOtpNotice}</div>
+                )}
               </div>
 
-              <div>
-                <label style={labelStyle}>Phone / WhatsApp Number *</label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="0712345678"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  style={fieldStyle}
-                />
+              {/* Phone + SMS OTP */}
+              <div style={pickerBoxStyle}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <label style={{ ...labelStyle, marginBottom: 0 }}>
+                    Phone / WhatsApp Number *
+                  </label>
+                  {phoneVerified && (
+                    <span style={verifiedBadgeStyle}>✓ Verified</span>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="0712345678"
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      setPhoneVerified(false);
+                      setPhoneOtpSent(false);
+                      setPhoneOtpNotice(null);
+                    }}
+                    style={{ ...fieldStyle, flex: 1 }}
+                  />
+                  {!phoneVerified && (
+                    <button
+                      type="button"
+                      disabled={phoneOtpBusy}
+                      onClick={() => void handleSendPhoneOtp()}
+                      style={actionBtnStyle}
+                    >
+                      {phoneOtpBusy
+                        ? "Sending..."
+                        : phoneOtpSent
+                          ? "Resend"
+                          : "Verify Phone"}
+                    </button>
+                  )}
+                </div>
+
+                {phoneOtpSent && !phoneVerified && (
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Enter 6-digit SMS code"
+                      value={phoneOtpCode}
+                      onChange={(e) => setPhoneOtpCode(e.target.value)}
+                      style={{ ...fieldStyle, flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      disabled={phoneOtpBusy}
+                      onClick={() => void handleVerifyPhoneOtp()}
+                      style={verifyConfirmBtnStyle}
+                    >
+                      Confirm Code
+                    </button>
+                  </div>
+                )}
+
+                {phoneOtpNotice && (
+                  <div style={fileStatusStyle}>{phoneOtpNotice}</div>
+                )}
               </div>
 
               <div>
@@ -609,7 +887,6 @@ export default function VendorSignupPage() {
                 </div>
               </div>
 
-              {/* Storefront / Stock Photo: Camera + File Picker */}
               <div style={pickerBoxStyle}>
                 <label style={labelStyle}>
                   Storefront / Stock Photo (optional now or upload later)
@@ -665,7 +942,6 @@ export default function VendorSignupPage() {
                 </div>
               </div>
 
-              {/* Owner ID Document: Camera + File Picker */}
               <div style={pickerBoxStyle}>
                 <label style={labelStyle}>
                   Owner ID Document (optional now or upload later)
@@ -799,6 +1075,28 @@ const actionBtnStyle: React.CSSProperties = {
   fontSize: 12.5,
   fontWeight: 700,
   cursor: "pointer",
+  whiteSpace: "nowrap",
+};
+
+const verifyConfirmBtnStyle: React.CSSProperties = {
+  backgroundColor: "#059669",
+  color: "#ffffff",
+  border: "none",
+  borderRadius: 8,
+  padding: "8px 14px",
+  fontSize: 12.5,
+  fontWeight: 700,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+};
+
+const verifiedBadgeStyle: React.CSSProperties = {
+  backgroundColor: "#ecfdf5",
+  color: "#059669",
+  fontSize: 11,
+  fontWeight: 800,
+  padding: "2px 8px",
+  borderRadius: 999,
 };
 
 const clearBtnStyle: React.CSSProperties = {
