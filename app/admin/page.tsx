@@ -93,6 +93,36 @@ const ORDER_STATUSES = [
   { value: 'underpaid_flagged', label: 'Underpaid' },
 ];
 
+function isShopVerified(shop?: ShopRow | null): boolean {
+  if (!shop) return false;
+  return (
+    Boolean(shop.is_verified) &&
+    String(shop.verification_status || '').toLowerCase() === 'verified'
+  );
+}
+
+function VerifiedTick({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-label="Verified shop"
+      style={{ display: 'inline-block', verticalAlign: '-2px', flexShrink: 0 }}
+    >
+      <circle cx="12" cy="12" r="10" fill="#0284c7" />
+      <path
+        d="M8.2 12.3l2.5 2.5 5.2-5.4"
+        stroke="#ffffff"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function normalizeShopStatus(shop: ShopRow): VerificationStatus {
   const raw = String(shop.verification_status || '').toLowerCase();
   if (
@@ -2197,6 +2227,8 @@ export default function AdminDashboardPage() {
                 const ownerShop = prod.shop_id
                   ? shopMap.get(prod.shop_id)
                   : null;
+                const showVerifiedTick = isShopVerified(ownerShop);
+
                 return (
                   <div
                     key={prod.id}
@@ -2215,9 +2247,22 @@ export default function AdminDashboardPage() {
                       <div style={{ fontSize: 14, fontWeight: 700 }}>
                         {prod.name}
                       </div>
-                      <div style={{ fontSize: 12, color: INK_MUTED }}>
-                        {prod.category} • KES {prod.price_kes.toLocaleString()}
-                        {ownerShop ? ` • ${ownerShop.name}` : ''}
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: INK_MUTED,
+                          display: 'flex',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 4,
+                        }}
+                      >
+                        <span>
+                          {prod.category} • KES{' '}
+                          {prod.price_kes.toLocaleString()}
+                          {ownerShop ? ` • ${ownerShop.name}` : ''}
+                        </span>
+                        {showVerifiedTick && <VerifiedTick size={13} />}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
