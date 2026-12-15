@@ -109,7 +109,7 @@ function VerifiedTick({ size = 14 }: { size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       aria-label="Verified shop"
-      style={{ display: 'inline-block', verticalAlign: '-2px', flexShrink: 0 }}
+      style={{ display: 'inline', verticalAlign: '-2px' }}
     >
       <circle cx="12" cy="12" r="10" fill="#0284c7" />
       <path
@@ -2243,7 +2243,7 @@ export default function AdminDashboardPage() {
                       gap: 12,
                     }}
                   >
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 700 }}>
                         {prod.name}
                       </div>
@@ -2251,21 +2251,27 @@ export default function AdminDashboardPage() {
                         style={{
                           fontSize: 12,
                           color: INK_MUTED,
-                          display: 'flex',
-                          alignItems: 'center',
-                          flexWrap: 'wrap',
-                          gap: 4,
+                          lineHeight: 1.4,
                         }}
                       >
-                        <span>
-                          {prod.category} • KES{' '}
-                          {prod.price_kes.toLocaleString()}
-                          {ownerShop ? ` • ${ownerShop.name}` : ''}
-                        </span>
-                        {showVerifiedTick && <VerifiedTick size={13} />}
+                        {prod.category} • KES {prod.price_kes.toLocaleString()}
+                        {ownerShop ? (
+                          <>
+                            {' • '}
+                            <span style={{ whiteSpace: 'nowrap' }}>
+                              {ownerShop.name}
+                              {showVerifiedTick && (
+                                <>
+                                  {' '}
+                                  <VerifiedTick size={13} />
+                                </>
+                              )}
+                            </span>
+                          </>
+                        ) : null}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                       <button
                         type="button"
                         onClick={() => void handleToggleStock(prod)}
