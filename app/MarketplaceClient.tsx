@@ -1067,19 +1067,20 @@ export default function MarketplaceClient({
         minHeight: '100vh',
         background: PAPER,
         color: INK,
-        padding: '12px 10px 88px',
+        padding: '12px 12px 88px',
         width: '100%',
         maxWidth: '100%',
         minWidth: 0,
+        overflowX: 'clip',
         boxSizing: 'border-box',
       }}
     >
       <div
         style={{
-          maxWidth: 640,
+          maxWidth: 960,
           margin: '0 auto',
           display: 'grid',
-          gap: 10,
+          gap: 12,
           minWidth: 0,
         }}
       >
@@ -1694,7 +1695,7 @@ export default function MarketplaceClient({
                 top: 56,
                 left: 10,
                 right: 10,
-                maxWidth: 640,
+                maxWidth: 960,
                 margin: '0 auto',
                 background: INK,
                 color: SURFACE,
@@ -2929,7 +2930,7 @@ export default function MarketplaceClient({
         >
           <div
             style={{
-              maxWidth: 640,
+              maxWidth: 960,
               margin: '0 auto',
               display: 'flex',
               justifyContent: 'space-between',
