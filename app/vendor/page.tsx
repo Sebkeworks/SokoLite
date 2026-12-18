@@ -21,6 +21,7 @@ const SURFACE = '#ffffff';
 const HAIRLINE = '#e4dfd2';
 const SHADOW = '0 1px 2px rgba(15,27,45,0.05), 0 8px 24px rgba(15,27,45,0.06)';
 const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
+const MAX_SHORT_BYTES = 30 * 1024 * 1024;
 
 interface ShopProfile {
   id: string;
@@ -72,7 +73,19 @@ interface CatalogProduct {
   image_url: string | null;
 }
 
-type VendorTab = 'orders' | 'catalog' | 'settings';
+interface ProductShort {
+  id: string;
+  shop_id: string;
+  product_id: string;
+  video_url: string;
+  poster_url: string | null;
+  caption: string | null;
+  duration_sec: number | null;
+  status: 'pending' | 'approved' | 'rejected' | 'hidden' | string;
+  created_at: string;
+}
+
+type VendorTab = 'orders' | 'catalog' | 'shorts' | 'settings';
 
 function hasShopBlueTick(shop: ShopProfile | null | undefined): boolean {
   if (!shop) return false;
@@ -111,6 +124,23 @@ function getVerificationBadgeMeta(shop: ShopProfile | null | undefined): {
     color: INK_MUTED,
     border: HAIRLINE,
   };
+}
+
+function getShortStatusStyle(status: string): {
+  label: string;
+  bg: string;
+  color: string;
+} {
+  switch (status) {
+    case 'approved':
+      return { label: 'Live', bg: '#ecfdf5', color: SIGNAL };
+    case 'rejected':
+      return { label: 'Rejected', bg: '#fef2f2', color: '#dc2626' };
+    case 'hidden':
+      return { label: 'Hidden', bg: PILL_TRACK, color: INK_MUTED };
+    default:
+      return { label: 'Pending review', bg: '#fffbeb', color: '#b45309' };
+  }
 }
 
 function getNextStepAction(status: string): { nextStatus: string; label: string } | null {
@@ -201,6 +231,24 @@ async function compressImageFile(file: File): Promise<{ blob: Blob; dataUrl: str
   });
 }
 
+function readVideoDurationSec(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : null;
+      URL.revokeObjectURL(url);
+      resolve(dur);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    video.src = url;
+  });
+}
+
 export default function VendorDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -208,6 +256,7 @@ export default function VendorDashboardPage() {
   const [shop, setShop] = useState<ShopProfile | null>(null);
   const [orders, setOrders] = useState<VendorOrder[]>([]);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [shorts, setShorts] = useState<ProductShort[]>([]);
   const [activeTab, setActiveTab] = useState<VendorTab>('catalog');
 
   const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
@@ -235,6 +284,27 @@ export default function VendorDashboardPage() {
   const [savingItem, setSavingItem] = useState(false);
   const [itemFormError, setItemFormError] = useState('');
 
+  // Shorts upload state
+  const shortFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isShortFormOpen, setIsShortFormOpen] = useState(false);
+  const [shortProductId, setShortProductId] = useState('');
+  const [shortCaption, setShortCaption] = useState('');
+  const [shortFile, setShortFile] = useState<File | null>(null);
+  const [shortPreviewUrl, setShortPreviewUrl] = useState('');
+  const [shortDurationSec, setShortDurationSec] = useState<number | null>(null);
+  const [uploadingShort, setUploadingShort] = useState(false);
+  const [shortFormError, setShortFormError] = useState('');
+  const [shortNotice, setShortNotice] = useState('');
+  const [deletingShortId, setDeletingShortId] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shortPreviewUrl) {
+        URL.revokeObjectURL(shortPreviewUrl);
+      }
+    };
+  }, [shortPreviewUrl]);
+
   async function loadShopData(targetShop: ShopProfile) {
     setShop(targetShop);
     setShopName(targetShop.name || '');
@@ -242,21 +312,34 @@ export default function VendorDashboardPage() {
     setPickupLocation(targetShop.pickup_location || '');
     setMpesaSettlement(targetShop.mpesa_settlement || targetShop.phone || '');
 
-    const [{ data: orderRows }, { data: productRows }] = await Promise.all([
-      supabase
-        .from('orders')
-        .select('*')
-        .eq('shop_id', targetShop.id)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('products')
-        .select('id, name, price_kes, category, in_stock, short_description, image_url')
-        .eq('shop_id', targetShop.id)
-        .order('sort_order', { ascending: true }),
-    ]);
+    const [{ data: orderRows }, { data: productRows }, { data: shortRows }] =
+      await Promise.all([
+        supabase
+          .from('orders')
+          .select('*')
+          .eq('shop_id', targetShop.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('products')
+          .select('id, name, price_kes, category, in_stock, short_description, image_url')
+          .eq('shop_id', targetShop.id)
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('product_shorts')
+          .select(
+            'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, created_at'
+          )
+          .eq('shop_id', targetShop.id)
+          .order('created_at', { ascending: false }),
+      ]);
 
+    const loadedProducts = (productRows as CatalogProduct[]) || [];
     setOrders((orderRows as VendorOrder[]) || []);
-    setProducts((productRows as CatalogProduct[]) || []);
+    setProducts(loadedProducts);
+    setShorts((shortRows as ProductShort[]) || []);
+    if (loadedProducts.length > 0) {
+      setShortProductId((prev) => prev || loadedProducts[0].id);
+    }
   }
 
   async function loadVendorWorkspace() {
@@ -272,6 +355,7 @@ export default function VendorDashboardPage() {
         setShop(null);
         setOrders([]);
         setProducts([]);
+        setShorts([]);
         return;
       }
 
@@ -290,6 +374,7 @@ export default function VendorDashboardPage() {
         setShop(null);
         setOrders([]);
         setProducts([]);
+        setShorts([]);
         setAccessDeniedMessage(
           'This shop has been deleted or deactivated. You cannot log in with these details.'
         );
@@ -310,10 +395,13 @@ export default function VendorDashboardPage() {
 
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('setup') === '1' || params.get('tab') === 'settings') {
+      const tabParam = params.get('tab');
+      if (params.get('setup') === '1' || tabParam === 'settings') {
         setActiveTab('settings');
-      } else if (params.get('tab') === 'orders') {
+      } else if (tabParam === 'orders') {
         setActiveTab('orders');
+      } else if (tabParam === 'shorts') {
+        setActiveTab('shorts');
       }
     }
   }, []);
@@ -568,9 +656,179 @@ export default function VendorDashboardPage() {
     }
 
     if (data) {
-      setProducts((prev) => [data as CatalogProduct, ...prev]);
+      const created = data as CatalogProduct;
+      setProducts((prev) => [created, ...prev]);
+      setShortProductId((prev) => prev || created.id);
       setIsProductFormOpen(false);
       setActiveTab('catalog');
+    }
+  }
+
+  function openNewShortForm() {
+    setShortFormError('');
+    setShortNotice('');
+    setShortCaption('');
+    setShortFile(null);
+    setShortDurationSec(null);
+    if (shortPreviewUrl) {
+      URL.revokeObjectURL(shortPreviewUrl);
+      setShortPreviewUrl('');
+    }
+    if (!shortProductId && products[0]) {
+      setShortProductId(products[0].id);
+    }
+    setIsShortFormOpen(true);
+  }
+
+  async function handleShortFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setShortFormError('');
+    setShortNotice('');
+
+    if (!file.type.startsWith('video/')) {
+      setShortFormError('Please select a video file (MP4, WebM, or MOV).');
+      return;
+    }
+    if (file.size > MAX_SHORT_BYTES) {
+      setShortFormError('Video must be 30 MB or smaller.');
+      return;
+    }
+
+    const duration = await readVideoDurationSec(file);
+    if (duration !== null && duration > 60) {
+      setShortFormError('Shorts must be 60 seconds or shorter.');
+      return;
+    }
+
+    if (shortPreviewUrl) {
+      URL.revokeObjectURL(shortPreviewUrl);
+    }
+    setShortFile(file);
+    setShortDurationSec(duration);
+    setShortPreviewUrl(URL.createObjectURL(file));
+
+    if (shortFileInputRef.current) {
+      shortFileInputRef.current.value = '';
+    }
+  }
+
+  async function handlePublishShort(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shop) return;
+
+    if (!shortFile) {
+      setShortFormError('Choose a short product video first.');
+      return;
+    }
+    if (!shortProductId) {
+      setShortFormError('Select a product from your catalog to link this short.');
+      return;
+    }
+
+    setUploadingShort(true);
+    setShortFormError('');
+    setShortNotice('');
+
+    const rawExt = shortFile.name.split('.').pop()?.toLowerCase() || 'mp4';
+    const ext = rawExt.replace(/[^a-z0-9]/g, '') || 'mp4';
+    const filePath = `${shop.id}/${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 7)}.${ext}`;
+
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from('product-shorts')
+        .upload(filePath, shortFile, {
+          contentType: shortFile.type || 'video/mp4',
+          upsert: false,
+        });
+
+      if (uploadError) {
+        setShortFormError(`Upload failed: ${uploadError.message}`);
+        return;
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from('product-shorts')
+        .getPublicUrl(filePath);
+
+      const { data: inserted, error: insertError } = await supabase
+        .from('product_shorts')
+        .insert({
+          shop_id: shop.id,
+          product_id: shortProductId,
+          video_url: publicUrlData.publicUrl,
+          caption: shortCaption.trim().slice(0, 180) || null,
+          duration_sec: shortDurationSec && shortDurationSec > 0 ? shortDurationSec : null,
+          status: 'pending',
+        })
+        .select(
+          'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, created_at'
+        )
+        .single();
+
+      if (insertError) {
+        // Best-effort cleanup so orphaned storage files don't pile up
+        await supabase.storage.from('product-shorts').remove([filePath]);
+        setShortFormError(`Could not save short: ${insertError.message}`);
+        return;
+      }
+
+      if (inserted) {
+        setShorts((prev) => [inserted as ProductShort, ...prev]);
+      }
+
+      setShortFile(null);
+      setShortCaption('');
+      setShortDurationSec(null);
+      if (shortPreviewUrl) {
+        URL.revokeObjectURL(shortPreviewUrl);
+        setShortPreviewUrl('');
+      }
+      setIsShortFormOpen(false);
+      setShortNotice('Submitted for review — your short will appear once approved.');
+    } catch {
+      setShortFormError('Network error while uploading short.');
+    } finally {
+      setUploadingShort(false);
+    }
+  }
+
+  async function handleDeleteShort(shortItem: ProductShort) {
+    if (!shop) return;
+    setDeletingShortId(shortItem.id);
+    setShortFormError('');
+    setShortNotice('');
+
+    try {
+      const marker = '/object/public/product-shorts/';
+      const idx = shortItem.video_url.indexOf(marker);
+      if (idx !== -1) {
+        const storagePath = decodeURIComponent(
+          shortItem.video_url.slice(idx + marker.length).split('?')[0]
+        );
+        if (storagePath.startsWith(`${shop.id}/`)) {
+          await supabase.storage.from('product-shorts').remove([storagePath]);
+        }
+      }
+
+      const { error } = await supabase
+        .from('product_shorts')
+        .delete()
+        .eq('id', shortItem.id)
+        .eq('shop_id', shop.id);
+
+      if (error) {
+        setShortFormError(`Could not delete short: ${error.message}`);
+        return;
+      }
+
+      setShorts((prev) => prev.filter((s) => s.id !== shortItem.id));
+      setShortNotice('Short removed.');
+    } finally {
+      setDeletingShortId(null);
     }
   }
 
@@ -586,6 +844,7 @@ export default function VendorDashboardPage() {
   const inStockCount = products.filter((p) => p.in_stock).length;
   const isShopVerified = hasShopBlueTick(shop);
   const badgeMeta = getVerificationBadgeMeta(shop);
+  const productNameById = new Map(products.map((p) => [p.id, p.name]));
 
   return (
     <div
@@ -814,7 +1073,7 @@ export default function VendorDashboardPage() {
                 borderRadius: 999,
                 padding: 5,
                 display: 'grid',
-                gridTemplateColumns: '1fr 1fr 1fr',
+                gridTemplateColumns: 'repeat(4, 1fr)',
                 gap: 4,
               }}
             >
@@ -828,8 +1087,8 @@ export default function VendorDashboardPage() {
                   color: activeTab === 'orders' ? SURFACE : INK,
                   border: 'none',
                   borderRadius: 999,
-                  padding: '11px 10px',
-                  fontSize: 13.5,
+                  padding: '10px 6px',
+                  fontSize: 12.5,
                   fontWeight: 700,
                   cursor: 'pointer',
                 }}
@@ -847,13 +1106,32 @@ export default function VendorDashboardPage() {
                   color: activeTab === 'catalog' ? SURFACE : INK,
                   border: 'none',
                   borderRadius: 999,
-                  padding: '11px 10px',
-                  fontSize: 13.5,
+                  padding: '10px 6px',
+                  fontSize: 12.5,
                   fontWeight: 700,
                   cursor: 'pointer',
                 }}
               >
                 Catalog · {products.length}
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'shorts'}
+                onClick={() => setActiveTab('shorts')}
+                style={{
+                  background: activeTab === 'shorts' ? INK : 'transparent',
+                  color: activeTab === 'shorts' ? SURFACE : INK,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '10px 6px',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Shorts · {shorts.length}
               </button>
 
               <button
@@ -866,8 +1144,8 @@ export default function VendorDashboardPage() {
                   color: activeTab === 'settings' ? SURFACE : INK,
                   border: 'none',
                   borderRadius: 999,
-                  padding: '11px 10px',
-                  fontSize: 13.5,
+                  padding: '10px 6px',
+                  fontSize: 12.5,
                   fontWeight: 700,
                   cursor: 'pointer',
                 }}
@@ -880,7 +1158,7 @@ export default function VendorDashboardPage() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <button
                   type="button"
-                  onClick={openNewProductForm}
+                  onClick={activeTab === 'shorts' ? openNewShortForm : openNewProductForm}
                   style={{
                     flex: 1,
                     background: SIGNAL,
@@ -888,7 +1166,7 @@ export default function VendorDashboardPage() {
                     border: 'none',
                     borderRadius: 999,
                     height: 50,
-                    fontSize: 15.5,
+                    fontSize: 15,
                     fontWeight: 700,
                     cursor: 'pointer',
                     display: 'flex',
@@ -898,7 +1176,7 @@ export default function VendorDashboardPage() {
                     boxShadow: SHADOW,
                   }}
                 >
-                  <span>+ New item</span>
+                  <span>{activeTab === 'shorts' ? '+ Upload short' : '+ New item'}</span>
                 </button>
 
                 <button
@@ -923,6 +1201,215 @@ export default function VendorDashboardPage() {
                   ↻
                 </button>
               </div>
+            )}
+
+            {activeTab === 'shorts' && isShortFormOpen && (
+              <form
+                onSubmit={(e) => void handlePublishShort(e)}
+                style={{
+                  background: SURFACE,
+                  border: `1.5px solid ${SIGNAL}`,
+                  borderRadius: 24,
+                  boxShadow: SHADOW,
+                  padding: 18,
+                  display: 'grid',
+                  gap: 12,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <div style={{ fontFamily: HEAD, fontSize: 17, fontWeight: 700, color: INK }}>
+                    Post a Product Short
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsShortFormOpen(false)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: INK_MUTED,
+                      fontSize: 18,
+                      cursor: 'pointer',
+                      padding: 4,
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {shortFormError && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: '#fef2f2',
+                      color: '#b91c1c',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {shortFormError}
+                  </div>
+                )}
+
+                <input
+                  ref={shortFileInputRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime,video/*"
+                  onChange={(e) => void handleShortFileSelected(e)}
+                  style={{ display: 'none' }}
+                />
+
+                <div
+                  style={{
+                    background: PAPER,
+                    border: `1.5px dashed ${shortPreviewUrl ? SIGNAL : '#c8c0ae'}`,
+                    borderRadius: 18,
+                    padding: 14,
+                    display: 'grid',
+                    gap: 10,
+                  }}
+                >
+                  {shortPreviewUrl ? (
+                    <video
+                      src={shortPreviewUrl}
+                      controls
+                      playsInline
+                      style={{
+                        width: '100%',
+                        maxHeight: 280,
+                        borderRadius: 14,
+                        background: INK,
+                      }}
+                    />
+                  ) : (
+                    <div style={{ fontSize: 13, color: INK_MUTED }}>
+                      Vertical or square clip · Max 30 MB · Up to 60 seconds
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      disabled={uploadingShort}
+                      onClick={() => shortFileInputRef.current?.click()}
+                      style={{
+                        background: INK,
+                        color: SURFACE,
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '9px 16px',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {shortFile ? 'Change Video' : 'Pick Video from Phone'}
+                    </button>
+                    {shortFile && (
+                      <span
+                        style={{
+                          fontSize: 12,
+                          color: INK_MUTED,
+                          alignSelf: 'center',
+                        }}
+                      >
+                        {(shortFile.size / (1024 * 1024)).toFixed(1)} MB
+                        {shortDurationSec ? ` · ${shortDurationSec}s` : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                  <span>Linked Product</span>
+                  <select
+                    required
+                    value={shortProductId}
+                    onChange={(e) => setShortProductId(e.target.value)}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: PAPER,
+                      fontSize: 14,
+                      color: INK,
+                    }}
+                  >
+                    {products.length === 0 ? (
+                      <option value="">Add a catalog item first</option>
+                    ) : (
+                      products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} (KES {Number(p.price_kes).toLocaleString()})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+
+                <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                  <span>Caption (optional, max 180 chars)</span>
+                  <input
+                    type="text"
+                    maxLength={180}
+                    placeholder="e.g. Quick wiring demo & surge trip test"
+                    value={shortCaption}
+                    onChange={(e) => setShortCaption(e.target.value)}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: PAPER,
+                      fontSize: 14,
+                      color: INK,
+                    }}
+                  />
+                </label>
+
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsShortFormOpen(false)}
+                    style={{
+                      background: PAPER,
+                      color: INK,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 999,
+                      padding: '10px 18px',
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={uploadingShort || !shortFile || products.length === 0}
+                    style={{
+                      background: SIGNAL,
+                      color: SURFACE,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '10px 22px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor:
+                        uploadingShort || !shortFile || products.length === 0
+                          ? 'not-allowed'
+                          : 'pointer',
+                    }}
+                  >
+                    {uploadingShort ? 'Uploading...' : 'Submit for Review'}
+                  </button>
+                </div>
+              </form>
             )}
 
             {isProductFormOpen && (
@@ -1398,6 +1885,143 @@ export default function VendorDashboardPage() {
                           </button>
                         </div>
                       </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : activeTab === 'shorts' ? (
+              <div style={{ display: 'grid', gap: 12 }}>
+                {shortNotice && (
+                  <div
+                    style={{
+                      padding: '11px 14px',
+                      borderRadius: 14,
+                      background: '#ecfdf5',
+                      color: SIGNAL,
+                      border: `1px solid ${SIGNAL}`,
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {shortNotice}
+                  </div>
+                )}
+
+                {shorts.length === 0 ? (
+                  <div
+                    style={{
+                      background: SURFACE,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 24,
+                      padding: 28,
+                      textAlign: 'center',
+                      color: INK_MUTED,
+                      fontSize: 14,
+                    }}
+                  >
+                    No product shorts yet. Tap <strong>+ Upload short</strong> above to share a
+                    quick demo clip linked to your catalog.
+                  </div>
+                ) : (
+                  shorts.map((clip) => {
+                    const st = getShortStatusStyle(clip.status);
+                    const linkedProductName =
+                      productNameById.get(clip.product_id) || 'Linked product';
+
+                    return (
+                      <article
+                        key={clip.id}
+                        style={{
+                          background: SURFACE,
+                          border: `1px solid ${HAIRLINE}`,
+                          borderRadius: 24,
+                          boxShadow: SHADOW,
+                          padding: 14,
+                          display: 'grid',
+                          gap: 10,
+                        }}
+                      >
+                        <video
+                          src={clip.video_url}
+                          controls
+                          preload="metadata"
+                          playsInline
+                          style={{
+                            width: '100%',
+                            maxHeight: 260,
+                            borderRadius: 16,
+                            background: INK,
+                          }}
+                        />
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontFamily: HEAD,
+                                fontSize: 14.5,
+                                fontWeight: 700,
+                                color: INK,
+                              }}
+                            >
+                              {linkedProductName}
+                            </div>
+                            {clip.caption && (
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  color: INK_MUTED,
+                                  marginTop: 2,
+                                }}
+                              >
+                                {clip.caption}
+                              </div>
+                            )}
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                padding: '3px 9px',
+                                borderRadius: 999,
+                                background: st.bg,
+                                color: st.color,
+                              }}
+                            >
+                              {st.label}
+                            </span>
+
+                            <button
+                              type="button"
+                              disabled={deletingShortId === clip.id}
+                              onClick={() => void handleDeleteShort(clip)}
+                              style={{
+                                background: '#fef2f2',
+                                color: '#dc2626',
+                                border: '1px solid #fecaca',
+                                borderRadius: 999,
+                                padding: '5px 12px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor:
+                                  deletingShortId === clip.id ? 'not-allowed' : 'pointer',
+                              }}
+                            >
+                              {deletingShortId === clip.id ? 'Deleting...' : 'Delete'}
+                            </button>
+                          </div>
+                        </div>
+                      </article>
                     );
                   })
                 )}
