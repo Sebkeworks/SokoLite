@@ -249,9 +249,9 @@ function readVideoDurationSec(file: File): Promise<number | null> {
   });
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+function withTimeout<T>(promiseLike: PromiseLike<T>, ms: number, label: string): Promise<T> {
   return Promise.race([
-    promise,
+    Promise.resolve(promiseLike),
     new Promise<T>((_, reject) =>
       setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s.`)), ms)
     ),
