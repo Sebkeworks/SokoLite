@@ -249,6 +249,15 @@ function readVideoDurationSec(file: File): Promise<number | null> {
   });
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s.`)), ms)
+    ),
+  ]);
+}
+
 export default function VendorDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -729,7 +738,7 @@ export default function VendorDashboardPage() {
 
     setUploadingShort(true);
     setShortFormError('');
-    setShortNotice('');
+    setShortNotice('Step 1/2: Uploading video to storage...');
 
     const rawExt = shortFile.name.split('.').pop()?.toLowerCase() || 'mp4';
     const ext = rawExt.replace(/[^a-z0-9]/g, '') || 'mp4';
@@ -738,41 +747,52 @@ export default function VendorDashboardPage() {
       .slice(2, 7)}.${ext}`;
 
     try {
-      const { error: uploadError } = await supabase.storage
-        .from('product-shorts')
-        .upload(filePath, shortFile, {
-          contentType: shortFile.type || 'video/mp4',
-          upsert: false,
-        });
+      const { error: uploadError } = await withTimeout(
+        supabase.storage
+          .from('product-shorts')
+          .upload(filePath, shortFile, {
+            contentType: shortFile.type || 'video/mp4',
+            upsert: false,
+          }),
+        30000,
+        'Video upload'
+      );
 
       if (uploadError) {
-        setShortFormError(`Upload failed: ${uploadError.message}`);
+        setShortNotice('');
+        setShortFormError(`Storage upload failed: ${uploadError.message}`);
         return;
       }
+
+      setShortNotice('Step 2/2: Saving short details...');
 
       const { data: publicUrlData } = supabase.storage
         .from('product-shorts')
         .getPublicUrl(filePath);
 
-      const { data: inserted, error: insertError } = await supabase
-        .from('product_shorts')
-        .insert({
-          shop_id: shop.id,
-          product_id: shortProductId,
-          video_url: publicUrlData.publicUrl,
-          caption: shortCaption.trim().slice(0, 180) || null,
-          duration_sec: shortDurationSec && shortDurationSec > 0 ? shortDurationSec : null,
-          status: 'pending',
-        })
-        .select(
-          'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, created_at'
-        )
-        .single();
+      const { data: inserted, error: insertError } = await withTimeout(
+        supabase
+          .from('product_shorts')
+          .insert({
+            shop_id: shop.id,
+            product_id: shortProductId,
+            video_url: publicUrlData.publicUrl,
+            caption: shortCaption.trim().slice(0, 180) || null,
+            duration_sec: shortDurationSec && shortDurationSec > 0 ? shortDurationSec : null,
+            status: 'pending',
+          })
+          .select(
+            'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, created_at'
+          )
+          .single(),
+        15000,
+        'Database save'
+      );
 
       if (insertError) {
-        // Best-effort cleanup so orphaned storage files don't pile up
         await supabase.storage.from('product-shorts').remove([filePath]);
-        setShortFormError(`Could not save short: ${insertError.message}`);
+        setShortNotice('');
+        setShortFormError(`Database insert failed: ${insertError.message}`);
         return;
       }
 
@@ -789,8 +809,13 @@ export default function VendorDashboardPage() {
       }
       setIsShortFormOpen(false);
       setShortNotice('Submitted for review — your short will appear once approved.');
-    } catch {
-      setShortFormError('Network error while uploading short.');
+    } catch (err: unknown) {
+      setShortNotice('');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Upload failed or timed out. Check your connection and try a smaller clip.';
+      setShortFormError(msg);
     } finally {
       setUploadingShort(false);
     }
@@ -1254,6 +1279,21 @@ export default function VendorDashboardPage() {
                     }}
                   >
                     {shortFormError}
+                  </div>
+                )}
+
+                {shortNotice && !shortFormError && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: '#ecfdf5',
+                      color: SIGNAL,
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {shortNotice}
                   </div>
                 )}
 
@@ -1891,7 +1931,7 @@ export default function VendorDashboardPage() {
               </div>
             ) : activeTab === 'shorts' ? (
               <div style={{ display: 'grid', gap: 12 }}>
-                {shortNotice && (
+                {shortNotice && !isShortFormOpen && (
                   <div
                     style={{
                       padding: '11px 14px',
