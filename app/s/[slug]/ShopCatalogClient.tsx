@@ -118,20 +118,24 @@ function VolumeIcon({ muted, size = 16 }: { muted: boolean; size?: number }) {
   );
 }
 
-function SnapReelCard({
+function FullScreenReelSlide({
   reel,
   linkedProduct,
   shopName,
+  isShopVerified,
   muted,
   onToggleMute,
+  onBackToProducts,
   onOpenProduct,
   registerVideoRef,
 }: {
   reel: ShopReel;
   linkedProduct: Product | undefined;
   shopName: string;
+  isShopVerified: boolean;
   muted: boolean;
   onToggleMute: () => void;
+  onBackToProducts: () => void;
   onOpenProduct: (productId: string) => void;
   registerVideoRef: (id: string, el: HTMLVideoElement | null) => void;
 }) {
@@ -142,14 +146,11 @@ function SnapReelCard({
         position: 'relative',
         scrollSnapAlign: 'start',
         scrollSnapStop: 'always',
-        height: 'calc(100dvh - 172px)',
-        minHeight: 420,
-        maxHeight: 680,
-        borderRadius: 24,
-        overflow: 'hidden',
+        width: '100%',
+        height: '100dvh',
         background: '#05080f',
-        border: `1px solid ${HAIRLINE}`,
-        boxShadow: SHADOW,
+        overflow: 'hidden',
+        flexShrink: 0,
       }}
     >
       <video
@@ -169,26 +170,51 @@ function SnapReelCard({
         }}
       />
 
+      {/* Top controls */}
       <div
         style={{
           position: 'absolute',
-          top: 12,
-          right: 12,
+          top: 'calc(14px + env(safe-area-inset-top, 0px))',
+          left: 14,
+          right: 14,
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
+          justifyContent: 'space-between',
+          gap: 10,
+          pointerEvents: 'none',
         }}
       >
+        <button
+          type="button"
+          onClick={onBackToProducts}
+          aria-label="Back to shop"
+          style={{
+            pointerEvents: 'auto',
+            background: 'rgba(15, 27, 45, 0.72)',
+            color: SURFACE,
+            border: '1px solid rgba(255,255,255,0.18)',
+            borderRadius: 999,
+            padding: '8px 13px',
+            fontSize: 12.5,
+            fontWeight: 700,
+            cursor: 'pointer',
+            backdropFilter: 'blur(8px)',
+          }}
+        >
+          ← Shop
+        </button>
+
         <button
           type="button"
           onClick={onToggleMute}
           aria-label={muted ? 'Unmute reel' : 'Mute reel'}
           style={{
+            pointerEvents: 'auto',
             background: 'rgba(15, 27, 45, 0.72)',
             color: SURFACE,
             border: '1px solid rgba(255,255,255,0.18)',
             borderRadius: 999,
-            padding: '7px 12px',
+            padding: '8px 13px',
             fontSize: 12,
             fontWeight: 700,
             display: 'inline-flex',
@@ -203,15 +229,16 @@ function SnapReelCard({
         </button>
       </div>
 
+      {/* Bottom overlay */}
       <div
         style={{
           position: 'absolute',
           left: 0,
           right: 0,
           bottom: 0,
-          padding: '44px 16px 16px',
+          padding: '64px 16px 86px',
           background:
-            'linear-gradient(180deg, rgba(5,8,15,0) 0%, rgba(5,8,15,0.86) 65%, rgba(5,8,15,0.95) 100%)',
+            'linear-gradient(180deg, rgba(5,8,15,0) 0%, rgba(5,8,15,0.82) 55%, rgba(5,8,15,0.96) 100%)',
           color: SURFACE,
           display: 'flex',
           alignItems: 'flex-end',
@@ -219,32 +246,38 @@ function SnapReelCard({
           gap: 12,
         }}
       >
-        <div style={{ minWidth: 0, display: 'grid', gap: 4 }}>
+        <div style={{ minWidth: 0, display: 'grid', gap: 5 }}>
           <div
             style={{
-              fontSize: 11.5,
-              fontWeight: 700,
-              color: AMBER,
-              letterSpacing: '0.03em',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 13,
+              fontWeight: 800,
+              color: SURFACE,
             }}
           >
-            {shopName}
+            <span>{shopName}</span>
+            {isShopVerified && <BlueVerifiedTick size={16} />}
           </div>
+
           <div
             style={{
               fontFamily: HEAD,
-              fontSize: 16,
+              fontSize: 16.5,
               fontWeight: 800,
               lineHeight: 1.2,
             }}
           >
             {linkedProduct?.name || 'Product Demo'}
           </div>
+
           {linkedProduct && (
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#e2e8f0' }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: AMBER }}>
               KES {Number(linkedProduct.price_kes).toLocaleString()}
             </div>
           )}
+
           {reel.caption && (
             <div
               style={{
@@ -268,7 +301,7 @@ function SnapReelCard({
               color: SURFACE,
               border: 'none',
               borderRadius: 999,
-              padding: '10px 16px',
+              padding: '11px 16px',
               fontSize: 12.5,
               fontWeight: 800,
               cursor: 'pointer',
@@ -738,376 +771,409 @@ export default function ShopCatalogClient({
           </div>
         )}
 
-        {activeTab === 'products' ? (
-          <>
-            <div
+        <div
+          style={{
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            background: SURFACE,
+            border: `1px solid ${HAIRLINE}`,
+            borderRadius: 999,
+            boxShadow: SHADOW,
+            padding: '0 18px',
+          }}
+        >
+          <input
+            type="search"
+            placeholder="Search this shop..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{
+              width: '100%',
+              height: 46,
+              border: 'none',
+              background: 'transparent',
+              color: INK,
+              fontSize: 14.5,
+              outline: 'none',
+            }}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
               style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                background: SURFACE,
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 999,
-                boxShadow: SHADOW,
-                padding: '0 18px',
+                background: 'none',
+                border: 'none',
+                color: INK_MUTED,
+                fontSize: 13,
+                cursor: 'pointer',
+                paddingLeft: 8,
               }}
             >
-              <input
-                type="search"
-                placeholder="Search this shop..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: 46,
-                  border: 'none',
-                  background: 'transparent',
-                  color: INK,
-                  fontSize: 14.5,
-                  outline: 'none',
+              ✕
+            </button>
+          )}
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            overflowX: 'auto',
+            paddingBottom: 2,
+          }}
+        >
+          {categories.map((cat) => {
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  if (cat === 'All') setSearchQuery('');
                 }}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
+                style={{
+                  flexShrink: 0,
+                  padding: '8px 16px',
+                  borderRadius: 999,
+                  border: active ? `1px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                  background: active ? SIGNAL : SURFACE,
+                  color: active ? SURFACE : INK,
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                }}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+
+        {filteredProducts.length === 0 ? (
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 20,
+              padding: 28,
+              textAlign: 'center',
+              color: INK_MUTED,
+              fontSize: 14,
+            }}
+          >
+            No matching items found in {cleanShopName}.
+          </div>
+        ) : (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: 12,
+            }}
+          >
+            {filteredProducts.map((product) => {
+              const cartItem = cart.find((c) => c.product.id === product.id);
+              const isAvailable = Boolean(product.in_stock);
+
+              return (
+                <article
+                  key={product.id}
+                  onClick={() => setActiveProductId(product.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveProductId(product.id);
+                    }
+                  }}
                   style={{
-                    background: 'none',
-                    border: 'none',
-                    color: INK_MUTED,
-                    fontSize: 13,
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 20,
+                    boxShadow: SHADOW,
+                    overflow: 'hidden',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
                     cursor: 'pointer',
-                    paddingLeft: 8,
+                    opacity: isAvailable ? 1 : 0.72,
                   }}
                 >
-                  ✕
-                </button>
-              )}
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                gap: 8,
-                overflowX: 'auto',
-                paddingBottom: 2,
-              }}
-            >
-              {categories.map((cat) => {
-                const active = selectedCategory === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory(cat);
-                      if (cat === 'All') setSearchQuery('');
-                    }}
+                  <div
                     style={{
-                      flexShrink: 0,
-                      padding: '8px 16px',
-                      borderRadius: 999,
-                      border: active ? `1px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
-                      background: active ? SIGNAL : SURFACE,
-                      color: active ? SURFACE : INK,
-                      fontSize: 13.5,
-                      fontWeight: 600,
-                      whiteSpace: 'nowrap',
-                      cursor: 'pointer',
+                      position: 'relative',
+                      width: '100%',
+                      height: 132,
+                      background: '#ebe6d8',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
                     }}
                   >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
+                    <ProductImage
+                      id={product.id}
+                      name={product.name}
+                      imageUrl={product.image_url}
+                      fullWidth
+                      height={132}
+                      fit="cover"
+                      rounded={0}
+                    />
 
-            {filteredProducts.length === 0 ? (
-              <div
-                style={{
-                  background: SURFACE,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 20,
-                  padding: 28,
-                  textAlign: 'center',
-                  color: INK_MUTED,
-                  fontSize: 14,
-                }}
-              >
-                No matching items found in {cleanShopName}.
-              </div>
-            ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                  gap: 12,
-                }}
-              >
-                {filteredProducts.map((product) => {
-                  const cartItem = cart.find((c) => c.product.id === product.id);
-                  const isAvailable = Boolean(product.in_stock);
+                    {!isAvailable && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          top: 8,
+                          right: 8,
+                          background: '#fef2f2',
+                          color: '#b91c1c',
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          padding: '3px 8px',
+                          borderRadius: 999,
+                        }}
+                      >
+                        Out of stock
+                      </span>
+                    )}
+                  </div>
 
-                  return (
-                    <article
-                      key={product.id}
-                      onClick={() => setActiveProductId(product.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setActiveProductId(product.id);
-                        }
-                      }}
+                  <div
+                    style={{
+                      padding: '12px 12px 14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      flex: 1,
+                    }}
+                  >
+                    <div
                       style={{
-                        background: SURFACE,
-                        border: `1px solid ${HAIRLINE}`,
-                        borderRadius: 20,
-                        boxShadow: SHADOW,
-                        overflow: 'hidden',
+                        fontFamily: HEAD,
+                        fontSize: 14.5,
+                        fontWeight: 700,
+                        color: INK,
+                        lineHeight: 1.25,
+                      }}
+                    >
+                      {product.name}
+                    </div>
+
+                    <div
+                      style={{
                         display: 'flex',
-                        flexDirection: 'column',
+                        alignItems: 'center',
                         justifyContent: 'space-between',
-                        cursor: 'pointer',
-                        opacity: isAvailable ? 1 : 0.72,
+                        gap: 6,
                       }}
                     >
                       <div
                         style={{
-                          position: 'relative',
-                          width: '100%',
-                          height: 132,
-                          background: '#ebe6d8',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          overflow: 'hidden',
+                          fontFamily: HEAD,
+                          fontSize: 14,
+                          fontWeight: 800,
+                          color: INK,
                         }}
                       >
-                        <ProductImage
-                          id={product.id}
-                          name={product.name}
-                          imageUrl={product.image_url}
-                          fullWidth
-                          height={132}
-                          fit="cover"
-                          rounded={0}
-                        />
-
-                        {!isAvailable && (
-                          <span
-                            style={{
-                              position: 'absolute',
-                              top: 8,
-                              right: 8,
-                              background: '#fef2f2',
-                              color: '#b91c1c',
-                              fontSize: 10.5,
-                              fontWeight: 700,
-                              padding: '3px 8px',
-                              borderRadius: 999,
-                            }}
-                          >
-                            Out of stock
-                          </span>
-                        )}
+                        KES {Number(product.price_kes).toLocaleString()}
                       </div>
 
-                      <div
-                        style={{
-                          padding: '12px 12px 14px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          gap: 12,
-                          flex: 1,
-                        }}
-                      >
+                      {!isAvailable ? null : cartItem ? (
                         <div
-                          style={{
-                            fontFamily: HEAD,
-                            fontSize: 14.5,
-                            fontWeight: 700,
-                            color: INK,
-                            lineHeight: 1.25,
-                          }}
-                        >
-                          {product.name}
-                        </div>
-
-                        <div
+                          onClick={(e) => e.stopPropagation()}
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 6,
+                            gap: 4,
+                            background: PAPER,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 999,
+                            padding: '2px 5px',
                           }}
                         >
-                          <div
+                          <button
+                            type="button"
+                            aria-label="Decrease quantity"
+                            onClick={() => updateQuantity(product.id, -1)}
                             style={{
-                              fontFamily: HEAD,
-                              fontSize: 14,
-                              fontWeight: 800,
+                              width: 24,
+                              height: 24,
+                              borderRadius: 999,
+                              border: `1px solid ${HAIRLINE}`,
+                              background: SURFACE,
                               color: INK,
+                              fontWeight: 700,
+                              fontSize: 13,
+                              cursor: 'pointer',
                             }}
                           >
-                            KES {Number(product.price_kes).toLocaleString()}
-                          </div>
-
-                          {!isAvailable ? null : cartItem ? (
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                background: PAPER,
-                                border: `1px solid ${HAIRLINE}`,
-                                borderRadius: 999,
-                                padding: '2px 5px',
-                              }}
-                            >
-                              <button
-                                type="button"
-                                aria-label="Decrease quantity"
-                                onClick={() => updateQuantity(product.id, -1)}
-                                style={{
-                                  width: 24,
-                                  height: 24,
-                                  borderRadius: 999,
-                                  border: `1px solid ${HAIRLINE}`,
-                                  background: SURFACE,
-                                  color: INK,
-                                  fontWeight: 700,
-                                  fontSize: 13,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                −
-                              </button>
-                              <span
-                                style={{
-                                  fontSize: 12.5,
-                                  fontWeight: 700,
-                                  minWidth: 14,
-                                  textAlign: 'center',
-                                }}
-                              >
-                                {cartItem.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                aria-label="Increase quantity"
-                                onClick={() => updateQuantity(product.id, 1)}
-                                style={{
-                                  width: 24,
-                                  height: 24,
-                                  borderRadius: 999,
-                                  border: 'none',
-                                  background: SIGNAL,
-                                  color: SURFACE,
-                                  fontWeight: 700,
-                                  fontSize: 13,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                +
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={`Add ${product.name} to bag`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addToCart(product);
-                              }}
-                              style={{
-                                width: 36,
-                                height: 36,
-                                borderRadius: 999,
-                                border: 'none',
-                                background: SIGNAL,
-                                color: SURFACE,
-                                fontSize: 19,
-                                fontWeight: 700,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: 'pointer',
-                                flexShrink: 0,
-                              }}
-                            >
-                              +
-                            </button>
-                          )}
+                            −
+                          </button>
+                          <span
+                            style={{
+                              fontSize: 12.5,
+                              fontWeight: 700,
+                              minWidth: 14,
+                              textAlign: 'center',
+                            }}
+                          >
+                            {cartItem.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="Increase quantity"
+                            onClick={() => updateQuantity(product.id, 1)}
+                            style={{
+                              width: 24,
+                              height: 24,
+                              borderRadius: 999,
+                              border: 'none',
+                              background: SIGNAL,
+                              color: SURFACE,
+                              fontWeight: 700,
+                              fontSize: 13,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            +
+                          </button>
                         </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        ) : loadingReels ? (
-          <div
-            style={{
-              background: SURFACE,
-              border: `1px solid ${HAIRLINE}`,
-              borderRadius: 20,
-              padding: 28,
-              textAlign: 'center',
-              color: INK_MUTED,
-              fontSize: 14,
-            }}
-          >
-            Loading reels...
-          </div>
-        ) : reels.length === 0 ? (
-          <div
-            style={{
-              background: SURFACE,
-              border: `1px solid ${HAIRLINE}`,
-              borderRadius: 20,
-              padding: 28,
-              textAlign: 'center',
-              color: INK_MUTED,
-              fontSize: 14,
-            }}
-          >
-            No approved reels for {cleanShopName} yet.
-          </div>
-        ) : (
-          <div
-            ref={reelsFeedRef}
-            style={{
-              display: 'grid',
-              gap: 14,
-              maxHeight: 'calc(100dvh - 164px)',
-              overflowY: 'auto',
-              scrollSnapType: 'y mandatory',
-              overscrollBehavior: 'contain',
-              paddingBottom: 12,
-            }}
-          >
-            {reels.map((reel) => (
-              <SnapReelCard
-                key={reel.id}
-                reel={reel}
-                linkedProduct={productMap.get(reel.product_id)}
-                shopName={cleanShopName}
-                muted={reelsMuted}
-                onToggleMute={() => setReelsMuted((m) => !m)}
-                onOpenProduct={(productId) => setActiveProductId(productId)}
-                registerVideoRef={registerVideoRef}
-              />
-            ))}
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Add ${product.name} to bag`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addToCart(product);
+                          }}
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 999,
+                            border: 'none',
+                            background: SIGNAL,
+                            color: SURFACE,
+                            fontSize: 19,
+                            fontWeight: 700,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          +
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {totalItems > 0 && (
+      {/* Full-Screen Instagram-style Reels Overlay */}
+      {activeTab === 'reels' && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: '#05080f',
+            zIndex: 45,
+          }}
+        >
+          {loadingReels ? (
+            <div
+              style={{
+                height: '100dvh',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: SURFACE,
+                fontSize: 14,
+              }}
+            >
+              Loading reels...
+            </div>
+          ) : reels.length === 0 ? (
+            <div
+              style={{
+                height: '100dvh',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 12,
+                color: SURFACE,
+                padding: 24,
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: 15, fontWeight: 700 }}>
+                No approved reels for {cleanShopName} yet.
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('products')}
+                style={{
+                  background: SIGNAL,
+                  color: SURFACE,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '10px 18px',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Back to products
+              </button>
+            </div>
+          ) : (
+            <div
+              ref={reelsFeedRef}
+              style={{
+                height: '100dvh',
+                overflowY: 'auto',
+                scrollSnapType: 'y mandatory',
+                overscrollBehavior: 'contain',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              {reels.map((reel) => (
+                <FullScreenReelSlide
+                  key={reel.id}
+                  reel={reel}
+                  linkedProduct={productMap.get(reel.product_id)}
+                  shopName={cleanShopName}
+                  isShopVerified={isShopVerified}
+                  muted={reelsMuted}
+                  onToggleMute={() => setReelsMuted((m) => !m)}
+                  onBackToProducts={() => setActiveTab('products')}
+                  onOpenProduct={(productId) => {
+                    setActiveTab('products');
+                    setActiveProductId(productId);
+                  }}
+                  registerVideoRef={registerVideoRef}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {totalItems > 0 && activeTab === 'products' && (
         <div
           style={{
             position: 'fixed',
@@ -1176,10 +1242,14 @@ export default function ShopCatalogClient({
           bottom: 0,
           left: 0,
           right: 0,
-          background: SURFACE,
-          borderTop: `1px solid ${HAIRLINE}`,
+          background: activeTab === 'reels' ? 'rgba(15, 27, 45, 0.92)' : SURFACE,
+          borderTop:
+            activeTab === 'reels'
+              ? '1px solid rgba(255,255,255,0.14)'
+              : `1px solid ${HAIRLINE}`,
           padding: '8px 14px calc(8px + env(safe-area-inset-bottom, 0px))',
-          zIndex: 40,
+          zIndex: 50,
+          backdropFilter: activeTab === 'reels' ? 'blur(10px)' : undefined,
         }}
       >
         <div
@@ -1190,10 +1260,13 @@ export default function ShopCatalogClient({
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
             gap: 8,
-            background: PAPER,
+            background: activeTab === 'reels' ? 'rgba(255,255,255,0.08)' : PAPER,
             padding: 4,
             borderRadius: 999,
-            border: `1px solid ${HAIRLINE}`,
+            border:
+              activeTab === 'reels'
+                ? '1px solid rgba(255,255,255,0.14)'
+                : `1px solid ${HAIRLINE}`,
           }}
         >
           <button
@@ -1207,7 +1280,7 @@ export default function ShopCatalogClient({
               borderRadius: 999,
               border: 'none',
               background: activeTab === 'products' ? INK : 'transparent',
-              color: activeTab === 'products' ? SURFACE : INK,
+              color: activeTab === 'products' ? SURFACE : '#cbd5e1',
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
