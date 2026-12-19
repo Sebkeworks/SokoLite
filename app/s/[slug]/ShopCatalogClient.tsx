@@ -240,7 +240,7 @@ function FullScreenReelSlide({
           left: 0,
           right: 0,
           bottom: 0,
-          padding: '64px 16px 86px',
+          padding: '64px 16px calc(24px + env(safe-area-inset-bottom, 0px))',
           background:
             'linear-gradient(180deg, rgba(5,8,15,0) 0%, rgba(5,8,15,0.82) 55%, rgba(5,8,15,0.96) 100%)',
           color: SURFACE,
@@ -375,7 +375,7 @@ export default function ShopCatalogClient({
 
   useEffect(() => {
     if (activeTab === 'reels') {
-      setBottomTabsVisible(true);
+      setBottomTabsVisible(false);
       return;
     }
 
@@ -1314,90 +1314,85 @@ export default function ShopCatalogClient({
         </div>
       )}
 
-      <nav
-        aria-label="Storefront sections"
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          background: activeTab === 'reels' ? 'rgba(15, 27, 45, 0.92)' : SURFACE,
-          borderTop:
-            activeTab === 'reels'
-              ? '1px solid rgba(255,255,255,0.14)'
-              : `1px solid ${HAIRLINE}`,
-          padding: '8px 14px calc(8px + env(safe-area-inset-bottom, 0px))',
-          zIndex: 50,
-          backdropFilter: activeTab === 'reels' ? 'blur(10px)' : undefined,
-          transform: bottomTabsVisible ? 'translateY(0)' : 'translateY(115%)',
-          opacity: bottomTabsVisible ? 1 : 0,
-          pointerEvents: bottomTabsVisible ? 'auto' : 'none',
-          transition: 'transform 220ms ease, opacity 180ms ease',
-        }}
-      >
-        <div
-          role="tablist"
+      {activeTab === 'products' && (
+        <nav
+          aria-label="Storefront sections"
           style={{
-            maxWidth: 640,
-            margin: '0 auto',
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 8,
-            background: activeTab === 'reels' ? 'rgba(255,255,255,0.08)' : PAPER,
-            padding: 4,
-            borderRadius: 999,
-            border:
-              activeTab === 'reels'
-                ? '1px solid rgba(255,255,255,0.14)'
-                : `1px solid ${HAIRLINE}`,
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            background: SURFACE,
+            borderTop: `1px solid ${HAIRLINE}`,
+            padding: '8px 14px calc(8px + env(safe-area-inset-bottom, 0px))',
+            zIndex: 50,
+            transform: bottomTabsVisible ? 'translateY(0)' : 'translateY(115%)',
+            opacity: bottomTabsVisible ? 1 : 0,
+            pointerEvents: bottomTabsVisible ? 'auto' : 'none',
+            transition: 'transform 220ms ease, opacity 180ms ease',
           }}
         >
-          <button
-            type="button"
-            role="tab"
-            aria-label="Products"
-            aria-selected={activeTab === 'products'}
-            onClick={() => {
-              setActiveTab('products');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+          <div
+            role="tablist"
             style={{
-              height: 40,
+              maxWidth: 640,
+              margin: '0 auto',
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 8,
+              background: PAPER,
+              padding: 4,
               borderRadius: 999,
-              border: 'none',
-              background: activeTab === 'products' ? INK : 'transparent',
-              color: activeTab === 'products' ? SURFACE : '#cbd5e1',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              border: `1px solid ${HAIRLINE}`,
             }}
           >
-            <ProductsGridIcon size={20} />
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-label="Products"
+              aria-selected={activeTab === 'products'}
+              onClick={() => {
+                setActiveTab('products');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              style={{
+                height: 40,
+                borderRadius: 999,
+                border: 'none',
+                background: activeTab === 'products' ? INK : 'transparent',
+                color: activeTab === 'products' ? SURFACE : '#cbd5e1',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <ProductsGridIcon size={20} />
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-label="Reels"
-            aria-selected={activeTab === 'reels'}
-            onClick={() => setActiveTab('reels')}
-            style={{
-              height: 40,
-              borderRadius: 999,
-              border: 'none',
-              background: activeTab === 'reels' ? SIGNAL : 'transparent',
-              color: activeTab === 'reels' ? SURFACE : INK,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <ReelsPlayIcon size={20} />
-          </button>
-        </div>
-      </nav>
+            <button
+              type="button"
+              role="tab"
+              aria-label="Reels"
+              aria-selected={activeTab === 'reels'}
+              onClick={() => setActiveTab('reels')}
+              style={{
+                height: 40,
+                borderRadius: 999,
+                border: 'none',
+                background: 'transparent',
+                color: INK,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <ReelsPlayIcon size={20} />
+            </button>
+          </div>
+        </nav>
+      )}
 
       {isCheckoutOpen && (
         <BagCheckoutDrawer
