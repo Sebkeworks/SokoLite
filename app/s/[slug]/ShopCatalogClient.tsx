@@ -339,7 +339,6 @@ export default function ShopCatalogClient({
 
   const reelsFeedRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
-  const touchStartYRef = useRef<number | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -379,50 +378,31 @@ export default function ShopCatalogClient({
       return;
     }
 
-    const updateVisibility = () => {
-      const doc = document.documentElement;
-      const scrollTop = window.scrollY || doc.scrollTop || 0;
-      const clientHeight = window.innerHeight || doc.clientHeight || 0;
-      const scrollHeight = doc.scrollHeight || 0;
-      const atBottom = scrollHeight - (scrollTop + clientHeight) <= 120;
-      setBottomTabsVisible(atBottom);
-    };
+    let scrollIdleTimer: number | undefined;
 
-    const onTouchStart = (e: TouchEvent) => {
-      touchStartYRef.current = e.touches[0]?.clientY ?? null;
-    };
-
-    const onTouchEnd = (e: TouchEvent) => {
-      if (touchStartYRef.current === null) return;
-      const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-      const deltaY = touchStartYRef.current - endY;
-      const doc = document.documentElement;
-      const scrollTop = window.scrollY || doc.scrollTop || 0;
-      const clientHeight = window.innerHeight || doc.clientHeight || 0;
-      const scrollHeight = doc.scrollHeight || 0;
-      const nearBottom = scrollHeight - (scrollTop + clientHeight) <= 180;
-
-      if (nearBottom && deltaY > 24) {
+    const onScrollOrTouchMove = () => {
+      setBottomTabsVisible(false);
+      window.clearTimeout(scrollIdleTimer);
+      scrollIdleTimer = window.setTimeout(() => {
         setBottomTabsVisible(true);
-      } else if (deltaY < -40 && !nearBottom) {
-        setBottomTabsVisible(false);
-      }
-      touchStartYRef.current = null;
+      }, 220);
     };
 
-    updateVisibility();
-    window.addEventListener('scroll', updateVisibility, { passive: true });
-    window.addEventListener('resize', updateVisibility, { passive: true });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    scrollIdleTimer = window.setTimeout(() => {
+      setBottomTabsVisible(true);
+    }, 120);
+
+    window.addEventListener('scroll', onScrollOrTouchMove, { passive: true });
+    window.addEventListener('touchmove', onScrollOrTouchMove, { passive: true });
+    window.addEventListener('wheel', onScrollOrTouchMove, { passive: true });
 
     return () => {
-      window.removeEventListener('scroll', updateVisibility);
-      window.removeEventListener('resize', updateVisibility);
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchend', onTouchEnd);
+      window.clearTimeout(scrollIdleTimer);
+      window.removeEventListener('scroll', onScrollOrTouchMove);
+      window.removeEventListener('touchmove', onScrollOrTouchMove);
+      window.removeEventListener('wheel', onScrollOrTouchMove);
     };
-  }, [activeTab, products.length, selectedCategory, searchQuery]);
+  }, [activeTab]);
 
   useEffect(() => {
     let cancelled = false;
