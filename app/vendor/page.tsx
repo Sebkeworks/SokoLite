@@ -56,7 +56,8 @@ interface VendorOrder {
 
 interface VendorShort {
   id: string;
-  product_id: string;
+  shop_id: string;
+  product_id: string | null;
   video_url: string;
   caption?: string | null;
   status: string;
@@ -115,6 +116,15 @@ export default function VendorDashboardPage() {
   const [itemImage, setItemImage] = useState('');
   const [itemDesc, setItemDesc] = useState('');
   const [savingItem, setSavingItem] = useState(false);
+
+  // Shorts upload state
+  const [reelOpen, setReelOpen] = useState(false);
+  const [reelProductId, setReelProductId] = useState('');
+  const [reelCaption, setReelCaption] = useState('');
+  const [reelUrl, setReelUrl] = useState('');
+  const [reelFile, setReelFile] = useState<File | null>(null);
+  const [reelError, setReelError] = useState('');
+  const [uploadingReel, setUploadingReel] = useState(false);
 
   // Settings state
   const [shopNameInput, setShopNameInput] = useState('');
@@ -197,7 +207,11 @@ export default function VendorDashboardPage() {
           .limit(40),
       ]);
 
-      setProducts((prodRes.data as VendorProduct[]) || []);
+      const loadedProducts = (prodRes.data as VendorProduct[]) || [];
+      setProducts(loadedProducts);
+      if (loadedProducts.length > 0 && !reelProductId) {
+        setReelProductId(loadedProducts[0].id);
+      }
       setOrders((ordRes.data as VendorOrder[]) || []);
       setShorts((shortRes.data as VendorShort[]) || []);
     } finally {
@@ -208,6 +222,11 @@ export default function VendorDashboardPage() {
   useEffect(() => {
     void loadDashboard();
   }, []);
+
+  const productMap = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products]
+  );
 
   const inStockCount = useMemo(
     () => products.filter((p) => p.in_stock).length,
@@ -304,6 +323,81 @@ export default function VendorDashboardPage() {
     }
   }
 
+  async function handleCreateShort(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shop) return;
+    setReelError('');
+    setUploadingReel(true);
+
+    try {
+      let finalUrl = reelUrl.trim();
+
+      if (reelFile) {
+        const ext = reelFile.name.split('.').pop()?.toLowerCase() || 'mp4';
+        const path = `${shop.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('product-shorts')
+          .upload(path, reelFile, { cacheControl: '3600', upsert: false });
+
+        if (uploadErr) {
+          setReelError(uploadErr.message || 'Could not upload video file.');
+          setUploadingReel(false);
+          return;
+        }
+
+        const { data: pub } = supabase.storage
+          .from('product-shorts')
+          .getPublicUrl(path);
+        finalUrl = pub.publicUrl;
+      }
+
+      if (!finalUrl) {
+        setReelError('Choose a video file or enter a video URL.');
+        setUploadingReel(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('product_shorts')
+        .insert({
+          shop_id: shop.id,
+          product_id: reelProductId || null,
+          video_url: finalUrl,
+          caption: reelCaption.trim() || null,
+          status: 'approved',
+        })
+        .select('*')
+        .single();
+
+      if (error) {
+        setReelError(error.message || 'Could not save reel.');
+        setUploadingReel(false);
+        return;
+      }
+
+      if (data) {
+        setShorts((prev) => [data as VendorShort, ...prev]);
+      }
+
+      setReelFile(null);
+      setReelUrl('');
+      setReelCaption('');
+      setReelOpen(false);
+    } finally {
+      setUploadingReel(false);
+    }
+  }
+
+  async function handleDeleteShort(shortId: string) {
+    setBusyId(shortId);
+    try {
+      await supabase.from('product_shorts').delete().eq('id', shortId);
+      setShorts((prev) => prev.filter((s) => s.id !== shortId));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     if (!shop) return;
@@ -331,6 +425,10 @@ export default function VendorDashboardPage() {
     <div
       style={{
         minHeight: '100vh',
+        width: '100%',
+        maxWidth: '100%',
+        overflowX: 'clip',
+        boxSizing: 'border-box',
         background: PAPER,
         color: INK,
         padding: '14px 12px 72px',
@@ -339,25 +437,27 @@ export default function VendorDashboardPage() {
       <div
         style={{
           maxWidth: 760,
+          width: '100%',
+          minWidth: 0,
           margin: '0 auto',
           display: 'grid',
           gap: 14,
         }}
       >
-        {/* Top bar: Storefront link stays up top; three-line dropdown holds Orders, Catalog, Shorts, Settings */}
         <header
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 8,
+            minWidth: 0,
           }}
         >
-          <a href="/" style={{ textDecoration: 'none' }}>
+          <a href="/" style={{ textDecoration: 'none', minWidth: 0 }}>
             <SokoLiteLogo subtitle="" />
           </a>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             {shop?.slug && (
               <a
                 href={`/s/${shop.slug}`}
@@ -503,7 +603,6 @@ export default function VendorDashboardPage() {
           </div>
         </header>
 
-        {/* Shop header summary */}
         <section
           style={{
             background: SURFACE,
@@ -511,6 +610,7 @@ export default function VendorDashboardPage() {
             borderRadius: 24,
             padding: '16px 18px',
             boxShadow: SHADOW,
+            minWidth: 0,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -601,6 +701,7 @@ export default function VendorDashboardPage() {
                     alignItems: 'center',
                     gap: 16,
                     minHeight: 132,
+                    minWidth: 0,
                   }}
                 >
                   <div
@@ -739,7 +840,7 @@ export default function VendorDashboardPage() {
                     gap: 12,
                   }}
                 >
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <div style={{ fontFamily: 'monospace', fontWeight: 700 }}>
                       {ord.mpesa_receipt || ord.order_ref}
                     </div>
@@ -757,6 +858,7 @@ export default function VendorDashboardPage() {
                       padding: '4px 10px',
                       borderRadius: 999,
                       textTransform: 'uppercase',
+                      flexShrink: 0,
                     }}
                   >
                     {ord.status}
@@ -766,7 +868,50 @@ export default function VendorDashboardPage() {
             )}
           </div>
         ) : activeTab === 'shorts' ? (
-          <div style={{ display: 'grid', gap: 12 }}>
+          <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setReelError('');
+                  setReelOpen(true);
+                }}
+                style={{
+                  flex: 1,
+                  background: SIGNAL,
+                  color: SURFACE,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '13px 18px',
+                  fontFamily: HEAD,
+                  fontSize: 14.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: SHADOW,
+                }}
+              >
+                + Upload reel
+              </button>
+              <button
+                type="button"
+                aria-label="Refresh reels"
+                onClick={() => void loadDashboard()}
+                style={{
+                  width: 46,
+                  height: 46,
+                  borderRadius: 999,
+                  background: SURFACE,
+                  color: INK,
+                  border: `1px solid ${HAIRLINE}`,
+                  fontSize: 17,
+                  cursor: 'pointer',
+                  boxShadow: SHADOW,
+                }}
+              >
+                ↻
+              </button>
+            </div>
+
             {shorts.length === 0 ? (
               <div
                 style={{
@@ -781,51 +926,104 @@ export default function VendorDashboardPage() {
                 No product reels uploaded yet.
               </div>
             ) : (
-              shorts.map((s) => (
-                <div
-                  key={s.id}
-                  style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 22,
-                    padding: 16,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-                      {s.caption || 'Product Reel'}
-                    </div>
+              shorts.map((s) => {
+                const linkedProd = s.product_id ? productMap.get(s.product_id) : undefined;
+                return (
+                  <article
+                    key={s.id}
+                    style={{
+                      background: SURFACE,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 24,
+                      padding: 16,
+                      boxShadow: SHADOW,
+                      display: 'grid',
+                      gap: 10,
+                      minWidth: 0,
+                    }}
+                  >
+                    <video
+                      src={s.video_url}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      style={{
+                        width: '100%',
+                        maxHeight: 300,
+                        borderRadius: 16,
+                        background: '#05080f',
+                        display: 'block',
+                      }}
+                    />
+
                     <div
                       style={{
-                        fontSize: 12,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        minWidth: 0,
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 800, fontSize: 15, color: INK }}>
+                          {s.caption || linkedProd?.name || 'Product Reel'}
+                        </div>
+                        {linkedProd && (
+                          <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
+                            {linkedProd.name} · KES{' '}
+                            {Number(linkedProd.price_kes).toLocaleString()}
+                          </div>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 800,
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            background: '#ecfdf5',
+                            color: SIGNAL,
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          {s.status}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busyId === s.id}
+                          onClick={() => void handleDeleteShort(s.id)}
+                          style={{
+                            background: PAPER,
+                            color: '#dc2626',
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 999,
+                            padding: '5px 12px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        fontSize: 11.5,
                         color: INK_MUTED,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
+                        overflowWrap: 'anywhere',
+                        wordBreak: 'break-all',
                       }}
                     >
                       {s.video_url}
                     </div>
-                  </div>
-                  <span
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 700,
-                      padding: '4px 10px',
-                      borderRadius: 999,
-                      background: PAPER,
-                      border: `1px solid ${HAIRLINE}`,
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    {s.status}
-                  </span>
-                </div>
-              ))
+                  </article>
+                );
+              })
             )}
           </div>
         ) : (
@@ -1030,6 +1228,133 @@ export default function VendorDashboardPage() {
                 }}
               >
                 {savingItem ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {reelOpen && (
+        <div
+          onClick={() => setReelOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 27, 45, 0.55)',
+            zIndex: 70,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => void handleCreateShort(e)}
+            style={{
+              width: '100%',
+              maxWidth: 440,
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 24,
+              padding: 20,
+              display: 'grid',
+              gap: 12,
+            }}
+          >
+            <div style={{ fontFamily: HEAD, fontSize: 18, fontWeight: 800 }}>
+              Upload product reel
+            </div>
+
+            <select
+              value={reelProductId}
+              onChange={(e) => setReelProductId(e.target.value)}
+              style={{
+                padding: '11px 14px',
+                borderRadius: 12,
+                border: `1px solid ${HAIRLINE}`,
+                background: PAPER,
+                color: INK,
+              }}
+            >
+              <option value="">General shop reel</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+
+            <input
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,video/*"
+              onChange={(e) => setReelFile(e.target.files?.[0] || null)}
+              style={{ fontSize: 13, color: INK }}
+            />
+
+            <input
+              type="url"
+              placeholder="Or paste direct MP4 URL"
+              value={reelUrl}
+              onChange={(e) => setReelUrl(e.target.value)}
+              style={{
+                padding: '11px 14px',
+                borderRadius: 12,
+                border: `1px solid ${HAIRLINE}`,
+                background: PAPER,
+                color: INK,
+              }}
+            />
+
+            <input
+              placeholder="Caption (optional)"
+              value={reelCaption}
+              onChange={(e) => setReelCaption(e.target.value)}
+              style={{
+                padding: '11px 14px',
+                borderRadius: 12,
+                border: `1px solid ${HAIRLINE}`,
+                background: PAPER,
+                color: INK,
+              }}
+            />
+
+            {reelError && (
+              <div style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 600 }}>
+                {reelError}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setReelOpen(false)}
+                style={{
+                  background: PAPER,
+                  color: INK,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 999,
+                  padding: '10px 16px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={uploadingReel}
+                style={{
+                  background: SIGNAL,
+                  color: SURFACE,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '10px 18px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {uploadingReel ? 'Uploading...' : 'Publish reel'}
               </button>
             </div>
           </form>
