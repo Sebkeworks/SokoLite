@@ -351,6 +351,18 @@ async function uploadShortWithTus(params: {
   });
 }
 
+const fieldStyle: React.CSSProperties = {
+  width: '100%',
+  minWidth: 0,
+  boxSizing: 'border-box',
+  padding: '12px 14px',
+  borderRadius: 14,
+  border: `1px solid ${HAIRLINE}`,
+  background: PAPER,
+  fontSize: 14,
+  color: INK,
+};
+
 export default function VendorDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -1036,7 +1048,7 @@ export default function VendorDashboardPage() {
         boxSizing: 'border-box',
         background: PAPER,
         color: INK,
-        padding: '18px 18px 72px',
+        padding: '16px 14px 72px',
         fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
     >
@@ -1050,36 +1062,36 @@ export default function VendorDashboardPage() {
           gap: 16,
         }}
       >
-        {/* Top Brand Row: Storefront stays up top; Orders, Catalog, Shorts, Settings & Counter Orders in 3-line dropdown */}
+        {/* Top Brand Row */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 10,
+            gap: 8,
             minWidth: 0,
           }}
         >
-          <a href="/" style={{ textDecoration: 'none', minWidth: 0 }}>
+          <a href="/" style={{ textDecoration: 'none', minWidth: 0, overflow: 'hidden' }}>
             <SokoLiteLogo subtitle="" />
           </a>
 
           {shop ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
               <a
                 href={`/s/${shop.slug}`}
                 style={{
-                  height: 40,
-                  padding: '0 16px',
+                  height: 38,
+                  padding: '0 13px',
                   background: INK,
                   color: SURFACE,
                   borderRadius: 999,
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: 700,
                   textDecoration: 'none',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: 5,
+                  gap: 4,
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -1087,15 +1099,15 @@ export default function VendorDashboardPage() {
                 <span aria-hidden="true">↗</span>
               </a>
 
-              <div ref={menuRef} style={{ position: 'relative' }}>
+              <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
                 <button
                   type="button"
                   aria-label={menuOpen ? 'Close dashboard menu' : 'Open dashboard menu'}
                   aria-expanded={menuOpen}
                   onClick={() => setMenuOpen((o) => !o)}
                   style={{
-                    width: 40,
-                    height: 40,
+                    width: 38,
+                    height: 38,
                     borderRadius: 999,
                     background: menuOpen ? INK : SURFACE,
                     color: menuOpen ? SURFACE : INK,
@@ -1117,7 +1129,8 @@ export default function VendorDashboardPage() {
                       position: 'absolute',
                       right: 0,
                       top: 'calc(100% + 8px)',
-                      width: 236,
+                      width: 224,
+                      maxWidth: 'calc(100vw - 28px)',
                       background: INK,
                       color: SURFACE,
                       borderRadius: 20,
@@ -1217,6 +1230,7 @@ export default function VendorDashboardPage() {
                 fontSize: 13.5,
                 fontWeight: 700,
                 textDecoration: 'none',
+                flexShrink: 0,
               }}
             >
               Sign In
@@ -1225,7 +1239,7 @@ export default function VendorDashboardPage() {
         </div>
 
         {/* Shop Title Row */}
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div
             style={{
               display: 'flex',
@@ -1366,12 +1380,13 @@ export default function VendorDashboardPage() {
         ) : (
           <>
             {activeTab !== 'settings' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                 <button
                   type="button"
                   onClick={activeTab === 'shorts' ? openNewShortForm : openNewProductForm}
                   style={{
                     flex: 1,
+                    minWidth: 0,
                     background: SIGNAL,
                     color: SURFACE,
                     border: 'none',
@@ -1422,9 +1437,11 @@ export default function VendorDashboardPage() {
                   border: `1.5px solid ${SIGNAL}`,
                   borderRadius: 24,
                   boxShadow: SHADOW,
-                  padding: 18,
+                  padding: 16,
                   display: 'grid',
                   gap: 12,
+                  minWidth: 0,
+                  boxSizing: 'border-box',
                 }}
               >
                 <div
@@ -1432,6 +1449,7 @@ export default function VendorDashboardPage() {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    gap: 8,
                   }}
                 >
                   <div style={{ fontFamily: HEAD, fontSize: 17, fontWeight: 700, color: INK }}>
@@ -1499,6 +1517,7 @@ export default function VendorDashboardPage() {
                     padding: 14,
                     display: 'grid',
                     gap: 10,
+                    minWidth: 0,
                   }}
                 >
                   {shortPreviewUrl ? (
@@ -1519,7 +1538,7 @@ export default function VendorDashboardPage() {
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
                       type="button"
                       disabled={uploadingShort}
@@ -1538,13 +1557,7 @@ export default function VendorDashboardPage() {
                       {shortFile ? 'Change Video' : 'Pick Video from Phone'}
                     </button>
                     {shortFile && (
-                      <span
-                        style={{
-                          fontSize: 12,
-                          color: INK_MUTED,
-                          alignSelf: 'center',
-                        }}
-                      >
+                      <span style={{ fontSize: 12, color: INK_MUTED }}>
                         {(shortFile.size / (1024 * 1024)).toFixed(1)} MB
                         {shortDurationSec ? ` · ${shortDurationSec}s` : ''}
                       </span>
@@ -1552,20 +1565,13 @@ export default function VendorDashboardPage() {
                   </div>
                 </div>
 
-                <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700, minWidth: 0 }}>
                   <span>Linked Product</span>
                   <select
                     required
                     value={shortProductId}
                     onChange={(e) => setShortProductId(e.target.value)}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 14,
-                      border: `1px solid ${HAIRLINE}`,
-                      background: PAPER,
-                      fontSize: 14,
-                      color: INK,
-                    }}
+                    style={fieldStyle}
                   >
                     {products.length === 0 ? (
                       <option value="">Add a catalog item first</option>
@@ -1579,7 +1585,7 @@ export default function VendorDashboardPage() {
                   </select>
                 </label>
 
-                <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700, minWidth: 0 }}>
                   <span>Caption (optional, max 180 chars)</span>
                   <input
                     type="text"
@@ -1587,18 +1593,11 @@ export default function VendorDashboardPage() {
                     placeholder="e.g. Quick wiring demo & surge trip test"
                     value={shortCaption}
                     onChange={(e) => setShortCaption(e.target.value)}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 14,
-                      border: `1px solid ${HAIRLINE}`,
-                      background: PAPER,
-                      fontSize: 14,
-                      color: INK,
-                    }}
+                    style={fieldStyle}
                   />
                 </label>
 
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={() => setIsShortFormOpen(false)}
@@ -1646,9 +1645,11 @@ export default function VendorDashboardPage() {
                   border: `1.5px solid ${SIGNAL}`,
                   borderRadius: 24,
                   boxShadow: SHADOW,
-                  padding: 18,
+                  padding: 16,
                   display: 'grid',
                   gap: 12,
+                  minWidth: 0,
+                  boxSizing: 'border-box',
                 }}
               >
                 <div
@@ -1656,6 +1657,7 @@ export default function VendorDashboardPage() {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    gap: 8,
                   }}
                 >
                   <div style={{ fontFamily: HEAD, fontSize: 17, fontWeight: 700, color: INK }}>
@@ -1705,7 +1707,9 @@ export default function VendorDashboardPage() {
                     padding: 12,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 14,
+                    gap: 12,
+                    minWidth: 0,
+                    flexWrap: 'wrap',
                   }}
                 >
                   <input
@@ -1727,8 +1731,8 @@ export default function VendorDashboardPage() {
                       }
                     }}
                     style={{
-                      width: 72,
-                      height: 72,
+                      width: 68,
+                      height: 68,
                       borderRadius: 16,
                       background: '#e8e2d3',
                       overflow: 'hidden',
@@ -1753,7 +1757,7 @@ export default function VendorDashboardPage() {
                     )}
                   </div>
 
-                  <div style={{ flex: 1, minWidth: 0, display: 'grid', gap: 6 }}>
+                  <div style={{ flex: '1 1 180px', minWidth: 0, display: 'grid', gap: 6 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>
                       Product Photo
                     </div>
@@ -1767,8 +1771,8 @@ export default function VendorDashboardPage() {
                           color: SURFACE,
                           border: 'none',
                           borderRadius: 999,
-                          padding: '8px 14px',
-                          fontSize: 12.5,
+                          padding: '8px 13px',
+                          fontSize: 12,
                           fontWeight: 700,
                           cursor: 'pointer',
                         }}
@@ -1776,8 +1780,8 @@ export default function VendorDashboardPage() {
                         {uploadingPhoto
                           ? 'Uploading...'
                           : itemImageUrl
-                            ? 'Change Photo from Gallery'
-                            : 'Upload from Gallery / Camera'}
+                            ? 'Change Photo'
+                            : 'Upload Photo'}
                       </button>
 
                       {itemImageUrl && (
@@ -1809,8 +1813,7 @@ export default function VendorDashboardPage() {
                       </div>
                     ) : (
                       <div style={{ fontSize: 11.5, color: INK_MUTED }}>
-                        Tap to pick directly from your phone gallery, or paste an image link
-                        below.
+                        Pick from gallery or paste an image URL below.
                       </div>
                     )}
                   </div>
@@ -1822,17 +1825,17 @@ export default function VendorDashboardPage() {
                   placeholder="Product name"
                   value={itemName}
                   onChange={(e) => setItemName(e.target.value)}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: 14,
-                    border: `1px solid ${HAIRLINE}`,
-                    background: PAPER,
-                    fontSize: 14,
-                    color: INK,
-                  }}
+                  style={fieldStyle}
                 />
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: 10,
+                    minWidth: 0,
+                  }}
+                >
                   <input
                     type="number"
                     required
@@ -1840,28 +1843,14 @@ export default function VendorDashboardPage() {
                     placeholder="Price (KES)"
                     value={itemPrice}
                     onChange={(e) => setItemPrice(e.target.value)}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 14,
-                      border: `1px solid ${HAIRLINE}`,
-                      background: PAPER,
-                      fontSize: 14,
-                      color: INK,
-                    }}
+                    style={fieldStyle}
                   />
                   <input
                     type="text"
                     placeholder="Category"
                     value={itemCategory}
                     onChange={(e) => setItemCategory(e.target.value)}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 14,
-                      border: `1px solid ${HAIRLINE}`,
-                      background: PAPER,
-                      fontSize: 14,
-                      color: INK,
-                    }}
+                    style={fieldStyle}
                   />
                 </div>
 
@@ -1870,14 +1859,7 @@ export default function VendorDashboardPage() {
                   placeholder="Short description / key specs (optional)"
                   value={itemDesc}
                   onChange={(e) => setItemDesc(e.target.value)}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: 14,
-                    border: `1px solid ${HAIRLINE}`,
-                    background: PAPER,
-                    fontSize: 14,
-                    color: INK,
-                  }}
+                  style={fieldStyle}
                 />
 
                 <input
@@ -1888,17 +1870,18 @@ export default function VendorDashboardPage() {
                     setPhotoStatusMsg('');
                     setItemImageUrl(e.target.value);
                   }}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: 14,
-                    border: `1px solid ${HAIRLINE}`,
-                    background: PAPER,
-                    fontSize: 14,
-                    color: INK,
-                  }}
+                  style={fieldStyle}
                 />
 
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 2 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 10,
+                    justifyContent: 'flex-end',
+                    flexWrap: 'wrap',
+                    marginTop: 2,
+                  }}
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -1943,7 +1926,7 @@ export default function VendorDashboardPage() {
             )}
 
             {activeTab === 'catalog' ? (
-              <div style={{ display: 'grid', gap: 14 }}>
+              <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
                 {products.length === 0 ? (
                   <div
                     style={{
@@ -1971,19 +1954,20 @@ export default function VendorDashboardPage() {
                           border: `1px solid ${HAIRLINE}`,
                           borderRadius: 26,
                           boxShadow: SHADOW,
-                          padding: '18px 18px',
+                          padding: '16px',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          gap: 16,
-                          minHeight: 128,
+                          gap: 12,
+                          minHeight: 120,
+                          minWidth: 0,
                           opacity: isAvailable ? 1 : 0.65,
                         }}
                       >
                         <div
                           style={{
-                            width: 96,
-                            height: 96,
+                            width: 84,
+                            height: 84,
                             borderRadius: 20,
                             background: '#ebe6d8',
                             overflow: 'hidden',
@@ -1997,7 +1981,7 @@ export default function VendorDashboardPage() {
                             id={product.id}
                             name={product.name}
                             imageUrl={product.image_url}
-                            size={96}
+                            size={84}
                             fit="cover"
                             rounded={20}
                           />
@@ -2007,10 +1991,11 @@ export default function VendorDashboardPage() {
                           <div
                             style={{
                               fontFamily: HEAD,
-                              fontSize: 17.5,
+                              fontSize: 16.5,
                               fontWeight: 800,
                               color: isAvailable ? INK : INK_MUTED,
                               lineHeight: 1.25,
+                              overflowWrap: 'anywhere',
                             }}
                           >
                             {product.name}
@@ -2018,7 +2003,7 @@ export default function VendorDashboardPage() {
 
                           <div
                             style={{
-                              fontSize: 13.5,
+                              fontSize: 13,
                               color: INK_MUTED,
                               marginTop: 5,
                               lineHeight: 1.35,
@@ -2118,7 +2103,7 @@ export default function VendorDashboardPage() {
                 )}
               </div>
             ) : activeTab === 'shorts' ? (
-              <div style={{ display: 'grid', gap: 12 }}>
+              <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
                 {shortNotice && !isShortFormOpen && (
                   <div
                     style={{
@@ -2168,6 +2153,7 @@ export default function VendorDashboardPage() {
                           padding: 14,
                           display: 'grid',
                           gap: 10,
+                          minWidth: 0,
                         }}
                       >
                         <video
@@ -2190,15 +2176,17 @@ export default function VendorDashboardPage() {
                             alignItems: 'center',
                             gap: 8,
                             flexWrap: 'wrap',
+                            minWidth: 0,
                           }}
                         >
-                          <div style={{ minWidth: 0 }}>
+                          <div style={{ minWidth: 0, flex: '1 1 180px' }}>
                             <div
                               style={{
                                 fontFamily: HEAD,
                                 fontSize: 14.5,
                                 fontWeight: 700,
                                 color: INK,
+                                overflowWrap: 'anywhere',
                               }}
                             >
                               {linkedProductName}
@@ -2209,6 +2197,7 @@ export default function VendorDashboardPage() {
                                   fontSize: 12.5,
                                   color: INK_MUTED,
                                   marginTop: 2,
+                                  overflowWrap: 'anywhere',
                                 }}
                               >
                                 {clip.caption}
@@ -2227,7 +2216,7 @@ export default function VendorDashboardPage() {
                             )}
                           </div>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                             <span
                               style={{
                                 fontSize: 11,
@@ -2284,7 +2273,7 @@ export default function VendorDashboardPage() {
                 )}
               </div>
             ) : activeTab === 'settings' ? (
-              <div style={{ display: 'grid', gap: 14 }}>
+              <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
                 <div
                   style={{
                     background: INK,
@@ -2367,6 +2356,7 @@ export default function VendorDashboardPage() {
                     padding: 18,
                     display: 'grid',
                     gap: 14,
+                    minWidth: 0,
                   }}
                 >
                   <div
@@ -2432,75 +2422,47 @@ export default function VendorDashboardPage() {
                     </div>
                   )}
 
-                  <form onSubmit={handleSaveShopSettings} style={{ display: 'grid', gap: 12 }}>
-                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                  <form onSubmit={handleSaveShopSettings} style={{ display: 'grid', gap: 12, minWidth: 0 }}>
+                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700, minWidth: 0 }}>
                       <span>Shop Name</span>
                       <input
                         type="text"
                         required
                         value={shopName}
                         onChange={(e) => setShopName(e.target.value)}
-                        style={{
-                          padding: '12px 14px',
-                          borderRadius: 14,
-                          border: `1px solid ${HAIRLINE}`,
-                          background: PAPER,
-                          fontSize: 14.5,
-                          color: INK,
-                        }}
+                        style={fieldStyle}
                       />
                     </label>
 
-                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700, minWidth: 0 }}>
                       <span>WhatsApp &amp; Customer Order Phone</span>
                       <input
                         type="tel"
                         required
                         value={shopPhone}
                         onChange={(e) => setShopPhone(e.target.value)}
-                        style={{
-                          padding: '12px 14px',
-                          borderRadius: 14,
-                          border: `1px solid ${HAIRLINE}`,
-                          background: PAPER,
-                          fontSize: 14.5,
-                          color: INK,
-                        }}
+                        style={fieldStyle}
                       />
                     </label>
 
-                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700, minWidth: 0 }}>
                       <span>Pickup Location / Street Address</span>
                       <input
                         type="text"
                         required
                         value={pickupLocation}
                         onChange={(e) => setPickupLocation(e.target.value)}
-                        style={{
-                          padding: '12px 14px',
-                          borderRadius: 14,
-                          border: `1px solid ${HAIRLINE}`,
-                          background: PAPER,
-                          fontSize: 14.5,
-                          color: INK,
-                        }}
+                        style={fieldStyle}
                       />
                     </label>
 
-                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700, minWidth: 0 }}>
                       <span>M-Pesa Till / Paybill / Settlement Number</span>
                       <input
                         type="text"
                         value={mpesaSettlement}
                         onChange={(e) => setMpesaSettlement(e.target.value)}
-                        style={{
-                          padding: '12px 14px',
-                          borderRadius: 14,
-                          border: `1px solid ${HAIRLINE}`,
-                          background: PAPER,
-                          fontSize: 14.5,
-                          color: INK,
-                        }}
+                        style={fieldStyle}
                       />
                     </label>
 
@@ -2544,6 +2506,8 @@ export default function VendorDashboardPage() {
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
+                      gap: 8,
+                      flexWrap: 'wrap',
                     }}
                   >
                     <span style={{ fontSize: 12.5, color: INK_MUTED }}>
@@ -2569,7 +2533,7 @@ export default function VendorDashboardPage() {
                 </section>
               </div>
             ) : (
-              <div style={{ display: 'grid', gap: 14 }}>
+              <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
                 {orders.length === 0 ? (
                   <div
                     style={{
@@ -2635,6 +2599,7 @@ export default function VendorDashboardPage() {
                           padding: 16,
                           display: 'grid',
                           gap: 12,
+                          minWidth: 0,
                         }}
                       >
                         <div>
@@ -2669,6 +2634,7 @@ export default function VendorDashboardPage() {
                               fontSize: 13.5,
                               fontWeight: 700,
                               cursor: 'pointer',
+                              maxWidth: '100%',
                             }}
                           >
                             <option value="awaiting_payment">1. Awaiting Payment</option>
@@ -2726,7 +2692,7 @@ export default function VendorDashboardPage() {
                           )}
                         </div>
 
-                        <div style={{ display: 'grid', gap: 4, fontSize: 13.5 }}>
+                        <div style={{ display: 'grid', gap: 4, fontSize: 13.5, overflowWrap: 'anywhere' }}>
                           <div>
                             <strong>Customer Phone:</strong>{' '}
                             <span style={{ color: INK_MUTED }}>
@@ -2762,14 +2728,15 @@ export default function VendorDashboardPage() {
                                   display: 'flex',
                                   justifyContent: 'space-between',
                                   alignItems: 'center',
+                                  gap: 8,
                                   fontSize: 13.5,
                                   color: INK,
                                 }}
                               >
-                                <span>
+                                <span style={{ overflowWrap: 'anywhere' }}>
                                   {qty}× {item.name || 'Item'}
                                 </span>
-                                <strong style={{ fontWeight: 700 }}>
+                                <strong style={{ fontWeight: 700, flexShrink: 0 }}>
                                   KES {(qty * unitPrice).toLocaleString()}
                                 </strong>
                               </div>
@@ -2784,6 +2751,7 @@ export default function VendorDashboardPage() {
                               paddingTop: 6,
                               borderTop: `1px dashed ${HAIRLINE}`,
                               gap: 8,
+                              flexWrap: 'wrap',
                             }}
                           >
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
