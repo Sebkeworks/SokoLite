@@ -164,155 +164,12 @@ function FullScreenReelSlide({
         style={{
           width: '100%',
           height: '100%',
-          objectFit: 'cover',
-          display: 'block',
-          cursor: 'pointer',
-        }}
-      />
-
-      {/* Top controls */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 'calc(14px + env(safe-area-inset-top, 0px))',
-          left: 14,
-          right: 14,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-          pointerEvents: 'none',
-        }}
-      >
-        <button
-          type="button"
-          onClick={onBackToProducts}
-          aria-label="Back to shop"
-          style={{
-            pointerEvents: 'auto',
-            background: 'rgba(15, 27, 45, 0.72)',
-            color: SURFACE,
-            border: '1px solid rgba(255,255,255,0.18)',
-            borderRadius: 999,
-            padding: '8px 13px',
-            fontSize: 12.5,
-            fontWeight: 700,
-            cursor: 'pointer',
-            backdropFilter: 'blur(8px)',
-          }}
-        >
-          ← Shop
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleMute}
-          aria-label={muted ? 'Unmute reel' : 'Mute reel'}
-          style={{
-            pointerEvents: 'auto',
-            background: 'rgba(15, 27, 45, 0.72)',
-            color: SURFACE,
-            border: '1px solid rgba(255,255,255,0.18)',
-            borderRadius: 999,
-            padding: '8px 13px',
-            fontSize: 12,
-            fontWeight: 700,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            cursor: 'pointer',
-            backdropFilter: 'blur(8px)',
-          }}
-        >
-          <VolumeIcon muted={muted} size={15} />
-          <span>{muted ? 'Muted' : 'Sound on'}</span>
-        </button>
-      </div>
-
-      {/* Bottom overlay */}
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          padding: '64px 16px 86px',
-          background:
-            'linear-gradient(180deg, rgba(5,8,15,0) 0%, rgba(5,8,15,0.82) 55%, rgba(5,8,15,0.96) 100%)',
-          color: SURFACE,
-          display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: 12,
-        }}
-      >
-        <div style={{ minWidth: 0, display: 'grid', gap: 5 }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 13,
-              fontWeight: 800,
-              color: SURFACE,
-            }}
-          >
-            <span>{shopName}</span>
-            {isShopVerified && <BlueVerifiedTick size={16} />}
-          </div>
-function FullScreenReelSlide({
-  reel,
-  linkedProduct,
-  shopName,
-  isShopVerified,
-  muted,
-  onToggleMute,
-  onBackToProducts,
-  onOpenProduct,
-  registerVideoRef,
-}: {
-  reel: ShopReel;
-  linkedProduct: Product | undefined;
-  shopName: string;
-  isShopVerified: boolean;
-  muted: boolean;
-  onToggleMute: () => void;
-  onBackToProducts: () => void;
-  onOpenProduct: (productId: string) => void;
-  registerVideoRef: (id: string, el: HTMLVideoElement | null) => void;
-}) {
-  return (
-    <article
-      data-reel-id={reel.id}
-      style={{
-        position: 'relative',
-        scrollSnapAlign: 'start',
-        scrollSnapStop: 'always',
-        width: '100%',
-        height: '100dvh',
-        background: '#05080f',
-        overflow: 'hidden',
-        flexShrink: 0,
-      }}
-    >
-      <video
-        ref={(el) => registerVideoRef(reel.id, el)}
-        src={reel.video_url}
-        loop
-        muted={muted}
-        playsInline
-        preload="metadata"
-        onClick={onToggleMute}
-        style={{
-          width: '100%',
-          height: '100%',
           objectFit: 'contain',
           display: 'block',
           cursor: 'pointer',
         }}
       />
 
-      {/* Top controls */}
       <div
         style={{
           position: 'absolute',
@@ -371,7 +228,6 @@ function FullScreenReelSlide({
         </button>
       </div>
 
-      {/* Bottom overlay */}
       <div
         style={{
           position: 'absolute',
@@ -1224,7 +1080,6 @@ export default function ShopCatalogClient({
         )}
       </div>
 
-      {/* Full-Screen Instagram-style Reels Overlay */}
       {activeTab === 'reels' && (
         <div
           style={{
@@ -1376,7 +1231,6 @@ export default function ShopCatalogClient({
         </div>
       )}
 
-      {/* Icon-only Fixed Bottom Switcher */}
       <nav
         aria-label="Storefront sections"
         style={{
