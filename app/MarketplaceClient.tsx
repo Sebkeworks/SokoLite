@@ -220,7 +220,6 @@ export default function MarketplaceClient({
   const [activeReelId, setActiveReelId] = useState<string | null>(null);
   const [searchReels, setSearchReels] = useState<SearchReel[]>([]);
   const [bottomTabsVisible, setBottomTabsVisible] = useState(false);
-  const touchStartYRef = useRef<number | null>(null);
 
   const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
   const [activeInfoModal, setActiveInfoModal] = useState<
@@ -324,52 +323,33 @@ export default function MarketplaceClient({
 
   useEffect(() => {
     if (activeTab === 'reels') {
-      setBottomTabsVisible(true);
+      setBottomTabsVisible(false);
       return;
     }
 
-    const updateVisibility = () => {
-      const doc = document.documentElement;
-      const scrollTop = window.scrollY || doc.scrollTop || 0;
-      const clientHeight = window.innerHeight || doc.clientHeight || 0;
-      const scrollHeight = doc.scrollHeight || 0;
-      const atBottom = scrollHeight - (scrollTop + clientHeight) <= 120;
-      setBottomTabsVisible(atBottom);
-    };
+    let scrollIdleTimer: number | undefined;
 
-    const onTouchStart = (e: TouchEvent) => {
-      touchStartYRef.current = e.touches[0]?.clientY ?? null;
-    };
-
-    const onTouchEnd = (e: TouchEvent) => {
-      if (touchStartYRef.current === null) return;
-      const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-      const deltaY = touchStartYRef.current - endY;
-      const doc = document.documentElement;
-      const scrollTop = window.scrollY || doc.scrollTop || 0;
-      const clientHeight = window.innerHeight || doc.clientHeight || 0;
-      const scrollHeight = doc.scrollHeight || 0;
-      const nearBottom = scrollHeight - (scrollTop + clientHeight) <= 180;
-
-      if (nearBottom && deltaY > 24) {
+    const onScrollOrMove = () => {
+      setBottomTabsVisible(false);
+      window.clearTimeout(scrollIdleTimer);
+      scrollIdleTimer = window.setTimeout(() => {
         setBottomTabsVisible(true);
-      } else if (deltaY < -40 && !nearBottom) {
-        setBottomTabsVisible(false);
-      }
-      touchStartYRef.current = null;
+      }, 220);
     };
 
-    updateVisibility();
-    window.addEventListener('scroll', updateVisibility, { passive: true });
-    window.addEventListener('resize', updateVisibility, { passive: true });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    scrollIdleTimer = window.setTimeout(() => {
+      setBottomTabsVisible(true);
+    }, 120);
+
+    window.addEventListener('scroll', onScrollOrMove, { passive: true });
+    window.addEventListener('touchmove', onScrollOrMove, { passive: true });
+    window.addEventListener('wheel', onScrollOrMove, { passive: true });
 
     return () => {
-      window.removeEventListener('scroll', updateVisibility);
-      window.removeEventListener('resize', updateVisibility);
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchend', onTouchEnd);
+      window.clearTimeout(scrollIdleTimer);
+      window.removeEventListener('scroll', onScrollOrMove);
+      window.removeEventListener('touchmove', onScrollOrMove);
+      window.removeEventListener('wheel', onScrollOrMove);
     };
   }, [activeTab]);
 
@@ -3832,14 +3812,16 @@ export default function MarketplaceClient({
         />
       )}
 
-      <MarketplaceBottomTabs
-        activeTab={activeTab}
-        onChangeTab={(tab) => {
-          if (tab === 'products') setActiveReelId(null);
-          setActiveTab(tab);
-        }}
-        forceVisible={activeTab === 'reels'}
-      />
+      {activeTab === 'products' && (
+        <MarketplaceBottomTabs
+          activeTab={activeTab}
+          onChangeTab={(tab) => {
+            if (tab === 'products') setActiveReelId(null);
+            setActiveTab(tab);
+          }}
+          forceVisible={bottomTabsVisible}
+        />
+      )}
 
       {isCheckoutOpen && (
         <BagCheckoutDrawer
