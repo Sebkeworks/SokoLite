@@ -106,6 +106,7 @@ export default function VendorDashboardPage() {
   const [shorts, setShorts] = useState<VendorShort[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [copiedReelId, setCopiedReelId] = useState<string | null>(null);
 
   // Add / Edit item modal state
   const [editorOpen, setEditorOpen] = useState(false);
@@ -385,6 +386,18 @@ export default function VendorDashboardPage() {
       setReelOpen(false);
     } finally {
       setUploadingReel(false);
+    }
+  }
+
+  async function handleCopyReelLink(reel: VendorShort) {
+    try {
+      await navigator.clipboard.writeText(reel.video_url);
+      setCopiedReelId(reel.id);
+      window.setTimeout(() => {
+        setCopiedReelId((prev) => (prev === reel.id ? null : prev));
+      }, 2000);
+    } catch {
+      window.prompt('Copy reel link:', reel.video_url);
     }
   }
 
@@ -928,6 +941,7 @@ export default function VendorDashboardPage() {
             ) : (
               shorts.map((s) => {
                 const linkedProd = s.product_id ? productMap.get(s.product_id) : undefined;
+                const isCopied = copiedReelId === s.id;
                 return (
                   <article
                     key={s.id}
@@ -962,6 +976,7 @@ export default function VendorDashboardPage() {
                         justifyContent: 'space-between',
                         alignItems: 'center',
                         gap: 10,
+                        flexWrap: 'wrap',
                         minWidth: 0,
                       }}
                     >
@@ -993,6 +1008,22 @@ export default function VendorDashboardPage() {
                         </span>
                         <button
                           type="button"
+                          onClick={() => void handleCopyReelLink(s)}
+                          style={{
+                            background: PAPER,
+                            color: isCopied ? SIGNAL : INK,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 999,
+                            padding: '5px 12px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {isCopied ? 'Copied' : 'Copy link'}
+                        </button>
+                        <button
+                          type="button"
                           disabled={busyId === s.id}
                           onClick={() => void handleDeleteShort(s.id)}
                           style={{
@@ -1009,17 +1040,6 @@ export default function VendorDashboardPage() {
                           Delete
                         </button>
                       </div>
-                    </div>
-
-                    <div
-                      style={{
-                        fontSize: 11.5,
-                        color: INK_MUTED,
-                        overflowWrap: 'anywhere',
-                        wordBreak: 'break-all',
-                      }}
-                    >
-                      {s.video_url}
                     </div>
                   </article>
                 );
