@@ -38,6 +38,15 @@ type MarketplaceShop = Shop & {
   verification_status?: string | null;
 };
 
+type SearchReel = {
+  id: string;
+  product_id: string | null;
+  shop_id: string | null;
+  caption: string | null;
+  productName: string;
+  shopName: string;
+};
+
 type SavedBuyerDelivery = {
   phone: string;
   zone: string;
@@ -208,6 +217,8 @@ export default function MarketplaceClient({
   products: Product[];
 }) {
   const [activeTab, setActiveTab] = useState<'products' | 'reels'>('products');
+  const [activeReelId, setActiveReelId] = useState<string | null>(null);
+  const [searchReels, setSearchReels] = useState<SearchReel[]>([]);
   const [bottomTabsVisible, setBottomTabsVisible] = useState(false);
   const touchStartYRef = useRef<number | null>(null);
 
@@ -275,6 +286,42 @@ export default function MarketplaceClient({
   const [trackingError, setTrackingError] = useState('');
   const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
 
+  const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
+  const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const promoSlides = useMemo(() => buildPromoSlides(products), [products]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadReelsForSearch() {
+      const { data } = await supabase
+        .from('product_shorts')
+        .select('id, product_id, shop_id, caption')
+        .eq('status', 'approved')
+        .order('created_at', { ascending: false })
+        .limit(60);
+
+      if (cancelled || !Array.isArray(data)) return;
+
+      const mapped: SearchReel[] = data.map((row) => {
+        const linkedProd = row.product_id ? productMap.get(row.product_id) : undefined;
+        const linkedShop = row.shop_id ? shopMap.get(row.shop_id) : undefined;
+        return {
+          id: String(row.id),
+          product_id: row.product_id || null,
+          shop_id: row.shop_id || null,
+          caption: row.caption || null,
+          productName: linkedProd?.name || '',
+          shopName: (linkedShop?.name || '').replace(/\s*\(demo counter\)\s*/i, '').trim(),
+        };
+      });
+      setSearchReels(mapped);
+    }
+    void loadReelsForSearch();
+    return () => {
+      cancelled = true;
+    };
+  }, [productMap, shopMap]);
+
   useEffect(() => {
     if (activeTab === 'reels') {
       setBottomTabsVisible(true);
@@ -325,10 +372,6 @@ export default function MarketplaceClient({
       window.removeEventListener('touchend', onTouchEnd);
     };
   }, [activeTab]);
-
-  const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
-  const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const promoSlides = useMemo(() => buildPromoSlides(products), [products]);
 
   const wishlistProducts = useMemo(
     () =>
@@ -820,6 +863,17 @@ export default function MarketplaceClient({
     });
   }, [products, selectedShopId, selectedCategory, searchQuery]);
 
+  const matchingReels = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return [];
+    return searchReels.filter(
+      (r) =>
+        (r.caption && r.caption.toLowerCase().includes(q)) ||
+        (r.productName && r.productName.toLowerCase().includes(q)) ||
+        (r.shopName && r.shopName.toLowerCase().includes(q))
+    );
+  }, [searchReels, searchQuery]);
+
   const categorizedShelves = useMemo(() => {
     const groups = new Map<string, Product[]>();
     for (const p of visibleProducts) {
@@ -1029,6 +1083,7 @@ export default function MarketplaceClient({
 
   const handleReturnHome = () => {
     setActiveTab('products');
+    setActiveReelId(null);
     setActiveProductId(null);
     setIsUserMenuOpen(false);
     setIsNavMenuOpen(false);
@@ -1038,6 +1093,7 @@ export default function MarketplaceClient({
     setSearchQuery('');
     setIsSearchOpen(false);
     setIsTrackOpen(false);
+    setConfirmedOrder(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1047,10 +1103,16 @@ export default function MarketplaceClient({
     setIsNavMenuOpen(false);
     setActiveProductId(null);
     setActiveTab('products');
+    setActiveReelId(null);
 
     if (item === 'shop') {
       setShowingVendors(false);
       setIsTrackOpen(false);
+      setSelectedShopId('all');
+      setSelectedCategory('All');
+      setSearchQuery('');
+      setIsSearchOpen(false);
+      setConfirmedOrder(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -1237,7 +1299,7 @@ export default function MarketplaceClient({
 
             <button
               type="button"
-              aria-label="Search products"
+              aria-label="Search products and reels"
               aria-expanded={isSearchOpen}
               onClick={() => {
                 setShowingVendors(false);
@@ -1790,56 +1852,182 @@ export default function MarketplaceClient({
         </header>
 
         {(isSearchOpen || searchQuery.trim().length > 0) && (
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              alignItems: 'center',
-              background: SURFACE,
-              border: `1px solid ${HAIRLINE}`,
-              borderRadius: 999,
-              boxShadow: SHADOW,
-              padding: '0 14px',
-            }}
-          >
-            <input
-              ref={searchInputRef}
-              type="search"
-              placeholder={
-                activeShopFilter
-                  ? `Search ${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}...`
-                  : 'Search voltage guards, ESP32, MPPT...'
-              }
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+          <div style={{ display: 'grid', gap: 8 }}>
+            <div
               style={{
-                width: '100%',
-                height: 40,
-                border: 'none',
-                background: 'transparent',
-                color: INK,
-                fontSize: 13.5,
-                outline: 'none',
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => {
-                setSearchQuery('');
-                setIsSearchOpen(false);
-              }}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: INK_MUTED,
-                fontSize: 13,
-                cursor: 'pointer',
-                paddingLeft: 6,
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                background: SURFACE,
+                border: `1px solid ${HAIRLINE}`,
+                borderRadius: 999,
+                boxShadow: SHADOW,
+                padding: '0 14px',
               }}
             >
-              ✕
-            </button>
+              <input
+                ref={searchInputRef}
+                type="search"
+                placeholder={
+                  activeShopFilter
+                    ? `Search ${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}...`
+                    : 'Search products & reels (e.g. voltage guard, ESP32)...'
+                }
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{
+                  width: '100%',
+                  height: 40,
+                  border: 'none',
+                  background: 'transparent',
+                  color: INK,
+                  fontSize: 13.5,
+                  outline: 'none',
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchQuery('');
+                  setIsSearchOpen(false);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: INK_MUTED,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  paddingLeft: 6,
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {searchQuery.trim().length > 0 &&
+              (visibleProducts.length > 0 || matchingReels.length > 0) && (
+                <div
+                  style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 18,
+                    boxShadow: SHADOW,
+                    padding: 10,
+                    display: 'grid',
+                    gap: 10,
+                  }}
+                >
+                  {visibleProducts.length > 0 && (
+                    <div style={{ display: 'grid', gap: 4 }}>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 800,
+                          color: INK_MUTED,
+                          padding: '0 6px',
+                          letterSpacing: '0.04em',
+                        }}
+                      >
+                        PRODUCTS
+                      </div>
+                      {visibleProducts.slice(0, 4).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveProductId(p.id);
+                            setIsSearchOpen(false);
+                          }}
+                          style={{
+                            width: '100%',
+                            textAlign: 'left',
+                            background: PAPER,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 12,
+                            padding: '8px 10px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            cursor: 'pointer',
+                            color: INK,
+                            fontSize: 13,
+                            fontWeight: 600,
+                          }}
+                        >
+                          <span
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {p.name}
+                          </span>
+                          <span style={{ fontWeight: 800, color: SIGNAL, flexShrink: 0 }}>
+                            KES {Number(p.price_kes).toLocaleString()}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {matchingReels.length > 0 && (
+                    <div style={{ display: 'grid', gap: 4 }}>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 800,
+                          color: INK_MUTED,
+                          padding: '0 6px',
+                          letterSpacing: '0.04em',
+                        }}
+                      >
+                        REELS
+                      </div>
+                      {matchingReels.slice(0, 4).map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveReelId(r.id);
+                            setActiveTab('reels');
+                            setIsSearchOpen(false);
+                          }}
+                          style={{
+                            width: '100%',
+                            textAlign: 'left',
+                            background: '#0f1b2d',
+                            color: SURFACE,
+                            border: 'none',
+                            borderRadius: 12,
+                            padding: '8px 10px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            cursor: 'pointer',
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          <span
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            ▶ {r.caption || r.productName || r.shopName || 'Product Reel'}
+                          </span>
+                          <span style={{ color: AMBER, flexShrink: 0 }}>Watch →</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
           </div>
         )}
 
@@ -3635,12 +3823,21 @@ export default function MarketplaceClient({
       )}
 
       {activeTab === 'reels' && (
-        <MarketplaceReelsOverlay onClose={() => setActiveTab('products')} />
+        <MarketplaceReelsOverlay
+          initialReelId={activeReelId}
+          onClose={() => {
+            setActiveTab('products');
+            setActiveReelId(null);
+          }}
+        />
       )}
 
       <MarketplaceBottomTabs
         activeTab={activeTab}
-        onChangeTab={setActiveTab}
+        onChangeTab={(tab) => {
+          if (tab === 'products') setActiveReelId(null);
+          setActiveTab(tab);
+        }}
         forceVisible={activeTab === 'reels'}
       />
 
