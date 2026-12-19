@@ -1,66 +1,89 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { SokoLiteLogo } from '../SokoLiteLogo';
+import * as tus from 'tus-js-client';
 import { ProductImage } from '../ProductImage';
-import {
-  AMBER,
-  BlueVerifiedTick,
-  HAIRLINE,
-  HEAD,
-  INK,
-  INK_MUTED,
-  PAPER,
-  SHADOW,
-  SIGNAL,
-  SURFACE,
-} from '../marketplace/marketplaceConfig';
+import { SokoLiteLogo } from '../SokoLiteLogo';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-interface VendorShop {
+const SIGNAL = '#0b7a4b';
+const META_BLUE = '#1877f2';
+const AMBER = '#ffb020';
+const INK = '#0f1b2d';
+const INK_MUTED = '#55607a';
+const PAPER = '#faf7f0';
+const PILL_TRACK = '#ede8dc';
+const SURFACE = '#ffffff';
+const HAIRLINE = '#e4dfd2';
+const SHADOW = '0 1px 2px rgba(15,27,45,0.05), 0 8px 24px rgba(15,27,45,0.06)';
+const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
+const MAX_SHORT_BYTES = 30 * 1024 * 1024;
+
+interface ShopProfile {
   id: string;
-  name: string;
   slug: string;
-  pickup_location?: string | null;
+  name: string;
+  phone: string;
+  pickup_location: string;
+  owner_id?: string | null;
+  commission_percent?: number;
+  mpesa_settlement?: string | null;
+  is_active?: boolean | null;
   is_verified?: boolean | null;
   verification_status?: string | null;
 }
 
-interface VendorProduct {
-  id: string;
-  shop_id: string;
-  name: string;
-  category?: string | null;
-  price_kes: number;
-  in_stock: boolean;
-  image_url?: string | null;
-  short_description?: string | null;
+interface OrderItem {
+  name?: string;
+  quantity?: number;
+  qty?: number;
+  priceKes?: number;
+  price_kes?: number;
 }
 
 interface VendorOrder {
   id: string;
   order_ref: string;
-  mpesa_receipt?: string | null;
+  customer_phone: string | null;
+  fulfillment_type: string | null;
+  delivery_zone: string | null;
+  delivery_address: string | null;
+  delivery_fee_kes: number | null;
+  items: OrderItem[] | null;
+  subtotal_kes: number | null;
+  total_kes: number | null;
+  platform_fee_kes: number | null;
+  merchant_payout_kes: number | null;
+  payment_method: string | null;
   status: string;
-  payment_method?: string | null;
-  customer_phone?: string | null;
-  delivery_zone?: string | null;
-  total_kes: number;
   created_at: string;
 }
 
-interface VendorShort {
+interface CatalogProduct {
+  id: string;
+  name: string;
+  price_kes: number;
+  category: string | null;
+  in_stock: boolean;
+  short_description: string | null;
+  image_url: string | null;
+}
+
+interface ProductShort {
   id: string;
   shop_id: string;
-  product_id: string | null;
+  product_id: string;
   video_url: string;
-  caption?: string | null;
-  status: string;
+  poster_url: string | null;
+  caption: string | null;
+  duration_sec: number | null;
+  status: 'pending' | 'pending_review' | 'approved' | 'rejected' | 'hidden' | string;
+  moderation_reason?: string | null;
   created_at: string;
 }
 
@@ -95,42 +118,290 @@ function MenuLinesIcon({ open }: { open: boolean }) {
   );
 }
 
+function hasShopBlueTick(shop: ShopProfile | null | undefined): boolean {
+  if (!shop) return false;
+  return (
+    Boolean(shop.is_verified) &&
+    String(shop.verification_status || '').toLowerCase() === 'verified'
+  );
+}
+
+function getVerificationBadgeMeta(shop: ShopProfile | null | undefined): {
+  label: string;
+  bg: string;
+  color: string;
+  border: string;
+} {
+  const status = String(shop?.verification_status || '').toLowerCase();
+  if (status === 'pending') {
+    return {
+      label: 'Pending verification',
+      bg: '#fffbeb',
+      color: '#b45309',
+      border: '#fde68a',
+    };
+  }
+  if (status === 'rejected') {
+    return {
+      label: 'Verification rejected',
+      bg: '#fef2f2',
+      color: '#dc2626',
+      border: '#fecaca',
+    };
+  }
+  return {
+    label: 'Unverified',
+    bg: PILL_TRACK,
+    color: INK_MUTED,
+    border: HAIRLINE,
+  };
+}
+
+function getShortStatusStyle(status: string): {
+  label: string;
+  bg: string;
+  color: string;
+} {
+  switch (status) {
+    case 'approved':
+      return { label: 'Live', bg: '#ecfdf5', color: SIGNAL };
+    case 'rejected':
+      return { label: 'Rejected', bg: '#fef2f2', color: '#dc2626' };
+    case 'hidden':
+      return { label: 'Hidden', bg: PILL_TRACK, color: INK_MUTED };
+    case 'pending_review':
+      return { label: 'Auto-check held', bg: '#fffbeb', color: '#b45309' };
+    default:
+      return { label: 'Checking...', bg: '#fffbeb', color: '#b45309' };
+  }
+}
+
+function getNextStepAction(status: string): { nextStatus: string; label: string } | null {
+  if (status === 'awaiting_payment' || status === 'whatsapp_order') {
+    return { nextStatus: 'paid', label: 'Confirm Paid (Ready to Pack)' };
+  }
+  if (status === 'paid') {
+    return { nextStatus: 'packaging', label: 'Start Packaging' };
+  }
+  if (status === 'packaging') {
+    return { nextStatus: 'dispatched', label: 'Mark Dispatched' };
+  }
+  if (status === 'dispatched') {
+    return { nextStatus: 'delivered', label: 'Mark Delivered' };
+  }
+  return null;
+}
+
+function VerifiedBadge({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-label="Verified shop"
+      style={{ flexShrink: 0 }}
+    >
+      <path
+        d="M12 2.25L14.48 4.02L17.52 3.94L18.42 6.84L20.92 8.58L19.98 11.48L20.92 14.38L18.42 16.12L17.52 19.02L14.48 18.94L12 20.75L9.52 18.94L6.48 19.02L5.58 16.12L3.08 14.38L4.02 11.48L3.08 8.58L5.58 6.84L6.48 3.94L9.52 4.02L12 2.25Z"
+        fill={META_BLUE}
+      />
+      <path
+        d="M8.5 12.2L10.8 14.5L15.6 9.6"
+        stroke="#ffffff"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+async function compressImageFile(file: File): Promise<{ blob: Blob; dataUrl: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 900;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas not supported'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        canvas.toBlob(
+          (blob) => {
+            if (blob) {
+              resolve({ blob, dataUrl });
+            } else {
+              reject(new Error('Compression failed'));
+            }
+          },
+          'image/jpeg',
+          0.82
+        );
+      };
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Could not read image'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function readVideoDurationSec(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : null;
+      URL.revokeObjectURL(url);
+      resolve(dur);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    video.src = url;
+  });
+}
+
+function withTimeout<T>(promiseLike: PromiseLike<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    Promise.resolve(promiseLike),
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s.`)), ms)
+    ),
+  ]);
+}
+
+async function uploadShortWithTus(params: {
+  file: File;
+  filePath: string;
+  onProgress?: (pct: number) => void;
+}): Promise<void> {
+  const { file, filePath, onProgress } = params;
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new Error('Your seller session expired. Sign in again and retry.');
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) {
+    throw new Error('Missing Supabase environment variables.');
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const upload = new tus.Upload(file, {
+      endpoint: `${supabaseUrl}/storage/v1/upload/resumable`,
+      retryDelays: [0, 1000, 3000, 5000],
+      uploadDataDuringCreation: true,
+      removeFingerprintOnSuccess: true,
+      headers: {
+        authorization: `Bearer ${session.access_token}`,
+        apikey: anonKey,
+        'x-upsert': 'false',
+      },
+      chunkSize: 1024 * 1024,
+      metadata: {
+        bucketName: 'product-shorts',
+        objectName: filePath,
+        contentType: file.type || 'video/mp4',
+        cacheControl: '3600',
+      },
+      onError(error) {
+        reject(new Error(`Resumable upload failed: ${error.message}`));
+      },
+      onProgress(bytesUploaded, bytesTotal) {
+        if (bytesTotal > 0 && onProgress) {
+          onProgress(Math.round((bytesUploaded / bytesTotal) * 100));
+        }
+      },
+      onSuccess() {
+        resolve();
+      },
+    });
+
+    upload.findPreviousUploads().then((previousUploads) => {
+      if (previousUploads.length > 0) {
+        upload.resumeFromPreviousUpload(previousUploads[0]);
+      }
+      upload.start();
+    });
+  });
+}
+
 export default function VendorDashboardPage() {
+  const [loading, setLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
+  const [shop, setShop] = useState<ShopProfile | null>(null);
+  const [orders, setOrders] = useState<VendorOrder[]>([]);
+  const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [shorts, setShorts] = useState<ProductShort[]>([]);
   const [activeTab, setActiveTab] = useState<VendorTab>('catalog');
+
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const [copiedShortId, setCopiedShortId] = useState<string | null>(null);
 
-  const [shop, setShop] = useState<VendorShop | null>(null);
-  const [products, setProducts] = useState<VendorProduct[]>([]);
-  const [orders, setOrders] = useState<VendorOrder[]>([]);
-  const [shorts, setShorts] = useState<VendorShort[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [copiedReelId, setCopiedReelId] = useState<string | null>(null);
+  const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
 
-  // Add / Edit item modal state
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<VendorProduct | null>(null);
+  const [shopName, setShopName] = useState('');
+  const [shopPhone, setShopPhone] = useState('');
+  const [pickupLocation, setPickupLocation] = useState('');
+  const [mpesaSettlement, setMpesaSettlement] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsMessage, setSettingsMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isProductFormOpen, setIsProductFormOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [itemName, setItemName] = useState('');
-  const [itemCategory, setItemCategory] = useState('Solar & Backup');
   const [itemPrice, setItemPrice] = useState('');
-  const [itemImage, setItemImage] = useState('');
+  const [itemCategory, setItemCategory] = useState('General');
   const [itemDesc, setItemDesc] = useState('');
+  const [itemImageUrl, setItemImageUrl] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoStatusMsg, setPhotoStatusMsg] = useState('');
   const [savingItem, setSavingItem] = useState(false);
+  const [itemFormError, setItemFormError] = useState('');
 
   // Shorts upload state
-  const [reelOpen, setReelOpen] = useState(false);
-  const [reelProductId, setReelProductId] = useState('');
-  const [reelCaption, setReelCaption] = useState('');
-  const [reelUrl, setReelUrl] = useState('');
-  const [reelFile, setReelFile] = useState<File | null>(null);
-  const [reelError, setReelError] = useState('');
-  const [uploadingReel, setUploadingReel] = useState(false);
-
-  // Settings state
-  const [shopNameInput, setShopNameInput] = useState('');
-  const [pickupInput, setPickupInput] = useState('');
-  const [settingsSaved, setSettingsSaved] = useState(false);
+  const shortFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isShortFormOpen, setIsShortFormOpen] = useState(false);
+  const [shortProductId, setShortProductId] = useState('');
+  const [shortCaption, setShortCaption] = useState('');
+  const [shortFile, setShortFile] = useState<File | null>(null);
+  const [shortPreviewUrl, setShortPreviewUrl] = useState('');
+  const [shortDurationSec, setShortDurationSec] = useState<number | null>(null);
+  const [uploadingShort, setUploadingShort] = useState(false);
+  const [shortFormError, setShortFormError] = useState('');
+  const [shortNotice, setShortNotice] = useState('');
+  const [deletingShortId, setDeletingShortId] = useState<string | null>(null);
 
   useEffect(() => {
     function onOutside(e: MouseEvent) {
@@ -143,100 +414,610 @@ export default function VendorDashboardPage() {
   }, [menuOpen]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const tabParam = params.get('tab') as VendorTab | null;
-    if (tabParam && ['orders', 'catalog', 'shorts', 'settings'].includes(tabParam)) {
-      setActiveTab(tabParam);
-    }
-  }, []);
+    return () => {
+      if (shortPreviewUrl) {
+        URL.revokeObjectURL(shortPreviewUrl);
+      }
+    };
+  }, [shortPreviewUrl]);
 
-  async function loadDashboard() {
+  async function loadShopData(targetShop: ShopProfile) {
+    setShop(targetShop);
+    setShopName(targetShop.name || '');
+    setShopPhone(targetShop.phone || '');
+    setPickupLocation(targetShop.pickup_location || '');
+    setMpesaSettlement(targetShop.mpesa_settlement || targetShop.phone || '');
+
+    const [{ data: orderRows }, { data: productRows }, { data: shortRows }] =
+      await Promise.all([
+        supabase
+          .from('orders')
+          .select('*')
+          .eq('shop_id', targetShop.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('products')
+          .select('id, name, price_kes, category, in_stock, short_description, image_url')
+          .eq('shop_id', targetShop.id)
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('product_shorts')
+          .select(
+            'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, moderation_reason, created_at'
+          )
+          .eq('shop_id', targetShop.id)
+          .order('created_at', { ascending: false }),
+      ]);
+
+    const loadedProducts = (productRows as CatalogProduct[]) || [];
+    setOrders((orderRows as VendorOrder[]) || []);
+    setProducts(loadedProducts);
+    setShorts((shortRows as ProductShort[]) || []);
+    if (loadedProducts.length > 0) {
+      setShortProductId((prev) => prev || loadedProducts[0].id);
+    }
+  }
+
+  async function loadVendorWorkspace() {
     setLoading(true);
+    setAccessDeniedMessage(null);
     try {
       const {
         data: { user },
       } = await supabase.auth.getUser();
 
-      let shopRow: VendorShop | null = null;
-      if (user?.id) {
-        const { data } = await supabase
-          .from('shops')
-          .select('*')
-          .eq('owner_id', user.id)
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-        shopRow = (data as VendorShop) || null;
-      }
-
-      if (!shopRow) {
-        const { data } = await supabase
-          .from('shops')
-          .select('*')
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-        shopRow = (data as VendorShop) || null;
-      }
-
-      if (!shopRow) {
-        setLoading(false);
+      if (!user?.id) {
+        setCurrentUserId(null);
+        setShop(null);
+        setOrders([]);
+        setProducts([]);
+        setShorts([]);
         return;
       }
 
-      setShop(shopRow);
-      setShopNameInput(shopRow.name);
-      setPickupInput(shopRow.pickup_location || '');
+      const { data: ownedShops } = await supabase
+        .from('shops')
+        .select('*')
+        .eq('owner_id', user.id)
+        .order('created_at', { ascending: true })
+        .limit(1);
 
-      const [prodRes, ordRes, shortRes] = await Promise.all([
-        supabase
-          .from('products')
-          .select('*')
-          .eq('shop_id', shopRow.id)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('orders')
-          .select('*')
-          .eq('shop_id', shopRow.id)
-          .order('created_at', { ascending: false })
-          .limit(50),
-        supabase
-          .from('product_shorts')
-          .select('*')
-          .eq('shop_id', shopRow.id)
-          .order('created_at', { ascending: false })
-          .limit(40),
-      ]);
+      const ownedShop = (ownedShops?.[0] as ShopProfile | undefined) || null;
 
-      const loadedProducts = (prodRes.data as VendorProduct[]) || [];
-      setProducts(loadedProducts);
-      if (loadedProducts.length > 0 && !reelProductId) {
-        setReelProductId(loadedProducts[0].id);
+      if (!ownedShop || ownedShop.is_active === false) {
+        await supabase.auth.signOut();
+        setCurrentUserId(null);
+        setShop(null);
+        setOrders([]);
+        setProducts([]);
+        setShorts([]);
+        setAccessDeniedMessage(
+          'This shop has been deleted or deactivated. You cannot log in with these details.'
+        );
+        return;
       }
-      setOrders((ordRes.data as VendorOrder[]) || []);
-      setShorts((shortRes.data as VendorShort[]) || []);
+
+      setCurrentUserId(user.id);
+      await loadShopData(ownedShop);
+    } catch {
+      setShop(null);
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadDashboard();
+    void loadVendorWorkspace();
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
+      if (params.get('setup') === '1' || tabParam === 'settings') {
+        setActiveTab('settings');
+      } else if (tabParam === 'orders') {
+        setActiveTab('orders');
+      } else if (tabParam === 'shorts') {
+        setActiveTab('shorts');
+      }
+    }
   }, []);
 
-  const productMap = useMemo(
-    () => new Map(products.map((p) => [p.id, p])),
-    [products]
-  );
+  const toggleBreakdown = (orderId: string) => {
+    setExpandedOrderIds((prev) => ({
+      ...prev,
+      [orderId]: !prev[orderId],
+    }));
+  };
 
-  const inStockCount = useMemo(
-    () => products.filter((p) => p.in_stock).length,
-    [products]
-  );
+  async function handleOrderStatusChange(orderId: string, nextStatus: string) {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
+    );
+    await supabase.from('orders').update({ status: nextStatus }).eq('id', orderId);
+  }
 
-  const isVerified =
-    Boolean(shop?.is_verified) &&
-    String(shop?.verification_status || '').toLowerCase() === 'verified';
+  async function handleSaveShopSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shop || !currentUserId) {
+      setSettingsMessage({
+        type: 'error',
+        text: 'No active shop is linked to this account.',
+      });
+      return;
+    }
+
+    if (!shopName.trim()) {
+      setSettingsMessage({ type: 'error', text: 'Shop name cannot be empty.' });
+      return;
+    }
+
+    setSavingSettings(true);
+    setSettingsMessage(null);
+
+    try {
+      const baseFields: Record<string, unknown> = {
+        name: shopName.trim(),
+        phone: shopPhone.trim(),
+        pickup_location: pickupLocation.trim(),
+      };
+
+      const fullPayload: Record<string, unknown> = {
+        ...baseFields,
+        mpesa_settlement: mpesaSettlement.trim(),
+        updated_at: new Date().toISOString(),
+      };
+
+      let { data: updatedRows, error } = await supabase
+        .from('shops')
+        .update(fullPayload)
+        .eq('id', shop.id)
+        .eq('owner_id', currentUserId)
+        .select('*');
+
+      if (error && /column .* does not exist/i.test(error.message)) {
+        const retry = await supabase
+          .from('shops')
+          .update(baseFields)
+          .eq('id', shop.id)
+          .eq('owner_id', currentUserId)
+          .select('*');
+        updatedRows = retry.data;
+        error = retry.error;
+      }
+
+      if (error) {
+        setSettingsMessage({
+          type: 'error',
+          text: `Save failed: ${error.message}`,
+        });
+        return;
+      }
+
+      if (!updatedRows || updatedRows.length === 0) {
+        setSettingsMessage({
+          type: 'error',
+          text: 'Could not update shop settings.',
+        });
+        return;
+      }
+
+      const savedShop = updatedRows[0] as ShopProfile;
+      setShop(savedShop);
+      setShopName(savedShop.name || shopName.trim());
+      setShopPhone(savedShop.phone || shopPhone.trim());
+      setPickupLocation(savedShop.pickup_location || pickupLocation.trim());
+      if (savedShop.mpesa_settlement !== undefined) {
+        setMpesaSettlement(savedShop.mpesa_settlement || '');
+      }
+
+      setSettingsMessage({
+        type: 'success',
+        text: 'All changes saved! Your storefront & M-Pesa details are updated.',
+      });
+    } catch {
+      setSettingsMessage({
+        type: 'error',
+        text: 'Network error while saving shop details.',
+      });
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleToggleStock(product: CatalogProduct) {
+    if (!shop) return;
+    const nextStock = !product.in_stock;
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
+    );
+    await supabase
+      .from('products')
+      .update({ in_stock: nextStock })
+      .eq('id', product.id)
+      .eq('shop_id', shop.id);
+  }
+
+  async function handleGalleryFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingPhoto(true);
+    setPhotoStatusMsg('Optimizing photo...');
+    setItemFormError('');
+
+    try {
+      const { blob, dataUrl } = await compressImageFile(file);
+      setItemImageUrl(dataUrl);
+
+      const filePath = `${shop?.id || 'general'}/${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 7)}.jpg`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('product-images')
+        .upload(filePath, blob, {
+          contentType: 'image/jpeg',
+          upsert: true,
+        });
+
+      if (!uploadError) {
+        const { data: publicUrlData } = supabase.storage
+          .from('product-images')
+          .getPublicUrl(filePath);
+        if (publicUrlData?.publicUrl) {
+          setItemImageUrl(publicUrlData.publicUrl);
+          setPhotoStatusMsg('Photo uploaded from gallery ✓');
+          return;
+        }
+      }
+
+      setPhotoStatusMsg('Photo attached from gallery ✓');
+    } catch {
+      setItemFormError('Could not load that image. Try another photo or paste a URL.');
+      setPhotoStatusMsg('');
+    } finally {
+      setUploadingPhoto(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  }
+
+  function openNewProductForm() {
+    setEditingProductId(null);
+    setItemName('');
+    setItemPrice('');
+    setItemCategory('General');
+    setItemDesc('');
+    setItemImageUrl('');
+    setPhotoStatusMsg('');
+    setItemFormError('');
+    setIsProductFormOpen(true);
+  }
+
+  function openEditProductForm(product: CatalogProduct) {
+    setEditingProductId(product.id);
+    setItemName(product.name);
+    setItemPrice(String(product.price_kes));
+    setItemCategory(product.category || 'General');
+    setItemDesc(product.short_description || '');
+    setItemImageUrl(product.image_url || '');
+    setPhotoStatusMsg('');
+    setItemFormError('');
+    setIsProductFormOpen(true);
+  }
+
+  async function handleSaveProduct(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shop || !itemName.trim() || !itemPrice) return;
+
+    setSavingItem(true);
+    setItemFormError('');
+
+    if (editingProductId) {
+      const { data, error } = await supabase
+        .from('products')
+        .update({
+          name: itemName.trim(),
+          price_kes: Number(itemPrice),
+          category: itemCategory.trim() || 'General',
+          short_description: itemDesc.trim() || null,
+          image_url: itemImageUrl.trim() || null,
+        })
+        .eq('id', editingProductId)
+        .eq('shop_id', shop.id)
+        .select('id, name, price_kes, category, in_stock, short_description, image_url')
+        .single();
+
+      setSavingItem(false);
+      if (error) {
+        setItemFormError(`Could not update item: ${error.message}`);
+        return;
+      }
+      if (data) {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === editingProductId ? (data as CatalogProduct) : p))
+        );
+        setIsProductFormOpen(false);
+        setEditingProductId(null);
+      }
+      return;
+    }
+
+    const slug = `${itemName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')}-${Date.now().toString().slice(-4)}`;
+
+    const { data, error } = await supabase
+      .from('products')
+      .insert({
+        shop_id: shop.id,
+        name: itemName.trim(),
+        slug,
+        price_kes: Number(itemPrice),
+        category: itemCategory.trim() || 'General',
+        short_description: itemDesc.trim() || null,
+        image_url: itemImageUrl.trim() || null,
+        in_stock: true,
+      })
+      .select('id, name, price_kes, category, in_stock, short_description, image_url')
+      .single();
+
+    setSavingItem(false);
+
+    if (error) {
+      setItemFormError(`Could not publish item: ${error.message}`);
+      return;
+    }
+
+    if (data) {
+      const created = data as CatalogProduct;
+      setProducts((prev) => [created, ...prev]);
+      setShortProductId((prev) => prev || created.id);
+      setIsProductFormOpen(false);
+      setActiveTab('catalog');
+    }
+  }
+
+  function openNewShortForm() {
+    setShortFormError('');
+    setShortNotice('');
+    setShortCaption('');
+    setShortFile(null);
+    setShortDurationSec(null);
+    if (shortPreviewUrl) {
+      URL.revokeObjectURL(shortPreviewUrl);
+      setShortPreviewUrl('');
+    }
+    if (!shortProductId && products[0]) {
+      setShortProductId(products[0].id);
+    }
+    setIsShortFormOpen(true);
+  }
+
+  async function handleShortFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setShortFormError('');
+    setShortNotice('');
+
+    if (!file.type.startsWith('video/')) {
+      setShortFormError('Please select a video file (MP4, WebM, or MOV).');
+      return;
+    }
+    if (file.size > MAX_SHORT_BYTES) {
+      setShortFormError('Video must be 30 MB or smaller.');
+      return;
+    }
+
+    const duration = await readVideoDurationSec(file);
+    if (duration !== null && duration > 60) {
+      setShortFormError('Shorts must be 60 seconds or shorter.');
+      return;
+    }
+
+    if (shortPreviewUrl) {
+      URL.revokeObjectURL(shortPreviewUrl);
+    }
+    setShortFile(file);
+    setShortDurationSec(duration);
+    setShortPreviewUrl(URL.createObjectURL(file));
+
+    if (shortFileInputRef.current) {
+      shortFileInputRef.current.value = '';
+    }
+  }
+
+  async function handlePublishShort(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shop) return;
+
+    if (!shortFile) {
+      setShortFormError('Choose a short product video first.');
+      return;
+    }
+    if (!shortProductId) {
+      setShortFormError('Select a product from your catalog to link this short.');
+      return;
+    }
+
+    setUploadingShort(true);
+    setShortFormError('');
+    setShortNotice('Step 1/2: Uploading video... 0%');
+
+    const rawExt = shortFile.name.split('.').pop()?.toLowerCase() || 'mp4';
+    const ext = rawExt.replace(/[^a-z0-9]/g, '') || 'mp4';
+    const filePath = `${shop.id}/${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 7)}.${ext}`;
+
+    try {
+      await withTimeout(
+        uploadShortWithTus({
+          file: shortFile,
+          filePath,
+          onProgress: (pct) => {
+            setShortNotice(`Step 1/2: Uploading video... ${pct}%`);
+          },
+        }),
+        120000,
+        'Video upload'
+      );
+
+      setShortNotice('Step 2/2: Saving short details...');
+
+      const { data: publicUrlData } = supabase.storage
+        .from('product-shorts')
+        .getPublicUrl(filePath);
+
+      const { data: inserted, error: insertError } = await withTimeout(
+        supabase
+          .from('product_shorts')
+          .insert({
+            shop_id: shop.id,
+            product_id: shortProductId,
+            video_url: publicUrlData.publicUrl,
+            caption: shortCaption.trim().slice(0, 180) || null,
+            duration_sec: shortDurationSec && shortDurationSec > 0 ? shortDurationSec : null,
+            status: 'pending',
+          })
+          .select(
+            'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, moderation_reason, created_at'
+          )
+          .single(),
+        15000,
+        'Database save'
+      );
+
+      if (insertError) {
+        await supabase.storage.from('product-shorts').remove([filePath]);
+        setShortNotice('');
+        setShortFormError(`Database insert failed: ${insertError.message}`);
+        return;
+      }
+
+      let finalShort = inserted as ProductShort;
+
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (session?.access_token) {
+        setShortNotice('Step 2/2: Running automated safety check...');
+        const modRes = await fetch('/api/shorts/moderate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ shortId: finalShort.id }),
+        });
+
+        if (modRes.ok) {
+          const modJson = (await modRes.json()) as { short?: ProductShort };
+          if (modJson.short) {
+            finalShort = modJson.short;
+          }
+        }
+      }
+
+      setShorts((prev) => [finalShort, ...prev]);
+
+      setShortFile(null);
+      setShortCaption('');
+      setShortDurationSec(null);
+      if (shortPreviewUrl) {
+        URL.revokeObjectURL(shortPreviewUrl);
+        setShortPreviewUrl('');
+      }
+      setIsShortFormOpen(false);
+
+      if (finalShort.status === 'approved') {
+        setShortNotice('Published — passed automated checks and is now Live.');
+      } else if (finalShort.status === 'rejected') {
+        setShortNotice(
+          `Rejected by automated checks${
+            finalShort.moderation_reason ? `: ${finalShort.moderation_reason}` : '.'
+          }`
+        );
+      } else {
+        setShortNotice('Uploaded — queued for automated secondary check.');
+      }
+    } catch (err: unknown) {
+      setShortNotice('');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Upload failed or timed out. Check your connection and try a smaller clip.';
+      setShortFormError(msg);
+    } finally {
+      setUploadingShort(false);
+    }
+  }
+
+  async function handleCopyShortLink(clip: ProductShort) {
+    try {
+      await navigator.clipboard.writeText(clip.video_url);
+      setCopiedShortId(clip.id);
+      window.setTimeout(() => {
+        setCopiedShortId((prev) => (prev === clip.id ? null : prev));
+      }, 2000);
+    } catch {
+      window.prompt('Copy reel link:', clip.video_url);
+    }
+  }
+
+  async function handleDeleteShort(shortItem: ProductShort) {
+    if (!shop) return;
+    setDeletingShortId(shortItem.id);
+    setShortFormError('');
+    setShortNotice('');
+
+    try {
+      const marker = '/object/public/product-shorts/';
+      const idx = shortItem.video_url.indexOf(marker);
+      if (idx !== -1) {
+        const storagePath = decodeURIComponent(
+          shortItem.video_url.slice(idx + marker.length).split('?')[0]
+        );
+        if (storagePath.startsWith(`${shop.id}/`)) {
+          await supabase.storage.from('product-shorts').remove([storagePath]);
+        }
+      }
+
+      const { error } = await supabase
+        .from('product_shorts')
+        .delete()
+        .eq('id', shortItem.id)
+        .eq('shop_id', shop.id);
+
+      if (error) {
+        setShortFormError(`Could not delete short: ${error.message}`);
+        return;
+      }
+
+      setShorts((prev) => prev.filter((s) => s.id !== shortItem.id));
+      setShortNotice('Short removed.');
+    } finally {
+      setDeletingShortId(null);
+    }
+  }
+
+  async function handleSignOut() {
+    await supabase.auth.signOut();
+    window.location.href = '/vendor/login';
+  }
+
+  const cleanShopTitle = (shopName || shop?.name || 'SokoLite Seller')
+    .replace(/\s*\(demo counter\)\s*/i, '')
+    .trim();
+  const commissionPct = Number(shop?.commission_percent ?? 4);
+  const inStockCount = products.filter((p) => p.in_stock).length;
+  const isShopVerified = hasShopBlueTick(shop);
+  const badgeMeta = getVerificationBadgeMeta(shop);
+  const productNameById = new Map(products.map((p) => [p.id, p.name]));
 
   const tabMeta: Record<VendorTab, { label: string; count?: number }> = {
     orders: { label: 'Orders', count: orders.length },
@@ -244,195 +1025,6 @@ export default function VendorDashboardPage() {
     shorts: { label: 'Shorts', count: shorts.length },
     settings: { label: 'Settings' },
   };
-
-  function openNewItemModal() {
-    setEditingProduct(null);
-    setItemName('');
-    setItemCategory('Solar & Backup');
-    setItemPrice('');
-    setItemImage('');
-    setItemDesc('');
-    setEditorOpen(true);
-  }
-
-  function openEditItemModal(prod: VendorProduct) {
-    setEditingProduct(prod);
-    setItemName(prod.name);
-    setItemCategory(prod.category || 'Solar & Backup');
-    setItemPrice(String(prod.price_kes));
-    setItemImage(prod.image_url || '');
-    setItemDesc(prod.short_description || '');
-    setEditorOpen(true);
-  }
-
-  async function handleSaveProduct(e: React.FormEvent) {
-    e.preventDefault();
-    if (!shop) return;
-    setSavingItem(true);
-
-    const payload = {
-      shop_id: shop.id,
-      name: itemName.trim(),
-      category: itemCategory.trim() || 'Electrical',
-      price_kes: Number(itemPrice) || 0,
-      image_url: itemImage.trim() || null,
-      short_description: itemDesc.trim() || null,
-    };
-
-    try {
-      if (editingProduct) {
-        const { data } = await supabase
-          .from('products')
-          .update(payload)
-          .eq('id', editingProduct.id)
-          .select('*')
-          .single();
-        if (data) {
-          setProducts((prev) =>
-            prev.map((p) => (p.id === editingProduct.id ? (data as VendorProduct) : p))
-          );
-        }
-      } else {
-        const { data } = await supabase
-          .from('products')
-          .insert({ ...payload, in_stock: true })
-          .select('*')
-          .single();
-        if (data) {
-          setProducts((prev) => [data as VendorProduct, ...prev]);
-        }
-      }
-      setEditorOpen(false);
-    } finally {
-      setSavingItem(false);
-    }
-  }
-
-  async function toggleStock(prod: VendorProduct) {
-    setBusyId(prod.id);
-    const nextStock = !prod.in_stock;
-    try {
-      await supabase
-        .from('products')
-        .update({ in_stock: nextStock })
-        .eq('id', prod.id);
-      setProducts((prev) =>
-        prev.map((p) => (p.id === prod.id ? { ...p, in_stock: nextStock } : p))
-      );
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleCreateShort(e: React.FormEvent) {
-    e.preventDefault();
-    if (!shop) return;
-    setReelError('');
-    setUploadingReel(true);
-
-    try {
-      let finalUrl = reelUrl.trim();
-
-      if (reelFile) {
-        const ext = reelFile.name.split('.').pop()?.toLowerCase() || 'mp4';
-        const path = `${shop.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-        const { error: uploadErr } = await supabase.storage
-          .from('product-shorts')
-          .upload(path, reelFile, { cacheControl: '3600', upsert: false });
-
-        if (uploadErr) {
-          setReelError(uploadErr.message || 'Could not upload video file.');
-          setUploadingReel(false);
-          return;
-        }
-
-        const { data: pub } = supabase.storage
-          .from('product-shorts')
-          .getPublicUrl(path);
-        finalUrl = pub.publicUrl;
-      }
-
-      if (!finalUrl) {
-        setReelError('Choose a video file or enter a video URL.');
-        setUploadingReel(false);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('product_shorts')
-        .insert({
-          shop_id: shop.id,
-          product_id: reelProductId || null,
-          video_url: finalUrl,
-          caption: reelCaption.trim() || null,
-          status: 'approved',
-        })
-        .select('*')
-        .single();
-
-      if (error) {
-        setReelError(error.message || 'Could not save reel.');
-        setUploadingReel(false);
-        return;
-      }
-
-      if (data) {
-        setShorts((prev) => [data as VendorShort, ...prev]);
-      }
-
-      setReelFile(null);
-      setReelUrl('');
-      setReelCaption('');
-      setReelOpen(false);
-    } finally {
-      setUploadingReel(false);
-    }
-  }
-
-  async function handleCopyReelLink(reel: VendorShort) {
-    try {
-      await navigator.clipboard.writeText(reel.video_url);
-      setCopiedReelId(reel.id);
-      window.setTimeout(() => {
-        setCopiedReelId((prev) => (prev === reel.id ? null : prev));
-      }, 2000);
-    } catch {
-      window.prompt('Copy reel link:', reel.video_url);
-    }
-  }
-
-  async function handleDeleteShort(shortId: string) {
-    setBusyId(shortId);
-    try {
-      await supabase.from('product_shorts').delete().eq('id', shortId);
-      setShorts((prev) => prev.filter((s) => s.id !== shortId));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleSaveSettings(e: React.FormEvent) {
-    e.preventDefault();
-    if (!shop) return;
-    await supabase
-      .from('shops')
-      .update({
-        name: shopNameInput.trim() || shop.name,
-        pickup_location: pickupInput.trim() || null,
-      })
-      .eq('id', shop.id);
-    setShop((prev) =>
-      prev
-        ? {
-            ...prev,
-            name: shopNameInput.trim() || prev.name,
-            pickup_location: pickupInput.trim() || null,
-          }
-        : prev
-    );
-    setSettingsSaved(true);
-    window.setTimeout(() => setSettingsSaved(false), 2200);
-  }
 
   return (
     <div
@@ -444,25 +1036,27 @@ export default function VendorDashboardPage() {
         boxSizing: 'border-box',
         background: PAPER,
         color: INK,
-        padding: '14px 12px 72px',
+        padding: '18px 18px 72px',
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
     >
       <div
         style={{
-          maxWidth: 760,
+          maxWidth: 640,
           width: '100%',
           minWidth: 0,
           margin: '0 auto',
           display: 'grid',
-          gap: 14,
+          gap: 16,
         }}
       >
-        <header
+        {/* Top Brand Row: Storefront stays up top; Orders, Catalog, Shorts, Settings & Counter Orders in 3-line dropdown */}
+        <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 8,
+            gap: 10,
             minWidth: 0,
           }}
         >
@@ -470,916 +1064,1852 @@ export default function VendorDashboardPage() {
             <SokoLiteLogo subtitle="" />
           </a>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            {shop?.slug && (
+          {shop ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
               <a
                 href={`/s/${shop.slug}`}
                 style={{
                   height: 40,
-                  padding: '0 14px',
-                  borderRadius: 999,
+                  padding: '0 16px',
                   background: INK,
                   color: SURFACE,
+                  borderRadius: 999,
+                  fontSize: 13,
+                  fontWeight: 700,
                   textDecoration: 'none',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  fontFamily: HEAD,
-                  fontSize: 13,
-                  fontWeight: 700,
-                  boxShadow: SHADOW,
+                  gap: 5,
                   whiteSpace: 'nowrap',
                 }}
               >
-                Storefront ↗
+                <span>Storefront</span>
+                <span aria-hidden="true">↗</span>
               </a>
-            )}
 
-            <div ref={menuRef} style={{ position: 'relative' }}>
-              <button
-                type="button"
-                aria-label={menuOpen ? 'Close dashboard menu' : 'Open dashboard menu'}
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((o) => !o)}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 999,
-                  background: menuOpen ? INK : SURFACE,
-                  color: menuOpen ? SURFACE : INK,
-                  border: `1px solid ${HAIRLINE}`,
-                  boxShadow: SHADOW,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <MenuLinesIcon open={menuOpen} />
-              </button>
-
-              {menuOpen && (
-                <div
-                  role="menu"
+              <div ref={menuRef} style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  aria-label={menuOpen ? 'Close dashboard menu' : 'Open dashboard menu'}
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((o) => !o)}
                   style={{
-                    position: 'absolute',
-                    right: 0,
-                    top: 'calc(100% + 8px)',
-                    width: 236,
-                    background: INK,
-                    color: SURFACE,
-                    borderRadius: 20,
-                    padding: 8,
-                    boxShadow: '0 16px 36px rgba(15, 27, 45, 0.26)',
-                    zIndex: 60,
-                    display: 'grid',
-                    gap: 3,
+                    width: 40,
+                    height: 40,
+                    borderRadius: 999,
+                    background: menuOpen ? INK : SURFACE,
+                    color: menuOpen ? SURFACE : INK,
+                    border: `1px solid ${HAIRLINE}`,
+                    boxShadow: SHADOW,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                   }}
                 >
-                  {(['orders', 'catalog', 'shorts', 'settings'] as VendorTab[]).map((tab) => {
-                    const active = activeTab === tab;
-                    const meta = tabMeta[tab];
-                    return (
-                      <button
-                        key={tab}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setActiveTab(tab);
-                          setMenuOpen(false);
-                        }}
-                        style={{
-                          width: '100%',
-                          textAlign: 'left',
-                          background: active ? 'rgba(255,255,255,0.14)' : 'transparent',
-                          color: active ? AMBER : SURFACE,
-                          border: 'none',
-                          borderRadius: 12,
-                          padding: '11px 12px',
-                          fontFamily: HEAD,
-                          fontSize: 14,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <span>{meta.label}</span>
-                        {typeof meta.count === 'number' && (
-                          <span
+                  <MenuLinesIcon open={menuOpen} />
+                </button>
+
+                {menuOpen && (
+                  <div
+                    role="menu"
+                    style={{
+                      position: 'absolute',
+                      right: 0,
+                      top: 'calc(100% + 8px)',
+                      width: 236,
+                      background: INK,
+                      color: SURFACE,
+                      borderRadius: 20,
+                      padding: 8,
+                      boxShadow: '0 16px 36px rgba(15, 27, 45, 0.26)',
+                      zIndex: 60,
+                      display: 'grid',
+                      gap: 3,
+                    }}
+                  >
+                    {(['orders', 'catalog', 'shorts', 'settings'] as VendorTab[]).map(
+                      (tab) => {
+                        const active = activeTab === tab;
+                        const meta = tabMeta[tab];
+                        return (
+                          <button
+                            key={tab}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setActiveTab(tab);
+                              setMenuOpen(false);
+                            }}
                             style={{
-                              fontSize: 11.5,
-                              padding: '2px 8px',
-                              borderRadius: 999,
-                              background: 'rgba(255,255,255,0.12)',
-                              color: SURFACE,
+                              width: '100%',
+                              textAlign: 'left',
+                              background: active ? 'rgba(255,255,255,0.14)' : 'transparent',
+                              color: active ? AMBER : SURFACE,
+                              border: 'none',
+                              borderRadius: 12,
+                              padding: '11px 12px',
+                              fontFamily: HEAD,
+                              fontSize: 14,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
                             }}
                           >
-                            {meta.count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                            <span>{meta.label}</span>
+                            {typeof meta.count === 'number' && (
+                              <span
+                                style={{
+                                  fontSize: 11.5,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  background: 'rgba(255,255,255,0.12)',
+                                  color: SURFACE,
+                                }}
+                              >
+                                {meta.count}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      }
+                    )}
 
-                  {shop?.slug && (
-                    <>
-                      <div
-                        style={{
-                          height: 1,
-                          background: 'rgba(255,255,255,0.12)',
-                          margin: '4px 6px',
-                        }}
-                      />
-                      <a
-                        href={`/s/${shop.slug}/orders`}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '10px 12px',
-                          borderRadius: 12,
-                          color: AMBER,
-                          textDecoration: 'none',
-                          fontSize: 13.5,
-                          fontWeight: 700,
-                        }}
-                      >
-                        <span>Counter Orders</span>
-                        <span>→</span>
-                      </a>
-                    </>
-                  )}
-                </div>
-              )}
+                    <div
+                      style={{
+                        height: 1,
+                        background: 'rgba(255,255,255,0.12)',
+                        margin: '4px 6px',
+                      }}
+                    />
+
+                    <a
+                      href={`/s/${shop.slug}/orders`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 12px',
+                        borderRadius: 12,
+                        color: AMBER,
+                        textDecoration: 'none',
+                        fontSize: 13.5,
+                        fontWeight: 700,
+                      }}
+                    >
+                      <span>Counter Orders</span>
+                      <span>→</span>
+                    </a>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        </header>
+          ) : (
+            <a
+              href="/vendor/login"
+              style={{
+                background: SIGNAL,
+                color: SURFACE,
+                borderRadius: 999,
+                padding: '10px 18px',
+                fontSize: 13.5,
+                fontWeight: 700,
+                textDecoration: 'none',
+              }}
+            >
+              Sign In
+            </a>
+          )}
+        </div>
 
-        <section
-          style={{
-            background: SURFACE,
-            border: `1px solid ${HAIRLINE}`,
-            borderRadius: 24,
-            padding: '16px 18px',
-            boxShadow: SHADOW,
-            minWidth: 0,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {/* Shop Title Row */}
+        <div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+            }}
+          >
             <h1
               style={{
                 fontFamily: HEAD,
                 fontSize: 22,
                 fontWeight: 800,
+                letterSpacing: '-0.02em',
                 margin: 0,
                 color: INK,
               }}
             >
-              {shop?.name || 'Seller Shop'}
+              {shop ? cleanShopTitle : 'Seller Sign In'}
             </h1>
-            {isVerified && <BlueVerifiedTick size={18} />}
+
+            {shop &&
+              (isShopVerified ? (
+                <VerifiedBadge size={17} />
+              ) : (
+                <a
+                  href="/vendor/status"
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    padding: '3px 10px',
+                    borderRadius: 999,
+                    background: badgeMeta.bg,
+                    color: badgeMeta.color,
+                    border: `1px solid ${badgeMeta.border}`,
+                    textDecoration: 'none',
+                  }}
+                >
+                  {badgeMeta.label} · Get blue tick →
+                </a>
+              ))}
           </div>
-          <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 3 }}>
-            Seller dashboard · {inStockCount}/{products.length} in stock
+          <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 2 }}>
+            {shop
+              ? `Seller dashboard · ${inStockCount}/${products.length} in stock`
+              : 'Sign in with an active shop account'}
           </div>
-        </section>
+        </div>
 
         {loading ? (
           <div
             style={{
               background: SURFACE,
               border: `1px solid ${HAIRLINE}`,
-              borderRadius: 22,
+              borderRadius: 24,
               padding: 28,
               textAlign: 'center',
               color: INK_MUTED,
             }}
           >
-            Loading dashboard...
+            Verifying your shop...
           </div>
-        ) : activeTab === 'catalog' ? (
-          <>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                type="button"
-                onClick={openNewItemModal}
+        ) : !shop ? (
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${accessDeniedMessage ? '#fecaca' : HAIRLINE}`,
+              borderRadius: 24,
+              boxShadow: SHADOW,
+              padding: 24,
+              textAlign: 'center',
+              display: 'grid',
+              gap: 12,
+            }}
+          >
+            <div
+              style={{
+                fontFamily: HEAD,
+                fontSize: 18,
+                fontWeight: 700,
+                color: accessDeniedMessage ? '#dc2626' : INK,
+              }}
+            >
+              {accessDeniedMessage
+                ? 'Shop Account Unavailable'
+                : 'Please sign in to your seller account'}
+            </div>
+            <p
+              style={{
+                margin: 0,
+                fontSize: 13.5,
+                color: accessDeniedMessage ? '#b91c1c' : INK_MUTED,
+              }}
+            >
+              {accessDeniedMessage ||
+                'Sign in with your active shop credentials to open your storefront, catalog, and orders.'}
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                gap: 10,
+                marginTop: 4,
+                flexWrap: 'wrap',
+              }}
+            >
+              <a
+                href="/vendor/login"
                 style={{
-                  flex: 1,
                   background: SIGNAL,
                   color: SURFACE,
-                  border: 'none',
                   borderRadius: 999,
-                  padding: '14px 20px',
-                  fontFamily: HEAD,
-                  fontSize: 15,
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  boxShadow: SHADOW,
+                  padding: '11px 22px',
+                  fontSize: 14,
+                  fontWeight: 700,
+                  textDecoration: 'none',
                 }}
               >
-                + New item
-              </button>
-              <button
-                type="button"
-                aria-label="Refresh catalog"
-                onClick={() => void loadDashboard()}
+                Go to Login
+              </a>
+              <a
+                href="/vendor/signup"
                 style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 999,
-                  background: SURFACE,
+                  background: PAPER,
                   color: INK,
                   border: `1px solid ${HAIRLINE}`,
-                  fontSize: 17,
-                  cursor: 'pointer',
-                  boxShadow: SHADOW,
+                  borderRadius: 999,
+                  padding: '11px 18px',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  textDecoration: 'none',
                 }}
               >
-                ↻
-              </button>
+                Create New Shop
+              </a>
             </div>
-
-            <div style={{ display: 'grid', gap: 14 }}>
-              {products.map((prod) => (
-                <article
-                  key={prod.id}
+          </div>
+        ) : (
+          <>
+            {activeTab !== 'settings' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <button
+                  type="button"
+                  onClick={activeTab === 'shorts' ? openNewShortForm : openNewProductForm}
                   style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 26,
-                    padding: '18px 18px',
-                    boxShadow: SHADOW,
+                    flex: 1,
+                    background: SIGNAL,
+                    color: SURFACE,
+                    border: 'none',
+                    borderRadius: 999,
+                    height: 50,
+                    fontSize: 15,
+                    fontWeight: 700,
+                    cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 16,
-                    minHeight: 132,
-                    minWidth: 0,
+                    justifyContent: 'center',
+                    gap: 8,
+                    boxShadow: SHADOW,
                   }}
                 >
-                  <div
+                  <span>{activeTab === 'shorts' ? '+ Upload short' : '+ New item'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-label="Refresh workspace"
+                  onClick={() => void loadVendorWorkspace()}
+                  style={{
+                    width: 50,
+                    height: 50,
+                    borderRadius: 999,
+                    background: SURFACE,
+                    color: INK,
+                    border: `1px solid ${HAIRLINE}`,
+                    fontSize: 18,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  ↻
+                </button>
+              </div>
+            )}
+
+            {activeTab === 'shorts' && isShortFormOpen && (
+              <form
+                onSubmit={(e) => void handlePublishShort(e)}
+                style={{
+                  background: SURFACE,
+                  border: `1.5px solid ${SIGNAL}`,
+                  borderRadius: 24,
+                  boxShadow: SHADOW,
+                  padding: 18,
+                  display: 'grid',
+                  gap: 12,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <div style={{ fontFamily: HEAD, fontSize: 17, fontWeight: 700, color: INK }}>
+                    Post a Product Short
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsShortFormOpen(false)}
                     style={{
-                      width: 104,
-                      height: 104,
-                      borderRadius: 20,
-                      overflow: 'hidden',
-                      background: PAPER,
-                      border: `1px solid ${HAIRLINE}`,
-                      flexShrink: 0,
+                      background: 'none',
+                      border: 'none',
+                      color: INK_MUTED,
+                      fontSize: 18,
+                      cursor: 'pointer',
+                      padding: 4,
                     }}
                   >
-                    <ProductImage
-                      id={prod.id}
-                      name={prod.name}
-                      imageUrl={prod.image_url}
-                      fullWidth
-                      height={104}
-                      fit="cover"
-                      rounded={20}
+                    ✕
+                  </button>
+                </div>
+
+                {shortFormError && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: '#fef2f2',
+                      color: '#b91c1c',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {shortFormError}
+                  </div>
+                )}
+
+                {shortNotice && !shortFormError && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: '#ecfdf5',
+                      color: SIGNAL,
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {shortNotice}
+                  </div>
+                )}
+
+                <input
+                  ref={shortFileInputRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime,video/*"
+                  onChange={(e) => void handleShortFileSelected(e)}
+                  style={{ display: 'none' }}
+                />
+
+                <div
+                  style={{
+                    background: PAPER,
+                    border: `1.5px dashed ${shortPreviewUrl ? SIGNAL : '#c8c0ae'}`,
+                    borderRadius: 18,
+                    padding: 14,
+                    display: 'grid',
+                    gap: 10,
+                  }}
+                >
+                  {shortPreviewUrl ? (
+                    <video
+                      src={shortPreviewUrl}
+                      controls
+                      playsInline
+                      style={{
+                        width: '100%',
+                        maxHeight: 280,
+                        borderRadius: 14,
+                        background: INK,
+                      }}
                     />
-                  </div>
-
-                  <div style={{ flex: 1, minWidth: 0, display: 'grid', gap: 6 }}>
-                    <div
-                      style={{
-                        fontFamily: HEAD,
-                        fontSize: 18,
-                        fontWeight: 800,
-                        lineHeight: 1.22,
-                        color: INK,
-                      }}
-                    >
-                      {prod.name}
+                  ) : (
+                    <div style={{ fontSize: 13, color: INK_MUTED }}>
+                      Vertical or square clip · Max 30 MB · Up to 60 seconds
                     </div>
-                    <div style={{ fontSize: 13.5, color: INK_MUTED, fontWeight: 600 }}>
-                      {prod.category || 'Electrical'} ·{' '}
-                      <strong style={{ color: INK }}>
-                        KES {Number(prod.price_kes).toLocaleString()}
-                      </strong>
-                    </div>
-                  </div>
+                  )}
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'flex-end',
-                      gap: 10,
-                      flexShrink: 0,
-                    }}
-                  >
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      disabled={busyId === prod.id}
-                      onClick={() => void toggleStock(prod)}
-                      aria-label={`Toggle stock for ${prod.name}`}
+                      disabled={uploadingShort}
+                      onClick={() => shortFileInputRef.current?.click()}
                       style={{
-                        width: 66,
-                        height: 36,
-                        borderRadius: 999,
-                        border: 'none',
-                        background: prod.in_stock ? SIGNAL : '#cbd5e1',
+                        background: INK,
                         color: SURFACE,
-                        padding: '0 6px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: prod.in_stock ? 'space-between' : 'flex-end',
-                        flexDirection: prod.in_stock ? 'row' : 'row-reverse',
-                        fontSize: 11.5,
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <span>{prod.in_stock ? 'IN' : 'OUT'}</span>
-                      <span
-                        style={{
-                          width: 26,
-                          height: 26,
-                          borderRadius: 999,
-                          background: SURFACE,
-                          display: 'block',
-                        }}
-                      />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openEditItemModal(prod)}
-                      style={{
-                        background: PAPER,
-                        color: SIGNAL,
-                        border: `1px solid ${HAIRLINE}`,
+                        border: 'none',
                         borderRadius: 999,
-                        padding: '6px 14px',
+                        padding: '9px 16px',
                         fontSize: 12.5,
                         fontWeight: 700,
                         cursor: 'pointer',
                       }}
                     >
-                      Edit
+                      {shortFile ? 'Change Video' : 'Pick Video from Phone'}
                     </button>
+                    {shortFile && (
+                      <span
+                        style={{
+                          fontSize: 12,
+                          color: INK_MUTED,
+                          alignSelf: 'center',
+                        }}
+                      >
+                        {(shortFile.size / (1024 * 1024)).toFixed(1)} MB
+                        {shortDurationSec ? ` · ${shortDurationSec}s` : ''}
+                      </span>
+                    )}
                   </div>
-                </article>
-              ))}
-            </div>
-          </>
-        ) : activeTab === 'orders' ? (
-          <div style={{ display: 'grid', gap: 10 }}>
-            {orders.length === 0 ? (
-              <div
+                </div>
+
+                <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                  <span>Linked Product</span>
+                  <select
+                    required
+                    value={shortProductId}
+                    onChange={(e) => setShortProductId(e.target.value)}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: PAPER,
+                      fontSize: 14,
+                      color: INK,
+                    }}
+                  >
+                    {products.length === 0 ? (
+                      <option value="">Add a catalog item first</option>
+                    ) : (
+                      products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} (KES {Number(p.price_kes).toLocaleString()})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+
+                <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                  <span>Caption (optional, max 180 chars)</span>
+                  <input
+                    type="text"
+                    maxLength={180}
+                    placeholder="e.g. Quick wiring demo & surge trip test"
+                    value={shortCaption}
+                    onChange={(e) => setShortCaption(e.target.value)}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: PAPER,
+                      fontSize: 14,
+                      color: INK,
+                    }}
+                  />
+                </label>
+
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsShortFormOpen(false)}
+                    style={{
+                      background: PAPER,
+                      color: INK,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 999,
+                      padding: '10px 18px',
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={uploadingShort || !shortFile || products.length === 0}
+                    style={{
+                      background: SIGNAL,
+                      color: SURFACE,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '10px 22px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor:
+                        uploadingShort || !shortFile || products.length === 0
+                          ? 'not-allowed'
+                          : 'pointer',
+                    }}
+                  >
+                    {uploadingShort ? 'Uploading...' : 'Publish Short'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {isProductFormOpen && (
+              <form
+                onSubmit={handleSaveProduct}
                 style={{
                   background: SURFACE,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 22,
-                  padding: 24,
-                  textAlign: 'center',
-                  color: INK_MUTED,
+                  border: `1.5px solid ${SIGNAL}`,
+                  borderRadius: 24,
+                  boxShadow: SHADOW,
+                  padding: 18,
+                  display: 'grid',
+                  gap: 12,
                 }}
               >
-                No orders yet.
-              </div>
-            ) : (
-              orders.map((ord) => (
                 <div
-                  key={ord.id}
                   style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 20,
-                    padding: 16,
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    gap: 12,
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontFamily: 'monospace', fontWeight: 700 }}>
-                      {ord.mpesa_receipt || ord.order_ref}
-                    </div>
-                    <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 3 }}>
-                      {ord.delivery_zone || 'Pickup'} · KES{' '}
-                      {Number(ord.total_kes || 0).toLocaleString()}
-                    </div>
+                  <div style={{ fontFamily: HEAD, fontSize: 17, fontWeight: 700, color: INK }}>
+                    {editingProductId
+                      ? 'Edit Product Details'
+                      : `Add New Item to ${cleanShopTitle}`}
                   </div>
-                  <span
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsProductFormOpen(false);
+                      setEditingProductId(null);
+                    }}
                     style={{
-                      background: '#ecfdf5',
-                      color: SIGNAL,
-                      fontWeight: 800,
-                      fontSize: 11.5,
-                      padding: '4px 10px',
-                      borderRadius: 999,
-                      textTransform: 'uppercase',
-                      flexShrink: 0,
+                      background: 'none',
+                      border: 'none',
+                      color: INK_MUTED,
+                      fontSize: 18,
+                      cursor: 'pointer',
+                      padding: 4,
                     }}
                   >
-                    {ord.status}
-                  </span>
+                    ✕
+                  </button>
                 </div>
-              ))
-            )}
-          </div>
-        ) : activeTab === 'shorts' ? (
-          <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setReelError('');
-                  setReelOpen(true);
-                }}
-                style={{
-                  flex: 1,
-                  background: SIGNAL,
-                  color: SURFACE,
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: '13px 18px',
-                  fontFamily: HEAD,
-                  fontSize: 14.5,
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  boxShadow: SHADOW,
-                }}
-              >
-                + Upload reel
-              </button>
-              <button
-                type="button"
-                aria-label="Refresh reels"
-                onClick={() => void loadDashboard()}
-                style={{
-                  width: 46,
-                  height: 46,
-                  borderRadius: 999,
-                  background: SURFACE,
-                  color: INK,
-                  border: `1px solid ${HAIRLINE}`,
-                  fontSize: 17,
-                  cursor: 'pointer',
-                  boxShadow: SHADOW,
-                }}
-              >
-                ↻
-              </button>
-            </div>
 
-            {shorts.length === 0 ? (
-              <div
-                style={{
-                  background: SURFACE,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 22,
-                  padding: 24,
-                  textAlign: 'center',
-                  color: INK_MUTED,
-                }}
-              >
-                No product reels uploaded yet.
-              </div>
-            ) : (
-              shorts.map((s) => {
-                const linkedProd = s.product_id ? productMap.get(s.product_id) : undefined;
-                const isCopied = copiedReelId === s.id;
-                return (
-                  <article
-                    key={s.id}
+                {itemFormError && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: '#fef2f2',
+                      color: '#b91c1c',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {itemFormError}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    background: PAPER,
+                    border: `1.5px dashed ${itemImageUrl ? SIGNAL : '#c8c0ae'}`,
+                    borderRadius: 18,
+                    padding: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                  }}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleGalleryFileSelected(e)}
+                    style={{ display: 'none' }}
+                  />
+
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    style={{
+                      width: 72,
+                      height: 72,
+                      borderRadius: 16,
+                      background: '#e8e2d3',
+                      overflow: 'hidden',
+                      flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      border: `1px solid ${HAIRLINE}`,
+                    }}
+                  >
+                    {itemImageUrl ? (
+                      <img
+                        src={itemImageUrl}
+                        alt="Product preview"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <span style={{ fontSize: 26 }} aria-hidden="true">
+                        📷
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ flex: 1, minWidth: 0, display: 'grid', gap: 6 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>
+                      Product Photo
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        disabled={uploadingPhoto}
+                        onClick={() => fileInputRef.current?.click()}
+                        style={{
+                          background: INK,
+                          color: SURFACE,
+                          border: 'none',
+                          borderRadius: 999,
+                          padding: '8px 14px',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {uploadingPhoto
+                          ? 'Uploading...'
+                          : itemImageUrl
+                            ? 'Change Photo from Gallery'
+                            : 'Upload from Gallery / Camera'}
+                      </button>
+
+                      {itemImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setItemImageUrl('');
+                            setPhotoStatusMsg('');
+                          }}
+                          style={{
+                            background: SURFACE,
+                            color: '#b91c1c',
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 999,
+                            padding: '8px 12px',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    {photoStatusMsg ? (
+                      <div style={{ fontSize: 12, fontWeight: 600, color: SIGNAL }}>
+                        {photoStatusMsg}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 11.5, color: INK_MUTED }}>
+                        Tap to pick directly from your phone gallery, or paste an image link
+                        below.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  placeholder="Product name"
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 14,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: PAPER,
+                    fontSize: 14,
+                    color: INK,
+                  }}
+                />
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    placeholder="Price (KES)"
+                    value={itemPrice}
+                    onChange={(e) => setItemPrice(e.target.value)}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: PAPER,
+                      fontSize: 14,
+                      color: INK,
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Category"
+                    value={itemCategory}
+                    onChange={(e) => setItemCategory(e.target.value)}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: PAPER,
+                      fontSize: 14,
+                      color: INK,
+                    }}
+                  />
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Short description / key specs (optional)"
+                  value={itemDesc}
+                  onChange={(e) => setItemDesc(e.target.value)}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 14,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: PAPER,
+                    fontSize: 14,
+                    color: INK,
+                  }}
+                />
+
+                <input
+                  type="text"
+                  placeholder="Or paste product image URL (https://...)"
+                  value={itemImageUrl.startsWith('data:') ? '' : itemImageUrl}
+                  onChange={(e) => {
+                    setPhotoStatusMsg('');
+                    setItemImageUrl(e.target.value);
+                  }}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 14,
+                    border: `1px solid ${HAIRLINE}`,
+                    background: PAPER,
+                    fontSize: 14,
+                    color: INK,
+                  }}
+                />
+
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 2 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsProductFormOpen(false);
+                      setEditingProductId(null);
+                    }}
+                    style={{
+                      background: PAPER,
+                      color: INK,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 999,
+                      padding: '10px 18px',
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingItem || uploadingPhoto}
+                    style={{
+                      background: SIGNAL,
+                      color: SURFACE,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '10px 22px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: savingItem || uploadingPhoto ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {savingItem
+                      ? 'Saving...'
+                      : editingProductId
+                        ? 'Save Changes'
+                        : 'Publish Item'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {activeTab === 'catalog' ? (
+              <div style={{ display: 'grid', gap: 14 }}>
+                {products.length === 0 ? (
+                  <div
                     style={{
                       background: SURFACE,
                       border: `1px solid ${HAIRLINE}`,
                       borderRadius: 24,
-                      padding: 16,
-                      boxShadow: SHADOW,
-                      display: 'grid',
-                      gap: 10,
-                      minWidth: 0,
+                      padding: 28,
+                      textAlign: 'center',
+                      color: INK_MUTED,
+                      fontSize: 14,
                     }}
                   >
-                    <video
-                      src={s.video_url}
-                      controls
-                      playsInline
-                      preload="metadata"
+                    No items in your catalog yet. Tap <strong>+ New item</strong> above to add
+                    your first product.
+                  </div>
+                ) : (
+                  products.map((product) => {
+                    const isAvailable = Boolean(product.in_stock);
+
+                    return (
+                      <div
+                        key={product.id}
+                        style={{
+                          background: SURFACE,
+                          border: `1px solid ${HAIRLINE}`,
+                          borderRadius: 26,
+                          boxShadow: SHADOW,
+                          padding: '18px 18px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 16,
+                          minHeight: 128,
+                          opacity: isAvailable ? 1 : 0.65,
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 96,
+                            height: 96,
+                            borderRadius: 20,
+                            background: '#ebe6d8',
+                            overflow: 'hidden',
+                            flexShrink: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <ProductImage
+                            id={product.id}
+                            name={product.name}
+                            imageUrl={product.image_url}
+                            size={96}
+                            fit="cover"
+                            rounded={20}
+                          />
+                        </div>
+
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
+                            style={{
+                              fontFamily: HEAD,
+                              fontSize: 17.5,
+                              fontWeight: 800,
+                              color: isAvailable ? INK : INK_MUTED,
+                              lineHeight: 1.25,
+                            }}
+                          >
+                            {product.name}
+                          </div>
+
+                          <div
+                            style={{
+                              fontSize: 13.5,
+                              color: INK_MUTED,
+                              marginTop: 5,
+                              lineHeight: 1.35,
+                            }}
+                          >
+                            {product.category || 'General'} ·{' '}
+                            <strong
+                              style={{
+                                color: isAvailable ? INK : INK_MUTED,
+                                fontWeight: 700,
+                              }}
+                            >
+                              KES {Number(product.price_kes).toLocaleString()}
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'flex-end',
+                            gap: 10,
+                            flexShrink: 0,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isAvailable}
+                            aria-label={
+                              isAvailable
+                                ? `${product.name} is IN stock. Tap to set OUT of stock.`
+                                : `${product.name} is OUT of stock. Tap to set IN stock.`
+                            }
+                            onClick={() => void handleToggleStock(product)}
+                            style={{
+                              position: 'relative',
+                              width: 72,
+                              height: 34,
+                              borderRadius: 999,
+                              border: 'none',
+                              padding: '0 9px',
+                              background: isAvailable ? SIGNAL : '#dcd6c8',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: isAvailable ? 'flex-start' : 'flex-end',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 800,
+                                letterSpacing: '0.04em',
+                                color: isAvailable ? SURFACE : INK_MUTED,
+                                userSelect: 'none',
+                              }}
+                            >
+                              {isAvailable ? 'IN' : 'OUT'}
+                            </span>
+
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: 3,
+                                left: isAvailable ? 41 : 3,
+                                width: 28,
+                                height: 28,
+                                borderRadius: 999,
+                                background: SURFACE,
+                                boxShadow: '0 1px 4px rgba(15,27,45,0.25)',
+                              }}
+                            />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openEditProductForm(product)}
+                            style={{
+                              background: PAPER,
+                              border: `1px solid ${HAIRLINE}`,
+                              borderRadius: 999,
+                              padding: '5px 14px',
+                              fontSize: 12.5,
+                              fontWeight: 700,
+                              color: SIGNAL,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : activeTab === 'shorts' ? (
+              <div style={{ display: 'grid', gap: 12 }}>
+                {shortNotice && !isShortFormOpen && (
+                  <div
+                    style={{
+                      padding: '11px 14px',
+                      borderRadius: 14,
+                      background: '#ecfdf5',
+                      color: SIGNAL,
+                      border: `1px solid ${SIGNAL}`,
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {shortNotice}
+                  </div>
+                )}
+
+                {shorts.length === 0 ? (
+                  <div
+                    style={{
+                      background: SURFACE,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 24,
+                      padding: 28,
+                      textAlign: 'center',
+                      color: INK_MUTED,
+                      fontSize: 14,
+                    }}
+                  >
+                    No product shorts yet. Tap <strong>+ Upload short</strong> above to share a
+                    quick demo clip linked to your catalog.
+                  </div>
+                ) : (
+                  shorts.map((clip) => {
+                    const st = getShortStatusStyle(clip.status);
+                    const linkedProductName =
+                      productNameById.get(clip.product_id) || 'Linked product';
+                    const isCopied = copiedShortId === clip.id;
+
+                    return (
+                      <article
+                        key={clip.id}
+                        style={{
+                          background: SURFACE,
+                          border: `1px solid ${HAIRLINE}`,
+                          borderRadius: 24,
+                          boxShadow: SHADOW,
+                          padding: 14,
+                          display: 'grid',
+                          gap: 10,
+                        }}
+                      >
+                        <video
+                          src={clip.video_url}
+                          controls
+                          preload="metadata"
+                          playsInline
+                          style={{
+                            width: '100%',
+                            maxHeight: 260,
+                            borderRadius: 16,
+                            background: INK,
+                          }}
+                        />
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontFamily: HEAD,
+                                fontSize: 14.5,
+                                fontWeight: 700,
+                                color: INK,
+                              }}
+                            >
+                              {linkedProductName}
+                            </div>
+                            {clip.caption && (
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  color: INK_MUTED,
+                                  marginTop: 2,
+                                }}
+                              >
+                                {clip.caption}
+                              </div>
+                            )}
+                            {clip.status === 'rejected' && clip.moderation_reason && (
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  color: '#dc2626',
+                                  marginTop: 2,
+                                }}
+                              >
+                                {clip.moderation_reason}
+                              </div>
+                            )}
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                padding: '3px 9px',
+                                borderRadius: 999,
+                                background: st.bg,
+                                color: st.color,
+                              }}
+                            >
+                              {st.label}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyShortLink(clip)}
+                              style={{
+                                background: PAPER,
+                                color: isCopied ? SIGNAL : INK,
+                                border: `1px solid ${HAIRLINE}`,
+                                borderRadius: 999,
+                                padding: '5px 12px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {isCopied ? 'Copied' : 'Copy link'}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={deletingShortId === clip.id}
+                              onClick={() => void handleDeleteShort(clip)}
+                              style={{
+                                background: '#fef2f2',
+                                color: '#dc2626',
+                                border: '1px solid #fecaca',
+                                borderRadius: 999,
+                                padding: '5px 12px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor:
+                                  deletingShortId === clip.id ? 'not-allowed' : 'pointer',
+                              }}
+                            >
+                              {deletingShortId === clip.id ? 'Deleting...' : 'Delete'}
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            ) : activeTab === 'settings' ? (
+              <div style={{ display: 'grid', gap: 14 }}>
+                <div
+                  style={{
+                    background: INK,
+                    color: SURFACE,
+                    borderRadius: 24,
+                    padding: '18px 20px',
+                    boxShadow: SHADOW,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      letterSpacing: '0.09em',
+                      textTransform: 'uppercase',
+                      color: AMBER,
+                      marginBottom: 4,
+                    }}
+                  >
+                    LIVE BUYER PREVIEW
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontFamily: HEAD,
+                      fontSize: 17,
+                      fontWeight: 700,
+                      color: SURFACE,
+                    }}
+                  >
+                    <span
                       style={{
-                        width: '100%',
-                        maxHeight: 300,
-                        borderRadius: 16,
-                        background: '#05080f',
-                        display: 'block',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
                       }}
-                    />
+                    >
+                      {shopName || 'Your Shop Name'}
+                    </span>
+                    {isShopVerified ? (
+                      <VerifiedBadge size={16} />
+                    ) : (
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          color: '#cbd5e1',
+                          background: 'rgba(255,255,255,0.12)',
+                          borderRadius: 999,
+                          padding: '2px 8px',
+                        }}
+                      >
+                        {badgeMeta.label}
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      color: '#cbd5e1',
+                      marginTop: 2,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {pickupLocation || 'Add pickup street or shop number'} ·{' '}
+                    {mpesaSettlement || shopPhone || 'Add M-Pesa'}
+                  </div>
+                </div>
+
+                <section
+                  style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 24,
+                    boxShadow: SHADOW,
+                    padding: 18,
+                    display: 'grid',
+                    gap: 14,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <h2
+                        style={{
+                          fontFamily: HEAD,
+                          fontSize: 19,
+                          fontWeight: 700,
+                          margin: 0,
+                          color: INK,
+                        }}
+                      >
+                        Edit Shop Profile &amp; Payouts
+                      </h2>
+                      <p style={{ margin: '4px 0 0', fontSize: 13, color: INK_MUTED }}>
+                        Changes update your storefront header, WhatsApp routing, and M-Pesa
+                        settlement details immediately.
+                      </p>
+                    </div>
+
+                    <a
+                      href="/vendor/status"
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        color: isShopVerified ? SIGNAL : INK,
+                        background: isShopVerified ? '#ecfdf5' : PAPER,
+                        border: `1px solid ${isShopVerified ? SIGNAL : HAIRLINE}`,
+                        borderRadius: 999,
+                        padding: '7px 14px',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      {isShopVerified ? '✓ Blue Tick Verified' : 'Verification Status →'}
+                    </a>
+                  </div>
+
+                  {settingsMessage && (
+                    <div
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: 14,
+                        fontSize: 13.5,
+                        fontWeight: 600,
+                        background:
+                          settingsMessage.type === 'success' ? '#ecfdf5' : '#fef2f2',
+                        color: settingsMessage.type === 'success' ? SIGNAL : '#b91c1c',
+                        border: `1px solid ${
+                          settingsMessage.type === 'success' ? SIGNAL : '#fecaca'
+                        }`,
+                      }}
+                    >
+                      {settingsMessage.text}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSaveShopSettings} style={{ display: 'grid', gap: 12 }}>
+                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                      <span>Shop Name</span>
+                      <input
+                        type="text"
+                        required
+                        value={shopName}
+                        onChange={(e) => setShopName(e.target.value)}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 14,
+                          border: `1px solid ${HAIRLINE}`,
+                          background: PAPER,
+                          fontSize: 14.5,
+                          color: INK,
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                      <span>WhatsApp &amp; Customer Order Phone</span>
+                      <input
+                        type="tel"
+                        required
+                        value={shopPhone}
+                        onChange={(e) => setShopPhone(e.target.value)}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 14,
+                          border: `1px solid ${HAIRLINE}`,
+                          background: PAPER,
+                          fontSize: 14.5,
+                          color: INK,
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                      <span>Pickup Location / Street Address</span>
+                      <input
+                        type="text"
+                        required
+                        value={pickupLocation}
+                        onChange={(e) => setPickupLocation(e.target.value)}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 14,
+                          border: `1px solid ${HAIRLINE}`,
+                          background: PAPER,
+                          fontSize: 14.5,
+                          color: INK,
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700 }}>
+                      <span>M-Pesa Till / Paybill / Settlement Number</span>
+                      <input
+                        type="text"
+                        value={mpesaSettlement}
+                        onChange={(e) => setMpesaSettlement(e.target.value)}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 14,
+                          border: `1px solid ${HAIRLINE}`,
+                          background: PAPER,
+                          fontSize: 14.5,
+                          color: INK,
+                        }}
+                      />
+                    </label>
 
                     <div
                       style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 10,
-                        flexWrap: 'wrap',
-                        minWidth: 0,
+                        background: PAPER,
+                        border: `1px solid ${HAIRLINE}`,
+                        borderRadius: 14,
+                        padding: '10px 14px',
+                        fontSize: 12.5,
+                        color: INK_MUTED,
                       }}
                     >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 800, fontSize: 15, color: INK }}>
-                          {s.caption || linkedProd?.name || 'Product Reel'}
-                        </div>
-                        {linkedProd && (
-                          <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
-                            {linkedProd.name} · KES{' '}
-                            {Number(linkedProd.price_kes).toLocaleString()}
-                          </div>
-                        )}
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                        <span
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 800,
-                            padding: '4px 10px',
-                            borderRadius: 999,
-                            background: '#ecfdf5',
-                            color: SIGNAL,
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          {s.status}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyReelLink(s)}
-                          style={{
-                            background: PAPER,
-                            color: isCopied ? SIGNAL : INK,
-                            border: `1px solid ${HAIRLINE}`,
-                            borderRadius: 999,
-                            padding: '5px 12px',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {isCopied ? 'Copied' : 'Copy link'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === s.id}
-                          onClick={() => void handleDeleteShort(s.id)}
-                          style={{
-                            background: PAPER,
-                            color: '#dc2626',
-                            border: `1px solid ${HAIRLINE}`,
-                            borderRadius: 999,
-                            padding: '5px 12px',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Delete
-                        </button>
-                      </div>
+                      Platform commission: <strong style={{ color: INK }}>{commissionPct}%</strong>{' '}
+                      on product subtotal (100% of rider delivery fees pass straight through to you).
                     </div>
-                  </article>
-                );
-              })
-            )}
-          </div>
-        ) : (
-          <form
-            onSubmit={(e) => void handleSaveSettings(e)}
-            style={{
-              background: SURFACE,
-              border: `1px solid ${HAIRLINE}`,
-              borderRadius: 24,
-              padding: 20,
-              display: 'grid',
-              gap: 12,
-            }}
-          >
-            <label style={{ display: 'grid', gap: 4, fontSize: 13, fontWeight: 600 }}>
-              <span>Shop Name</span>
-              <input
-                value={shopNameInput}
-                onChange={(e) => setShopNameInput(e.target.value)}
-                style={{
-                  padding: '11px 14px',
-                  borderRadius: 12,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: PAPER,
-                  color: INK,
-                  fontSize: 14,
-                }}
-              />
-            </label>
 
-            <label style={{ display: 'grid', gap: 4, fontSize: 13, fontWeight: 600 }}>
-              <span>Pickup Location</span>
-              <input
-                value={pickupInput}
-                onChange={(e) => setPickupInput(e.target.value)}
-                style={{
-                  padding: '11px 14px',
-                  borderRadius: 12,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: PAPER,
-                  color: INK,
-                  fontSize: 14,
-                }}
-              />
-            </label>
+                    <button
+                      type="submit"
+                      disabled={savingSettings}
+                      style={{
+                        background: SIGNAL,
+                        color: SURFACE,
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '14px 20px',
+                        fontSize: 15,
+                        fontWeight: 700,
+                        cursor: savingSettings ? 'not-allowed' : 'pointer',
+                        marginTop: 4,
+                      }}
+                    >
+                      {savingSettings ? 'Saving changes...' : 'Save Shop Details'}
+                    </button>
+                  </form>
 
-            {settingsSaved && (
-              <div style={{ fontSize: 13, fontWeight: 700, color: SIGNAL }}>
-                ✓ Shop settings saved
+                  <div
+                    style={{
+                      paddingTop: 12,
+                      borderTop: `1px solid ${HAIRLINE}`,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: 12.5, color: INK_MUTED }}>
+                      Authenticated seller session
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleSignOut()}
+                      style={{
+                        background: '#fef2f2',
+                        color: '#dc2626',
+                        border: '1px solid #fecaca',
+                        borderRadius: 999,
+                        padding: '8px 16px',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Sign Out
+                    </button>
+                  </div>
+                </section>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gap: 14 }}>
+                {orders.length === 0 ? (
+                  <div
+                    style={{
+                      background: SURFACE,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 24,
+                      padding: 28,
+                      textAlign: 'center',
+                      color: INK_MUTED,
+                    }}
+                  >
+                    No orders yet for {cleanShopTitle}.
+                  </div>
+                ) : (
+                  orders.map((order) => {
+                    const itemsList = Array.isArray(order.items) ? order.items : [];
+                    const itemsSubtotal =
+                      order.subtotal_kes !== null && order.subtotal_kes !== undefined
+                        ? Number(order.subtotal_kes)
+                        : itemsList.reduce((sum, it) => {
+                            const qty = Number(it.quantity ?? it.qty ?? 1);
+                            const price = Number(it.priceKes ?? it.price_kes ?? 0);
+                            return sum + qty * price;
+                          }, 0);
+
+                    const totalCollected =
+                      order.total_kes !== null && order.total_kes !== undefined
+                        ? Number(order.total_kes)
+                        : itemsSubtotal + Number(order.delivery_fee_kes || 0);
+
+                    const deliveryFee =
+                      order.delivery_fee_kes !== null && order.delivery_fee_kes !== undefined
+                        ? Number(order.delivery_fee_kes)
+                        : Math.max(0, totalCollected - itemsSubtotal);
+
+                    const platformFee =
+                      order.platform_fee_kes !== null && order.platform_fee_kes !== undefined
+                        ? Number(order.platform_fee_kes)
+                        : Math.round((itemsSubtotal * commissionPct) / 100);
+
+                    const netPayout =
+                      order.merchant_payout_kes !== null &&
+                      order.merchant_payout_kes !== undefined
+                        ? Number(order.merchant_payout_kes)
+                        : Math.max(0, totalCollected - platformFee);
+
+                    const currentStatus = order.status || 'paid';
+                    const nextStep = getNextStepAction(currentStatus);
+                    const isBreakdownOpen = Boolean(expandedOrderIds[order.id]);
+                    const cleanPhone = (order.customer_phone || '').replace(/\D/g, '');
+                    const waPhone = cleanPhone.startsWith('0')
+                      ? `254${cleanPhone.slice(1)}`
+                      : cleanPhone;
+
+                    return (
+                      <article
+                        key={order.id}
+                        style={{
+                          background: SURFACE,
+                          border: `1px solid ${HAIRLINE}`,
+                          borderRadius: 24,
+                          boxShadow: SHADOW,
+                          padding: 16,
+                          display: 'grid',
+                          gap: 12,
+                        }}
+                      >
+                        <div>
+                          <div
+                            style={{
+                              fontFamily: HEAD,
+                              fontSize: 16,
+                              fontWeight: 800,
+                              color: INK,
+                            }}
+                          >
+                            {order.order_ref}
+                          </div>
+                          <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
+                            {new Date(order.created_at).toLocaleString()} ·{' '}
+                            {order.payment_method || 'mpesa'}
+                          </div>
+                        </div>
+
+                        <div>
+                          <select
+                            value={currentStatus}
+                            onChange={(e) =>
+                              void handleOrderStatusChange(order.id, e.target.value)
+                            }
+                            style={{
+                              padding: '9px 14px',
+                              borderRadius: 999,
+                              border: `1.5px solid ${SIGNAL}`,
+                              background: '#f2fbf7',
+                              color: SIGNAL,
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <option value="awaiting_payment">1. Awaiting Payment</option>
+                            <option value="whatsapp_order">1. WhatsApp Order</option>
+                            <option value="paid">2. Paid (Ready to Pack)</option>
+                            <option value="packaging">3. Packaging</option>
+                            <option value="dispatched">4. Dispatched</option>
+                            <option value="delivered">5. Delivered</option>
+                          </select>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                          {nextStep && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleOrderStatusChange(order.id, nextStep.nextStatus)
+                              }
+                              style={{
+                                background: INK,
+                                color: SURFACE,
+                                border: 'none',
+                                borderRadius: 999,
+                                padding: '9px 18px',
+                                fontSize: 13.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {nextStep.label}
+                            </button>
+                          )}
+
+                          {waPhone && (
+                            <a
+                              href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
+                                `Hello! Update on your SokoLite order ${order.order_ref}: `
+                              )}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                background: SIGNAL,
+                                color: SURFACE,
+                                borderRadius: 999,
+                                padding: '9px 18px',
+                                fontSize: 13.5,
+                                fontWeight: 700,
+                                textDecoration: 'none',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                              }}
+                            >
+                              WhatsApp ↗
+                            </a>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'grid', gap: 4, fontSize: 13.5 }}>
+                          <div>
+                            <strong>Customer Phone:</strong>{' '}
+                            <span style={{ color: INK_MUTED }}>
+                              {order.customer_phone || 'Not provided'}
+                            </span>
+                          </div>
+                          <div>
+                            <strong>Fulfillment:</strong>{' '}
+                            <span style={{ color: INK_MUTED }}>
+                              {order.delivery_zone || 'Shop Pickup'}
+                              {order.delivery_address ? ` (${order.delivery_address})` : ''}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            background: PAPER,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 16,
+                            padding: '12px 14px',
+                            display: 'grid',
+                            gap: 8,
+                          }}
+                        >
+                          {itemsList.map((item, idx) => {
+                            const qty = Number(item.quantity ?? item.qty ?? 1);
+                            const unitPrice = Number(item.priceKes ?? item.price_kes ?? 0);
+                            return (
+                              <div
+                                key={idx}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  fontSize: 13.5,
+                                  color: INK,
+                                }}
+                              >
+                                <span>
+                                  {qty}× {item.name || 'Item'}
+                                </span>
+                                <strong style={{ fontWeight: 700 }}>
+                                  KES {(qty * unitPrice).toLocaleString()}
+                                </strong>
+                              </div>
+                            );
+                          })}
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              paddingTop: 6,
+                              borderTop: `1px dashed ${HAIRLINE}`,
+                              gap: 8,
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <strong style={{ fontSize: 14, color: INK }}>
+                                Your Net Payout
+                              </strong>
+                              <button
+                                type="button"
+                                onClick={() => toggleBreakdown(order.id)}
+                                aria-expanded={isBreakdownOpen}
+                                style={{
+                                  background: isBreakdownOpen ? INK : SURFACE,
+                                  color: isBreakdownOpen ? SURFACE : INK,
+                                  border: `1px solid ${HAIRLINE}`,
+                                  borderRadius: 999,
+                                  padding: '3px 10px',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {isBreakdownOpen ? 'Hide math ▴' : 'Breakdown ▾'}
+                              </button>
+                            </div>
+
+                            <strong
+                              style={{
+                                fontFamily: HEAD,
+                                fontSize: 15.5,
+                                fontWeight: 800,
+                                color: SIGNAL,
+                              }}
+                            >
+                              KES {netPayout.toLocaleString()}
+                            </strong>
+                          </div>
+
+                          {isBreakdownOpen && (
+                            <div
+                              style={{
+                                background: SURFACE,
+                                border: `1px solid ${HAIRLINE}`,
+                                borderRadius: 12,
+                                padding: '10px 12px',
+                                display: 'grid',
+                                gap: 6,
+                                fontSize: 12.5,
+                                marginTop: 2,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  color: INK,
+                                }}
+                              >
+                                <span>Products Subtotal</span>
+                                <span>KES {itemsSubtotal.toLocaleString()}</span>
+                              </div>
+
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  color: INK,
+                                }}
+                              >
+                                <span>
+                                  Delivery Fee Collected ({order.delivery_zone || 'Pickup'})
+                                </span>
+                                <span>+ KES {deliveryFee.toLocaleString()}</span>
+                              </div>
+
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  fontWeight: 700,
+                                  color: INK,
+                                  paddingTop: 4,
+                                  borderTop: `1px solid ${HAIRLINE}`,
+                                }}
+                              >
+                                <span>Gross Customer Payment</span>
+                                <span>KES {totalCollected.toLocaleString()}</span>
+                              </div>
+
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  color: '#b45309',
+                                }}
+                              >
+                                <span>
+                                  SokoLite Platform Fee ({commissionPct}% of items)
+                                </span>
+                                <span>− KES {platformFee.toLocaleString()}</span>
+                              </div>
+
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  fontWeight: 800,
+                                  color: SIGNAL,
+                                  paddingTop: 4,
+                                  borderTop: `1px solid ${HAIRLINE}`,
+                                }}
+                              >
+                                <span>Net Cash to Your Shop</span>
+                                <span>KES {netPayout.toLocaleString()}</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
               </div>
             )}
-
-            <button
-              type="submit"
-              style={{
-                background: SIGNAL,
-                color: SURFACE,
-                border: 'none',
-                borderRadius: 999,
-                padding: '12px 18px',
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Save Settings
-            </button>
-          </form>
+          </>
         )}
       </div>
-
-      {editorOpen && (
-        <div
-          onClick={() => setEditorOpen(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 27, 45, 0.55)',
-            zIndex: 70,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => void handleSaveProduct(e)}
-            style={{
-              width: '100%',
-              maxWidth: 440,
-              background: SURFACE,
-              border: `1px solid ${HAIRLINE}`,
-              borderRadius: 24,
-              padding: 20,
-              display: 'grid',
-              gap: 12,
-            }}
-          >
-            <div style={{ fontFamily: HEAD, fontSize: 18, fontWeight: 800 }}>
-              {editingProduct ? 'Edit product' : 'New product'}
-            </div>
-
-            <input
-              required
-              placeholder="Product name"
-              value={itemName}
-              onChange={(e) => setItemName(e.target.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                background: PAPER,
-                color: INK,
-              }}
-            />
-
-            <input
-              placeholder="Category (e.g. Solar & Backup)"
-              value={itemCategory}
-              onChange={(e) => setItemCategory(e.target.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                background: PAPER,
-                color: INK,
-              }}
-            />
-
-            <input
-              required
-              type="number"
-              min={1}
-              placeholder="Price in KES"
-              value={itemPrice}
-              onChange={(e) => setItemPrice(e.target.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                background: PAPER,
-                color: INK,
-              }}
-            />
-
-            <input
-              placeholder="Image URL (optional)"
-              value={itemImage}
-              onChange={(e) => setItemImage(e.target.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                background: PAPER,
-                color: INK,
-              }}
-            />
-
-            <textarea
-              rows={2}
-              placeholder="Short description"
-              value={itemDesc}
-              onChange={(e) => setItemDesc(e.target.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                background: PAPER,
-                color: INK,
-                resize: 'vertical',
-              }}
-            />
-
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={() => setEditorOpen(false)}
-                style={{
-                  background: PAPER,
-                  color: INK,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 999,
-                  padding: '10px 16px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={savingItem}
-                style={{
-                  background: SIGNAL,
-                  color: SURFACE,
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: '10px 18px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {savingItem ? 'Saving...' : 'Save'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {reelOpen && (
-        <div
-          onClick={() => setReelOpen(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 27, 45, 0.55)',
-            zIndex: 70,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => void handleCreateShort(e)}
-            style={{
-              width: '100%',
-              maxWidth: 440,
-              background: SURFACE,
-              border: `1px solid ${HAIRLINE}`,
-              borderRadius: 24,
-              padding: 20,
-              display: 'grid',
-              gap: 12,
-            }}
-          >
-            <div style={{ fontFamily: HEAD, fontSize: 18, fontWeight: 800 }}>
-              Upload product reel
-            </div>
-
-            <select
-              value={reelProductId}
-              onChange={(e) => setReelProductId(e.target.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                background: PAPER,
-                color: INK,
-              }}
-            >
-              <option value="">General shop reel</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="file"
-              accept="video/mp4,video/webm,video/quicktime,video/*"
-              onChange={(e) => setReelFile(e.target.files?.[0] || null)}
-              style={{ fontSize: 13, color: INK }}
-            />
-
-            <input
-              type="url"
-              placeholder="Or paste direct MP4 URL"
-              value={reelUrl}
-              onChange={(e) => setReelUrl(e.target.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                background: PAPER,
-                color: INK,
-              }}
-            />
-
-            <input
-              placeholder="Caption (optional)"
-              value={reelCaption}
-              onChange={(e) => setReelCaption(e.target.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                background: PAPER,
-                color: INK,
-              }}
-            />
-
-            {reelError && (
-              <div style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 600 }}>
-                {reelError}
-              </div>
-            )}
-
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={() => setReelOpen(false)}
-                style={{
-                  background: PAPER,
-                  color: INK,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 999,
-                  padding: '10px 16px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={uploadingReel}
-                style={{
-                  background: SIGNAL,
-                  color: SURFACE,
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: '10px 18px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {uploadingReel ? 'Uploading...' : 'Publish reel'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 }
