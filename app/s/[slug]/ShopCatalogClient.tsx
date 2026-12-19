@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ProductImage } from '../../ProductImage';
 import { SokoLiteLogo } from '../../SokoLiteLogo';
@@ -46,6 +46,249 @@ interface ShopReel {
 
 type StorefrontTab = 'products' | 'reels';
 
+function ProductsGridIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ flexShrink: 0 }}
+    >
+      <rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="currentColor" />
+      <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="currentColor" />
+      <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor" />
+      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ReelsPlayIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ flexShrink: 0 }}
+    >
+      <rect
+        x="3"
+        y="3"
+        width="18"
+        height="18"
+        rx="5"
+        stroke="currentColor"
+        strokeWidth="2.1"
+      />
+      <path d="M10.2 8.4L15.8 12L10.2 15.6V8.4Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function VolumeIcon({ muted, size = 16 }: { muted: boolean; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ flexShrink: 0 }}
+    >
+      <path
+        d="M4 9.5H8L13 5V19L8 14.5H4V9.5Z"
+        fill="currentColor"
+      />
+      {muted ? (
+        <path
+          d="M16.5 9.5L21 14.5M21 9.5L16.5 14.5"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      ) : (
+        <path
+          d="M16.5 8.8C17.8 10 17.8 14 16.5 15.2M19.3 6.5C21.6 9 21.6 15 19.3 17.5"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+function SnapReelCard({
+  reel,
+  linkedProduct,
+  shopName,
+  muted,
+  onToggleMute,
+  onOpenProduct,
+  registerVideoRef,
+}: {
+  reel: ShopReel;
+  linkedProduct: Product | undefined;
+  shopName: string;
+  muted: boolean;
+  onToggleMute: () => void;
+  onOpenProduct: (productId: string) => void;
+  registerVideoRef: (id: string, el: HTMLVideoElement | null) => void;
+}) {
+  return (
+    <article
+      data-reel-id={reel.id}
+      style={{
+        position: 'relative',
+        scrollSnapAlign: 'start',
+        scrollSnapStop: 'always',
+        height: 'calc(100dvh - 172px)',
+        minHeight: 420,
+        maxHeight: 680,
+        borderRadius: 24,
+        overflow: 'hidden',
+        background: '#05080f',
+        border: `1px solid ${HAIRLINE}`,
+        boxShadow: SHADOW,
+      }}
+    >
+      <video
+        ref={(el) => registerVideoRef(reel.id, el)}
+        src={reel.video_url}
+        loop
+        muted={muted}
+        playsInline
+        preload="metadata"
+        onClick={onToggleMute}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          display: 'block',
+          cursor: 'pointer',
+        }}
+      />
+
+      {/* Top mute pill */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 12,
+          right: 12,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+        }}
+      >
+        <button
+          type="button"
+          onClick={onToggleMute}
+          aria-label={muted ? 'Unmute reel' : 'Mute reel'}
+          style={{
+            background: 'rgba(15, 27, 45, 0.72)',
+            color: SURFACE,
+            border: '1px solid rgba(255,255,255,0.18)',
+            borderRadius: 999,
+            padding: '7px 12px',
+            fontSize: 12,
+            fontWeight: 700,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            cursor: 'pointer',
+            backdropFilter: 'blur(8px)',
+          }}
+        >
+          <VolumeIcon muted={muted} size={15} />
+          <span>{muted ? 'Muted' : 'Sound on'}</span>
+        </button>
+      </div>
+
+      {/* Bottom overlay with linked product & action */}
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          padding: '44px 16px 16px',
+          background:
+            'linear-gradient(180deg, rgba(5,8,15,0) 0%, rgba(5,8,15,0.86) 65%, rgba(5,8,15,0.95) 100%)',
+          color: SURFACE,
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <div style={{ minWidth: 0, display: 'grid', gap: 4 }}>
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 700,
+              color: AMBER,
+              letterSpacing: '0.03em',
+            }}
+          >
+            {shopName}
+          </div>
+          <div
+            style={{
+              fontFamily: HEAD,
+              fontSize: 16,
+              fontWeight: 800,
+              lineHeight: 1.2,
+            }}
+          >
+            {linkedProduct?.name || 'Product Demo'}
+          </div>
+          {linkedProduct && (
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#e2e8f0' }}>
+              KES {Number(linkedProduct.price_kes).toLocaleString()}
+            </div>
+          )}
+          {reel.caption && (
+            <div
+              style={{
+                fontSize: 12.5,
+                color: '#cbd5e1',
+                lineHeight: 1.35,
+                marginTop: 2,
+              }}
+            >
+              {reel.caption}
+            </div>
+          )}
+        </div>
+
+        {linkedProduct && (
+          <button
+            type="button"
+            onClick={() => onOpenProduct(linkedProduct.id)}
+            style={{
+              background: SIGNAL,
+              color: SURFACE,
+              border: 'none',
+              borderRadius: 999,
+              padding: '10px 16px',
+              fontSize: 12.5,
+              fontWeight: 800,
+              cursor: 'pointer',
+              flexShrink: 0,
+              boxShadow: SHADOW,
+            }}
+          >
+            View item →
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
 export default function ShopCatalogClient({
   shop,
   products,
@@ -59,6 +302,10 @@ export default function ShopCatalogClient({
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [reels, setReels] = useState<ShopReel[]>([]);
   const [loadingReels, setLoadingReels] = useState(true);
+  const [reelsMuted, setReelsMuted] = useState(true);
+
+  const reelsFeedRef = useRef<HTMLDivElement | null>(null);
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -114,6 +361,46 @@ export default function ShopCatalogClient({
       cancelled = true;
     };
   }, [shop.id]);
+
+  useEffect(() => {
+    if (activeTab !== 'reels') {
+      Object.values(videoRefs.current).forEach((vid) => vid?.pause());
+      return;
+    }
+
+    const container = reelsFeedRef.current;
+    if (!container) return;
+
+    const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-reel-id]'));
+    if (cards.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const reelId = entry.target.getAttribute('data-reel-id');
+          if (!reelId) return;
+          const vid = videoRefs.current[reelId];
+          if (!vid) return;
+
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
+            void vid.play().catch(() => {
+              // Autoplay can be blocked until user gesture
+            });
+          } else {
+            vid.pause();
+          }
+        });
+      },
+      { root: container, threshold: [0.65] }
+    );
+
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [activeTab, reels]);
+
+  const registerVideoRef = (id: string, el: HTMLVideoElement | null) => {
+    videoRefs.current[id] = el;
+  };
 
   useEffect(() => {
     try {
@@ -797,79 +1084,30 @@ export default function ShopCatalogClient({
             No approved reels for {cleanShopName} yet.
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 14 }}>
-            {reels.map((reel) => {
-              const linkedProduct = productMap.get(reel.product_id);
-              return (
-                <article
-                  key={reel.id}
-                  style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 22,
-                    overflow: 'hidden',
-                    boxShadow: SHADOW,
-                  }}
-                >
-                  <video
-                    src={reel.video_url}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    style={{
-                      width: '100%',
-                      maxHeight: 440,
-                      display: 'block',
-                      background: INK,
-                    }}
-                  />
-                  <div
-                    style={{
-                      padding: 14,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontFamily: HEAD, fontSize: 15, fontWeight: 800 }}>
-                        {linkedProduct?.name || 'Product Demo'}
-                      </div>
-                      {linkedProduct && (
-                        <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
-                          KES {Number(linkedProduct.price_kes).toLocaleString()}
-                        </div>
-                      )}
-                      {reel.caption && (
-                        <div style={{ fontSize: 13, color: INK, marginTop: 4 }}>
-                          {reel.caption}
-                        </div>
-                      )}
-                    </div>
-                    {linkedProduct && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveProductId(linkedProduct.id)}
-                        style={{
-                          background: SIGNAL,
-                          color: SURFACE,
-                          border: 'none',
-                          borderRadius: 999,
-                          padding: '9px 15px',
-                          fontSize: 12.5,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        }}
-                      >
-                        View item →
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+          <div
+            ref={reelsFeedRef}
+            style={{
+              display: 'grid',
+              gap: 14,
+              maxHeight: 'calc(100dvh - 164px)',
+              overflowY: 'auto',
+              scrollSnapType: 'y mandatory',
+              overscrollBehavior: 'contain',
+              paddingBottom: 12,
+            }}
+          >
+            {reels.map((reel) => (
+              <SnapReelCard
+                key={reel.id}
+                reel={reel}
+                linkedProduct={productMap.get(reel.product_id)}
+                shopName={cleanShopName}
+                muted={reelsMuted}
+                onToggleMute={() => setReelsMuted((m) => !m)}
+                onOpenProduct={(productId) => setActiveProductId(productId)}
+                registerVideoRef={registerVideoRef}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -936,7 +1174,7 @@ export default function ShopCatalogClient({
         </div>
       )}
 
-      {/* Fixed Bottom Switcher: Products / Reels */}
+      {/* Fixed Bottom Switcher with Icons: Products / Reels */}
       <nav
         aria-label="Storefront sections"
         style={{
@@ -979,9 +1217,14 @@ export default function ShopCatalogClient({
               fontSize: 13.5,
               fontWeight: 700,
               cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 7,
             }}
           >
-            Products · {products.length}
+            <ProductsGridIcon size={15} />
+            <span>Products · {products.length}</span>
           </button>
 
           <button
@@ -999,9 +1242,14 @@ export default function ShopCatalogClient({
               fontSize: 13.5,
               fontWeight: 700,
               cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 7,
             }}
           >
-            Reels · {reels.length}
+            <ReelsPlayIcon size={16} />
+            <span>Reels · {reels.length}</span>
           </button>
         </div>
       </nav>
