@@ -36,6 +36,14 @@ type StorefrontShop = Shop & {
   is_active?: boolean | null;
 };
 
+interface ShopReel {
+  id: string;
+  product_id: string;
+  video_url: string;
+  caption: string | null;
+  duration_sec: number | null;
+}
+
 export default function ShopCatalogClient({
   shop,
   products,
@@ -46,6 +54,8 @@ export default function ShopCatalogClient({
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  const [reels, setReels] = useState<ShopReel[]>([]);
+  const [activeReel, setActiveReel] = useState<ShopReel | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -78,6 +88,27 @@ export default function ShopCatalogClient({
       .filter((c): c is string => Boolean(c && c.trim()));
     return ['All', ...Array.from(new Set(cats))];
   }, [products]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadReels() {
+      const { data } = await supabase
+        .from('product_shorts')
+        .select('id, product_id, video_url, caption, duration_sec')
+        .eq('shop_id', shop.id)
+        .eq('status', 'approved')
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      if (!cancelled && Array.isArray(data)) {
+        setReels(data as ShopReel[]);
+      }
+    }
+    void loadReels();
+    return () => {
+      cancelled = true;
+    };
+  }, [shop.id]);
 
   useEffect(() => {
     try {
@@ -364,6 +395,183 @@ export default function ShopCatalogClient({
           <WhatsAppIcon size={18} />
           <span>Chat on WhatsApp</span>
         </a>
+
+        {/* Shop Product Reels Strip (only shown when approved reels exist) */}
+        {reels.length > 0 && (
+          <section style={{ display: 'grid', gap: 8 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <span
+                style={{
+                  fontFamily: HEAD,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                  color: INK_MUTED,
+                }}
+              >
+                Product Reels · {reels.length}
+              </span>
+              {activeReel && (
+                <button
+                  type="button"
+                  onClick={() => setActiveReel(null)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: SIGNAL,
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  Close player ✕
+                </button>
+              )}
+            </div>
+
+            {activeReel && (
+              <div
+                style={{
+                  background: INK,
+                  color: SURFACE,
+                  borderRadius: 20,
+                  overflow: 'hidden',
+                  boxShadow: SHADOW,
+                }}
+              >
+                <video
+                  key={activeReel.id}
+                  src={activeReel.video_url}
+                  controls
+                  autoPlay
+                  playsInline
+                  style={{
+                    width: '100%',
+                    maxHeight: 360,
+                    display: 'block',
+                    background: '#000000',
+                  }}
+                />
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+                      {productMap.get(activeReel.product_id)?.name || 'Product Demo'}
+                    </div>
+                    {activeReel.caption && (
+                      <div style={{ fontSize: 12, color: '#cbd5e1' }}>
+                        {activeReel.caption}
+                      </div>
+                    )}
+                  </div>
+                  {productMap.has(activeReel.product_id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveProductId(activeReel.product_id);
+                        setActiveReel(null);
+                      }}
+                      style={{
+                        background: AMBER,
+                        color: INK,
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '7px 14px',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      View item →
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div
+              style={{
+                display: 'flex',
+                gap: 10,
+                overflowX: 'auto',
+                paddingBottom: 2,
+              }}
+            >
+              {reels.map((reel) => {
+                const linkedProduct = productMap.get(reel.product_id);
+                const isSelected = activeReel?.id === reel.id;
+                return (
+                  <button
+                    key={reel.id}
+                    type="button"
+                    onClick={() => setActiveReel(isSelected ? null : reel)}
+                    style={{
+                      flex: '0 0 132px',
+                      background: SURFACE,
+                      border: isSelected ? `2px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
+                      borderRadius: 16,
+                      overflow: 'hidden',
+                      padding: 0,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      boxShadow: SHADOW,
+                    }}
+                  >
+                    <video
+                      src={reel.video_url}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      style={{
+                        width: '100%',
+                        height: 152,
+                        objectFit: 'cover',
+                        display: 'block',
+                        background: INK,
+                      }}
+                    />
+                    <div style={{ padding: '7px 9px' }}>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: INK,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {linkedProduct?.name || reel.caption || 'Demo reel'}
+                      </div>
+                      {linkedProduct && (
+                        <div style={{ fontSize: 11, color: INK_MUTED, marginTop: 1 }}>
+                          KES {Number(linkedProduct.price_kes).toLocaleString()}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Confirmed Order Banner */}
         {confirmedOrder && (
