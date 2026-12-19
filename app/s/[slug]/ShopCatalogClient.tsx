@@ -1350,7 +1350,7 @@ export default function ShopCatalogClient({
               type="button"
               role="tab"
               aria-label="Products"
-              aria-selected={activeTab === 'products'}
+              aria-selected={true}
               onClick={() => {
                 setActiveTab('products');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1359,8 +1359,8 @@ export default function ShopCatalogClient({
                 height: 40,
                 borderRadius: 999,
                 border: 'none',
-                background: activeTab === 'products' ? INK : 'transparent',
-                color: activeTab === 'products' ? SURFACE : '#cbd5e1',
+                background: INK,
+                color: SURFACE,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1374,7 +1374,7 @@ export default function ShopCatalogClient({
               type="button"
               role="tab"
               aria-label="Reels"
-              aria-selected={activeTab === 'reels'}
+              aria-selected={false}
               onClick={() => setActiveTab('reels')}
               style={{
                 height: 40,
