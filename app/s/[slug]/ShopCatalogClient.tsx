@@ -46,7 +46,7 @@ interface ShopReel {
 
 type StorefrontTab = 'products' | 'reels';
 
-function ProductsGridIcon({ size = 16 }: { size?: number }) {
+function ProductsGridIcon({ size = 20 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -64,7 +64,7 @@ function ProductsGridIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-function ReelsPlayIcon({ size = 16 }: { size?: number }) {
+function ReelsPlayIcon({ size = 20 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -98,10 +98,7 @@ function VolumeIcon({ muted, size = 16 }: { muted: boolean; size?: number }) {
       aria-hidden="true"
       style={{ flexShrink: 0 }}
     >
-      <path
-        d="M4 9.5H8L13 5V19L8 14.5H4V9.5Z"
-        fill="currentColor"
-      />
+      <path d="M4 9.5H8L13 5V19L8 14.5H4V9.5Z" fill="currentColor" />
       {muted ? (
         <path
           d="M16.5 9.5L21 14.5M21 9.5L16.5 14.5"
@@ -172,7 +169,6 @@ function SnapReelCard({
         }}
       />
 
-      {/* Top mute pill */}
       <div
         style={{
           position: 'absolute',
@@ -207,7 +203,6 @@ function SnapReelCard({
         </button>
       </div>
 
-      {/* Bottom overlay with linked product & action */}
       <div
         style={{
           position: 'absolute',
@@ -1112,7 +1107,6 @@ export default function ShopCatalogClient({
         )}
       </div>
 
-      {/* Sticky Bottom Bag Dock (sits above bottom tab bar when items exist) */}
       {totalItems > 0 && (
         <div
           style={{
@@ -1174,7 +1168,7 @@ export default function ShopCatalogClient({
         </div>
       )}
 
-      {/* Fixed Bottom Switcher with Icons: Products / Reels */}
+      {/* Icon-only Fixed Bottom Switcher */}
       <nav
         aria-label="Storefront sections"
         style={{
@@ -1205,6 +1199,7 @@ export default function ShopCatalogClient({
           <button
             type="button"
             role="tab"
+            aria-label="Products"
             aria-selected={activeTab === 'products'}
             onClick={() => setActiveTab('products')}
             style={{
@@ -1213,23 +1208,19 @@ export default function ShopCatalogClient({
               border: 'none',
               background: activeTab === 'products' ? INK : 'transparent',
               color: activeTab === 'products' ? SURFACE : INK,
-              fontFamily: HEAD,
-              fontSize: 13.5,
-              fontWeight: 700,
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 7,
             }}
           >
-            <ProductsGridIcon size={15} />
-            <span>Products · {products.length}</span>
+            <ProductsGridIcon size={20} />
           </button>
 
           <button
             type="button"
             role="tab"
+            aria-label="Reels"
             aria-selected={activeTab === 'reels'}
             onClick={() => setActiveTab('reels')}
             style={{
@@ -1238,18 +1229,13 @@ export default function ShopCatalogClient({
               border: 'none',
               background: activeTab === 'reels' ? SIGNAL : 'transparent',
               color: activeTab === 'reels' ? SURFACE : INK,
-              fontFamily: HEAD,
-              fontSize: 13.5,
-              fontWeight: 700,
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 7,
             }}
           >
-            <ReelsPlayIcon size={16} />
-            <span>Reels · {reels.length}</span>
+            <ReelsPlayIcon size={20} />
           </button>
         </div>
       </nav>
