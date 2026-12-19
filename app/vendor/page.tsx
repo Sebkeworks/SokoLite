@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
+import * as tus from 'tus-js-client';
 import { ProductImage } from '../ProductImage';
 import { SokoLiteLogo } from '../SokoLiteLogo';
 
@@ -81,7 +82,8 @@ interface ProductShort {
   poster_url: string | null;
   caption: string | null;
   duration_sec: number | null;
-  status: 'pending' | 'approved' | 'rejected' | 'hidden' | string;
+  status: 'pending' | 'pending_review' | 'approved' | 'rejected' | 'hidden' | string;
+  moderation_reason?: string | null;
   created_at: string;
 }
 
@@ -138,8 +140,10 @@ function getShortStatusStyle(status: string): {
       return { label: 'Rejected', bg: '#fef2f2', color: '#dc2626' };
     case 'hidden':
       return { label: 'Hidden', bg: PILL_TRACK, color: INK_MUTED };
+    case 'pending_review':
+      return { label: 'Auto-check held', bg: '#fffbeb', color: '#b45309' };
     default:
-      return { label: 'Pending review', bg: '#fffbeb', color: '#b45309' };
+      return { label: 'Checking...', bg: '#fffbeb', color: '#b45309' };
   }
 }
 
@@ -258,6 +262,66 @@ function withTimeout<T>(promiseLike: PromiseLike<T>, ms: number, label: string):
   ]);
 }
 
+async function uploadShortWithTus(params: {
+  file: File;
+  filePath: string;
+  onProgress?: (pct: number) => void;
+}): Promise<void> {
+  const { file, filePath, onProgress } = params;
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new Error('Your seller session expired. Sign in again and retry.');
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) {
+    throw new Error('Missing Supabase environment variables.');
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const upload = new tus.Upload(file, {
+      endpoint: `${supabaseUrl}/storage/v1/upload/resumable`,
+      retryDelays: [0, 1000, 3000, 5000],
+      uploadDataDuringCreation: true,
+      removeFingerprintOnSuccess: true,
+      headers: {
+        authorization: `Bearer ${session.access_token}`,
+        apikey: anonKey,
+        'x-upsert': 'false',
+      },
+      chunkSize: 1024 * 1024,
+      metadata: {
+        bucketName: 'product-shorts',
+        objectName: filePath,
+        contentType: file.type || 'video/mp4',
+        cacheControl: '3600',
+      },
+      onError(error) {
+        reject(new Error(`Resumable upload failed: ${error.message}`));
+      },
+      onProgress(bytesUploaded, bytesTotal) {
+        if (bytesTotal > 0 && onProgress) {
+          onProgress(Math.round((bytesUploaded / bytesTotal) * 100));
+        }
+      },
+      onSuccess() {
+        resolve();
+      },
+    });
+
+    upload.findPreviousUploads().then((previousUploads) => {
+      if (previousUploads.length > 0) {
+        upload.resumeFromPreviousUpload(previousUploads[0]);
+      }
+      upload.start();
+    });
+  });
+}
+
 export default function VendorDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -336,7 +400,7 @@ export default function VendorDashboardPage() {
         supabase
           .from('product_shorts')
           .select(
-            'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, created_at'
+            'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, moderation_reason, created_at'
           )
           .eq('shop_id', targetShop.id)
           .order('created_at', { ascending: false }),
@@ -738,7 +802,7 @@ export default function VendorDashboardPage() {
 
     setUploadingShort(true);
     setShortFormError('');
-    setShortNotice('Step 1/2: Uploading video to storage...');
+    setShortNotice('Step 1/2: Uploading video... 0%');
 
     const rawExt = shortFile.name.split('.').pop()?.toLowerCase() || 'mp4';
     const ext = rawExt.replace(/[^a-z0-9]/g, '') || 'mp4';
@@ -747,22 +811,17 @@ export default function VendorDashboardPage() {
       .slice(2, 7)}.${ext}`;
 
     try {
-      const { error: uploadError } = await withTimeout(
-        supabase.storage
-          .from('product-shorts')
-          .upload(filePath, shortFile, {
-            contentType: shortFile.type || 'video/mp4',
-            upsert: false,
-          }),
-        30000,
+      await withTimeout(
+        uploadShortWithTus({
+          file: shortFile,
+          filePath,
+          onProgress: (pct) => {
+            setShortNotice(`Step 1/2: Uploading video... ${pct}%`);
+          },
+        }),
+        120000,
         'Video upload'
       );
-
-      if (uploadError) {
-        setShortNotice('');
-        setShortFormError(`Storage upload failed: ${uploadError.message}`);
-        return;
-      }
 
       setShortNotice('Step 2/2: Saving short details...');
 
@@ -782,7 +841,7 @@ export default function VendorDashboardPage() {
             status: 'pending',
           })
           .select(
-            'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, created_at'
+            'id, shop_id, product_id, video_url, poster_url, caption, duration_sec, status, moderation_reason, created_at'
           )
           .single(),
         15000,
@@ -796,9 +855,32 @@ export default function VendorDashboardPage() {
         return;
       }
 
-      if (inserted) {
-        setShorts((prev) => [inserted as ProductShort, ...prev]);
+      let finalShort = inserted as ProductShort;
+
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (session?.access_token) {
+        setShortNotice('Step 2/2: Running automated safety check...');
+        const modRes = await fetch('/api/shorts/moderate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ shortId: finalShort.id }),
+        });
+
+        if (modRes.ok) {
+          const modJson = (await modRes.json()) as { short?: ProductShort };
+          if (modJson.short) {
+            finalShort = modJson.short;
+          }
+        }
       }
+
+      setShorts((prev) => [finalShort, ...prev]);
 
       setShortFile(null);
       setShortCaption('');
@@ -808,7 +890,18 @@ export default function VendorDashboardPage() {
         setShortPreviewUrl('');
       }
       setIsShortFormOpen(false);
-      setShortNotice('Submitted for review — your short will appear once approved.');
+
+      if (finalShort.status === 'approved') {
+        setShortNotice('Published — passed automated checks and is now Live.');
+      } else if (finalShort.status === 'rejected') {
+        setShortNotice(
+          `Rejected by automated checks${
+            finalShort.moderation_reason ? `: ${finalShort.moderation_reason}` : '.'
+          }`
+        );
+      } else {
+        setShortNotice('Uploaded — queued for automated secondary check.');
+      }
     } catch (err: unknown) {
       setShortNotice('');
       const msg =
@@ -1446,7 +1539,7 @@ export default function VendorDashboardPage() {
                           : 'pointer',
                     }}
                   >
-                    {uploadingShort ? 'Uploading...' : 'Submit for Review'}
+                    {uploadingShort ? 'Uploading...' : 'Publish Short'}
                   </button>
                 </div>
               </form>
@@ -2023,6 +2116,17 @@ export default function VendorDashboardPage() {
                                 }}
                               >
                                 {clip.caption}
+                              </div>
+                            )}
+                            {clip.status === 'rejected' && clip.moderation_reason && (
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  color: '#dc2626',
+                                  marginTop: 2,
+                                }}
+                              >
+                                {clip.moderation_reason}
                               </div>
                             )}
                           </div>
