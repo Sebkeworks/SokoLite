@@ -228,7 +228,13 @@ export function MarketplaceBottomTabs({
   );
 }
 
-export function MarketplaceReelsOverlay({ onClose }: { onClose: () => void }) {
+export function MarketplaceReelsOverlay({
+  onClose,
+  initialReelId = null,
+}: {
+  onClose: () => void;
+  initialReelId?: string | null;
+}) {
   const [reels, setReels] = useState<MarketplaceReel[]>([]);
   const [loading, setLoading] = useState(true);
   const [muted, setMuted] = useState(true);
@@ -264,6 +270,40 @@ export function MarketplaceReelsOverlay({ onClose }: { onClose: () => void }) {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    if (!initialReelId || reels.length === 0) return;
+    const container = feedRef.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(
+      `[data-reel-id="${initialReelId}"]`
+    );
+    if (target) {
+      target.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
+    }
+  }, [initialReelId, reels]);
+
+  useEffect(() => {
+    Object.values(videoRefs.current).forEach((vid) => {
+      if (!vid) return;
+      vid.muted = muted;
+      if (!muted && vid.volume === 0) {
+        vid.volume = 1;
+      }
+    });
+  }, [muted]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'AudioVolumeUp' || e.key === 'VolumeUp') {
+        setMuted(false);
+      } else if (e.key === 'AudioVolumeMute') {
+        setMuted((m) => !m);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -394,6 +434,14 @@ export function MarketplaceReelsOverlay({ onClose }: { onClose: () => void }) {
                   playsInline
                   preload="metadata"
                   onClick={() => setMuted((m) => !m)}
+                  onVolumeChange={(e) => {
+                    const vid = e.currentTarget;
+                    if (vid.muted || vid.volume === 0) {
+                      setMuted(true);
+                    } else {
+                      setMuted(false);
+                    }
+                  }}
                   style={{
                     width: '100%',
                     height: '100%',
