@@ -125,6 +125,7 @@ function FullScreenReelSlide({
   isShopVerified,
   muted,
   onToggleMute,
+  onSyncMutedFromMedia,
   onBackToProducts,
   onOpenProduct,
   registerVideoRef,
@@ -135,6 +136,7 @@ function FullScreenReelSlide({
   isShopVerified: boolean;
   muted: boolean;
   onToggleMute: () => void;
+  onSyncMutedFromMedia: (nextMuted: boolean) => void;
   onBackToProducts: () => void;
   onOpenProduct: (productId: string) => void;
   registerVideoRef: (id: string, el: HTMLVideoElement | null) => void;
@@ -161,6 +163,10 @@ function FullScreenReelSlide({
         playsInline
         preload="metadata"
         onClick={onToggleMute}
+        onVolumeChange={(e) => {
+          const vid = e.currentTarget;
+          onSyncMutedFromMedia(vid.muted || vid.volume === 0);
+        }}
         style={{
           width: '100%',
           height: '100%',
@@ -329,9 +335,11 @@ export default function ShopCatalogClient({
   const [reels, setReels] = useState<ShopReel[]>([]);
   const [loadingReels, setLoadingReels] = useState(true);
   const [reelsMuted, setReelsMuted] = useState(true);
+  const [bottomTabsVisible, setBottomTabsVisible] = useState(false);
 
   const reelsFeedRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const touchStartYRef = useRef<number | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -366,6 +374,57 @@ export default function ShopCatalogClient({
   }, [products]);
 
   useEffect(() => {
+    if (activeTab === 'reels') {
+      setBottomTabsVisible(true);
+      return;
+    }
+
+    const updateVisibility = () => {
+      const doc = document.documentElement;
+      const scrollTop = window.scrollY || doc.scrollTop || 0;
+      const clientHeight = window.innerHeight || doc.clientHeight || 0;
+      const scrollHeight = doc.scrollHeight || 0;
+      const atBottom = scrollHeight - (scrollTop + clientHeight) <= 120;
+      setBottomTabsVisible(atBottom);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (touchStartYRef.current === null) return;
+      const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
+      const deltaY = touchStartYRef.current - endY;
+      const doc = document.documentElement;
+      const scrollTop = window.scrollY || doc.scrollTop || 0;
+      const clientHeight = window.innerHeight || doc.clientHeight || 0;
+      const scrollHeight = doc.scrollHeight || 0;
+      const nearBottom = scrollHeight - (scrollTop + clientHeight) <= 180;
+
+      if (nearBottom && deltaY > 24) {
+        setBottomTabsVisible(true);
+      } else if (deltaY < -40 && !nearBottom) {
+        setBottomTabsVisible(false);
+      }
+      touchStartYRef.current = null;
+    };
+
+    updateVisibility();
+    window.addEventListener('scroll', updateVisibility, { passive: true });
+    window.addEventListener('resize', updateVisibility, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', updateVisibility);
+      window.removeEventListener('resize', updateVisibility);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [activeTab, products.length, selectedCategory, searchQuery]);
+
+  useEffect(() => {
     let cancelled = false;
     async function loadReels() {
       setLoadingReels(true);
@@ -387,6 +446,28 @@ export default function ShopCatalogClient({
       cancelled = true;
     };
   }, [shop.id]);
+
+  useEffect(() => {
+    Object.values(videoRefs.current).forEach((vid) => {
+      if (!vid) return;
+      vid.muted = reelsMuted;
+      if (!reelsMuted && vid.volume === 0) {
+        vid.volume = 1;
+      }
+    });
+  }, [reelsMuted]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'AudioVolumeUp' || e.key === 'VolumeUp') {
+        setReelsMuted(false);
+      } else if (e.key === 'AudioVolumeMute') {
+        setReelsMuted((m) => !m);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (activeTab !== 'reels') {
@@ -1157,6 +1238,7 @@ export default function ShopCatalogClient({
                   isShopVerified={isShopVerified}
                   muted={reelsMuted}
                   onToggleMute={() => setReelsMuted((m) => !m)}
+                  onSyncMutedFromMedia={setReelsMuted}
                   onBackToProducts={() => setActiveTab('products')}
                   onOpenProduct={(productId) => {
                     setActiveTab('products');
@@ -1174,7 +1256,7 @@ export default function ShopCatalogClient({
         <div
           style={{
             position: 'fixed',
-            bottom: 66,
+            bottom: bottomTabsVisible ? 66 : 0,
             left: 0,
             right: 0,
             background: INK,
@@ -1182,6 +1264,7 @@ export default function ShopCatalogClient({
             padding: '10px 18px',
             borderTop: '1px solid rgba(255,255,255,0.12)',
             zIndex: 35,
+            transition: 'bottom 220ms ease',
           }}
         >
           <div
@@ -1246,6 +1329,10 @@ export default function ShopCatalogClient({
           padding: '8px 14px calc(8px + env(safe-area-inset-bottom, 0px))',
           zIndex: 50,
           backdropFilter: activeTab === 'reels' ? 'blur(10px)' : undefined,
+          transform: bottomTabsVisible ? 'translateY(0)' : 'translateY(115%)',
+          opacity: bottomTabsVisible ? 1 : 0,
+          pointerEvents: bottomTabsVisible ? 'auto' : 'none',
+          transition: 'transform 220ms ease, opacity 180ms ease',
         }}
       >
         <div
@@ -1270,7 +1357,10 @@ export default function ShopCatalogClient({
             role="tab"
             aria-label="Products"
             aria-selected={activeTab === 'products'}
-            onClick={() => setActiveTab('products')}
+            onClick={() => {
+              setActiveTab('products');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             style={{
               height: 40,
               borderRadius: 999,
