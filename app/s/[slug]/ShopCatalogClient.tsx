@@ -207,9 +207,6 @@ export default function ShopCatalogClient({
     ? `254${rawShopPhone.slice(1)}`
     : rawShopPhone;
 
-  /* =========================================================================
-     1. PRODUCT DETAIL SCREEN
-     ========================================================================= */
   if (activeProduct) {
     const inDetailCart = cart.find((c) => c.product.id === activeProduct.id);
     return (
@@ -245,9 +242,6 @@ export default function ShopCatalogClient({
     );
   }
 
-  /* =========================================================================
-     2. SHOP STOREFRONT VIEW
-     ========================================================================= */
   return (
     <div
       style={{
@@ -266,7 +260,6 @@ export default function ShopCatalogClient({
           gap: 14,
         }}
       >
-        {/* Top Brand Row: Initial SokoLiteLogo + Bag · N Pill */}
         <header
           style={{
             display: 'flex',
@@ -307,7 +300,6 @@ export default function ShopCatalogClient({
           </button>
         </header>
 
-        {/* Shop Title + Conditional BlueVerifiedTick + Location & Item Count */}
         <div>
           <div
             style={{
@@ -368,7 +360,6 @@ export default function ShopCatalogClient({
           </div>
         </div>
 
-        {/* Full-Width Green "Chat on WhatsApp" Pill CTA */}
         <a
           href={`https://wa.me/${waShopPhone}?text=${encodeURIComponent(
             `Hello ${cleanShopName}, I'm browsing your SokoLite storefront.`
@@ -396,7 +387,6 @@ export default function ShopCatalogClient({
           <span>Chat on WhatsApp</span>
         </a>
 
-        {/* Shop Product Reels Strip (only shown when approved reels exist) */}
         {reels.length > 0 && (
           <section style={{ display: 'grid', gap: 8 }}>
             <div
@@ -419,23 +409,36 @@ export default function ShopCatalogClient({
               >
                 Product Reels · {reels.length}
               </span>
-              {activeReel && (
-                <button
-                  type="button"
-                  onClick={() => setActiveReel(null)}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                {activeReel && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveReel(null)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: INK_MUTED,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    Close player ✕
+                  </button>
+                )}
+                <a
+                  href="/reels"
                   style={{
-                    background: 'none',
-                    border: 'none',
                     color: SIGNAL,
                     fontSize: 12.5,
                     fontWeight: 700,
-                    cursor: 'pointer',
-                    padding: 0,
+                    textDecoration: 'none',
                   }}
                 >
-                  Close player ✕
-                </button>
-              )}
+                  See all →
+                </a>
+              </div>
             </div>
 
             {activeReel && (
@@ -573,7 +576,6 @@ export default function ShopCatalogClient({
           </section>
         )}
 
-        {/* Confirmed Order Banner */}
         {confirmedOrder && (
           <div
             style={{
@@ -638,7 +640,6 @@ export default function ShopCatalogClient({
           </div>
         )}
 
-        {/* Search Input Pill ("Search this shop...") */}
         <div
           style={{
             position: 'relative',
@@ -684,7 +685,6 @@ export default function ShopCatalogClient({
           )}
         </div>
 
-        {/* Category Filter Pills */}
         <div
           style={{
             display: 'flex',
@@ -722,7 +722,6 @@ export default function ShopCatalogClient({
           })}
         </div>
 
-        {/* 2-Column Storefront Product Grid */}
         {filteredProducts.length === 0 ? (
           <div
             style={{
@@ -952,7 +951,6 @@ export default function ShopCatalogClient({
         )}
       </div>
 
-      {/* Sticky Bottom Bag Dock */}
       {totalItems > 0 && (
         <div
           style={{
@@ -1013,7 +1011,6 @@ export default function ShopCatalogClient({
         </div>
       )}
 
-      {/* Bag Checkout Drawer */}
       {isCheckoutOpen && (
         <BagCheckoutDrawer
           cart={cart}
