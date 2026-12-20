@@ -12,6 +12,7 @@ import {
   AMBER,
   BlueVerifiedTick,
   CART_STORAGE_KEY,
+  cartStorageKey,
   CartItem,
   HAIRLINE,
   HEAD,
@@ -266,6 +267,8 @@ export default function MarketplaceClient({
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
+  const previousBuyerIdRef = useRef<string | null>(null);
+  const justSignedOutRef = useRef(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   const [confirmedOrder, setConfirmedOrder] = useState<{
@@ -608,6 +611,8 @@ export default function MarketplaceClient({
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (cancelled) return;
       if (!session?.user?.id) {
+        justSignedOutRef.current = true;
+        setCart([]);
         setIsSellerLoggedIn(false);
         setOwnedShop(null);
         setBuyerUser(null);
@@ -784,7 +789,9 @@ export default function MarketplaceClient({
   }
 
   async function handleSignOutAny() {
+    justSignedOutRef.current = true;
     await supabase.auth.signOut();
+    setCart([]);
     setBuyerUser(null);
     setBuyerOrders([]);
     setIsSellerLoggedIn(false);
@@ -795,12 +802,6 @@ export default function MarketplaceClient({
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(CART_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setCart(parsed);
-      }
-
       const savedWishlist = window.localStorage.getItem(WISHLIST_STORAGE_KEY);
       if (savedWishlist) {
         const parsedWishlist = JSON.parse(savedWishlist);
@@ -838,12 +839,46 @@ export default function MarketplaceClient({
 
   useEffect(() => {
     if (!isHydrated) return;
+    if (justSignedOutRef.current) {
+      justSignedOutRef.current = false;
+      return;
+    }
+    const key = cartStorageKey(buyerUser?.id || null);
     try {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      window.localStorage.setItem(key, JSON.stringify(cart));
     } catch {
       // Ignore storage write errors
     }
-  }, [cart, isHydrated]);
+  }, [cart, isHydrated, buyerUser?.id]);
+
+  useEffect(() => {
+    const userId = buyerUser?.id || null;
+    const prev = previousBuyerIdRef.current;
+    previousBuyerIdRef.current = userId;
+
+    let key = cartStorageKey(null);
+    if (userId) {
+      key = cartStorageKey(userId);
+    } else if (prev) {
+      setCart([]);
+      setIsHydrated(true);
+      return;
+    }
+
+    try {
+      const saved = window.localStorage.getItem(key);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setCart(parsed);
+        else setCart([]);
+      } else {
+        setCart([]);
+      }
+    } catch {
+      setCart([]);
+    }
+    setIsHydrated(true);
+  }, [buyerUser?.id]);
 
   useEffect(() => {
     setVisibleLimit(PAGE_SIZE);
@@ -983,7 +1018,7 @@ export default function MarketplaceClient({
     setCart([]);
     setIsCheckoutOpen(false);
     try {
-      window.localStorage.removeItem(CART_STORAGE_KEY);
+      window.localStorage.removeItem(cartStorageKey(buyerUser?.id || null));
     } catch {
       // Ignore
     }
@@ -1004,7 +1039,7 @@ export default function MarketplaceClient({
       void loadBuyerOrders(buyerUser.phone);
     }
     try {
-      window.localStorage.removeItem(CART_STORAGE_KEY);
+      window.localStorage.removeItem(cartStorageKey(buyerUser?.id || null));
     } catch {
       // Ignore
     }

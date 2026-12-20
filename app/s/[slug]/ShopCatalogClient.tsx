@@ -8,6 +8,7 @@ import {
   AMBER,
   BlueVerifiedTick,
   CART_STORAGE_KEY,
+  cartStorageKey,
   CartItem,
   HAIRLINE,
   HEAD,
@@ -339,6 +340,9 @@ export default function ShopCatalogClient({
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [buyerUserId, setBuyerUserId] = useState<string | null>(null);
+  const previousBuyerUserIdRef = useRef<string | null>(null);
+  const justSignedOutRef = useRef(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   const [confirmedOrder, setConfirmedOrder] = useState<{
@@ -514,29 +518,77 @@ export default function ShopCatalogClient({
   };
 
   useEffect(() => {
+    let cancelled = false;
+    async function loadUser() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!cancelled) setBuyerUserId(user?.id || null);
+      } catch {
+        // Ignore
+      }
+    }
+    void loadUser();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (cancelled) return;
+      const uid = session?.user?.id || null;
+      if (!uid) justSignedOutRef.current = true;
+      setBuyerUserId(uid);
+    });
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    const prev = previousBuyerUserIdRef.current;
+    previousBuyerUserIdRef.current = buyerUserId;
+
+    let key = cartStorageKey(null);
+    if (buyerUserId) {
+      key = cartStorageKey(buyerUserId);
+    } else if (prev) {
+      setCart([]);
+      setIsHydrated(true);
+      return;
+    }
+
     try {
-      const saved = window.localStorage.getItem(CART_STORAGE_KEY);
+      const saved = window.localStorage.getItem(key);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           setCart(parsed);
+        } else {
+          setCart([]);
         }
+      } else {
+        setCart([]);
       }
     } catch {
-      // Ignore storage errors
+      setCart([]);
     } finally {
       setIsHydrated(true);
     }
-  }, [shop.id]);
+  }, [shop.id, buyerUserId]);
 
   useEffect(() => {
     if (!isHydrated) return;
+    if (justSignedOutRef.current) {
+      justSignedOutRef.current = false;
+      return;
+    }
+    const key = cartStorageKey(buyerUserId);
     try {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      window.localStorage.setItem(key, JSON.stringify(cart));
     } catch {
       // Ignore storage errors
     }
-  }, [cart, isHydrated]);
+  }, [cart, isHydrated, buyerUserId]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -597,7 +649,7 @@ export default function ShopCatalogClient({
     setCart([]);
     setIsCheckoutOpen(false);
     try {
-      window.localStorage.removeItem(CART_STORAGE_KEY);
+      window.localStorage.removeItem(cartStorageKey(buyerUserId));
     } catch {
       // Ignore
     }

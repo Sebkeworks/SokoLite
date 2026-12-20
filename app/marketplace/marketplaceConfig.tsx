@@ -1,6 +1,10 @@
 import React from 'react';
 
 export const CART_STORAGE_KEY = 'sokolite_marketplace_cart_v1';
+
+export function cartStorageKey(userId?: string | null): string {
+  return userId ? `${CART_STORAGE_KEY}_${userId}` : CART_STORAGE_KEY;
+}
 export const WHATSAPP_NUMBER = '254712743498';
 export const PAGE_SIZE = 12;
 
