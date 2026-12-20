@@ -112,6 +112,24 @@ export default function ShopCounterOrdersPage() {
       prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
     );
     await supabase.from('orders').update({ status: nextStatus }).eq('id', orderId);
+
+    if (['paid', 'dispatched', 'delivered'].includes(nextStatus)) {
+      const order = orders.find((o) => o.id === orderId);
+      if (order?.order_ref) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (token) {
+          void fetch('/api/orders/notify-status', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ orderRef: order.order_ref, event: nextStatus }),
+          }).catch(() => {});
+        }
+      }
+    }
   }
 
   const toggleBreakdown = (orderId: string) => {
