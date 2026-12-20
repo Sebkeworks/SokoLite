@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
         'order_ref, tx_ref, mpesa_receipt, status, payment_method, delivery_zone, delivery_address, subtotal_kes, delivery_fee_kes, total_kes, created_at, shop_id, items'
       )
       .or(
-        `order_ref.eq.${ref},tx_ref.eq.${ref},mpesa_receipt.eq.${ref}`
+        `order_ref.eq.${ref},tx_ref.eq.${ref},payment_ref.eq.${ref},mpesa_receipt.eq.${ref}`
       )
       .order('created_at', { ascending: false })
       .limit(1);
