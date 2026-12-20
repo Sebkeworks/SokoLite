@@ -418,6 +418,38 @@ export default function MarketplaceClient({
     }
     setDeliverySavedNotice(true);
     window.setTimeout(() => setDeliverySavedNotice(false), 2200);
+
+    if (buyerUser?.id) {
+      void supabase
+        .from('buyers')
+        .upsert(
+          {
+            auth_user_id: buyerUser.id,
+            full_name: buyerUser.name,
+            email: buyerUser.email,
+            phone: next.phone || buyerUser.phone || null,
+            delivery_zone: next.zone || null,
+            delivery_address: next.landmark || null,
+          },
+          { onConflict: 'auth_user_id' }
+        )
+        .then(() => {});
+    }
+  };
+
+  const loadBuyerProfile = async (userId: string) => {
+    const { data } = await supabase
+      .from('buyers')
+      .select('phone, delivery_zone, delivery_address')
+      .eq('auth_user_id', userId)
+      .maybeSingle();
+    if (data) {
+      setSavedDelivery((prev) => ({
+        phone: data.phone || prev.phone,
+        zone: data.delivery_zone || prev.zone,
+        landmark: data.delivery_address || prev.landmark,
+      }));
+    }
   };
 
   const lookupOrderByRef = async (rawRef: string) => {
@@ -554,6 +586,7 @@ export default function MarketplaceClient({
               name: meta.full_name || meta.name || user.email?.split('@')[0] || 'Buyer',
               phone: buyerPhone,
             });
+            void loadBuyerProfile(user.id);
             if (buyerPhone) {
               setSavedDelivery((prev) => ({
                 ...prev,
@@ -686,6 +719,15 @@ export default function MarketplaceClient({
             phone: cleanPhone,
           });
           setSavedDelivery((prev) => ({ ...prev, phone: prev.phone || cleanPhone }));
+          void supabase.from('buyers').upsert(
+            {
+              auth_user_id: data.user.id,
+              full_name: buyerNameInput.trim() || data.user.email?.split('@')[0] || 'Buyer',
+              email: data.user.email,
+              phone: cleanPhone || null,
+            },
+            { onConflict: 'auth_user_id' }
+          );
           void loadBuyerOrders(cleanPhone);
         }
       } else {
@@ -726,6 +768,7 @@ export default function MarketplaceClient({
             name: meta.full_name || meta.name || data.user.email?.split('@')[0] || 'Buyer',
             phone: buyerPhone,
           });
+          void loadBuyerProfile(data.user.id);
           if (buyerPhone) {
             setSavedDelivery((prev) => ({ ...prev, phone: prev.phone || buyerPhone }));
           }
