@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { SokoLiteLogo } from '../../../SokoLiteLogo';
@@ -141,6 +141,43 @@ export default function ShopCounterOrdersPage() {
     .trim();
   const commissionPct = Number(shop?.commission_percent ?? 4);
 
+  const analytics = useMemo(() => {
+    const paidStatuses = new Set([
+      'paid',
+      'packaging',
+      'dispatched',
+      'delivered',
+    ]);
+    const paidOrders = orders.filter((o) => paidStatuses.has(o.status));
+    const revenue = paidOrders.reduce(
+      (sum, o) => sum + Number(o.total_kes || 0),
+      0
+    );
+    const avgOrder = paidOrders.length > 0 ? revenue / paidOrders.length : 0;
+    const productQty = new Map<string, number>();
+    for (const o of paidOrders) {
+      const items = Array.isArray(o.items) ? o.items : [];
+      for (const it of items) {
+        const name = String(it.name || 'Item');
+        const qty = Number(it.quantity ?? it.qty ?? 1);
+        productQty.set(name, (productQty.get(name) || 0) + qty);
+      }
+    }
+    const topProducts = Array.from(productQty.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+    const conversion =
+      orders.length > 0 ? (paidOrders.length / orders.length) * 100 : 0;
+    return {
+      totalOrders: orders.length,
+      paidOrders: paidOrders.length,
+      revenue,
+      avgOrder,
+      topProducts,
+      conversion,
+    };
+  }, [orders]);
+
   return (
     <div
       style={{
@@ -250,6 +287,73 @@ export default function ShopCounterOrdersPage() {
             ↻
           </button>
         </div>
+
+        {/* Vendor analytics */}
+        {!loading && orders.length > 0 && (
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 20,
+              padding: 16,
+              display: 'grid',
+              gap: 12,
+            }}
+          >
+            <div style={{ fontFamily: HEAD, fontSize: 16, fontWeight: 700, color: INK }}>
+              Sales summary
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+              <div>
+                <div style={{ fontSize: 11, color: INK_MUTED }}>Revenue (paid)</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: INK }}>
+                  KES {analytics.revenue.toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, color: INK_MUTED }}>Paid orders</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: INK }}>
+                  {analytics.paidOrders} / {analytics.totalOrders}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, color: INK_MUTED }}>Avg order</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: INK }}>
+                  KES {Math.round(analytics.avgOrder).toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, color: INK_MUTED }}>Conversion</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: INK }}>
+                  {analytics.conversion.toFixed(0)}%
+                </div>
+              </div>
+            </div>
+            {analytics.topProducts.length > 0 && (
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: INK, marginBottom: 6 }}>
+                  Top products
+                </div>
+                <div style={{ display: 'grid', gap: 4 }}>
+                  {analytics.topProducts.map(([name, qty]) => (
+                    <div
+                      key={name}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: 13,
+                        color: INK,
+                      }}
+                    >
+                      <span>{name}</span>
+                      <span style={{ color: INK_MUTED }}>{qty} sold</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Orders List */}
         {loading ? (
