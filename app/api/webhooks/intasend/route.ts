@@ -58,7 +58,12 @@ export async function POST(req: Request) {
     // =========================================================================
     // BRANCH 1: CHECKOUT INITIATION FROM BAG (has shop_id & order_ref)
     // =========================================================================
-    if (body?.shop_id && body?.order_ref && !body?.state && !body?.invoice?.state) {
+    if (
+      (body?.shop_id || Array.isArray(body?.shop_groups)) &&
+      body?.order_ref &&
+      !body?.state &&
+      !body?.invoice?.state
+    ) {
       const ip =
         (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
       if (isRateLimited(`checkout:${ip}`, 10, 10 * 60_000)) {
@@ -66,6 +71,190 @@ export async function POST(req: Request) {
           { error: 'Too many payment attempts. Wait a few minutes and try again.' },
           { status: 429 }
         );
+      }
+
+      const isMultiShop = Array.isArray(body.shop_groups) && body.shop_groups.length > 0;
+
+      if (isMultiShop) {
+        const groups = body.shop_groups as Array<Record<string, unknown>>;
+        const orderRef = String(body.order_ref || '').trim();
+        const customerName = String(body.customer_name || 'Customer').trim();
+        const rawPhone = String(body.customer_phone || '').trim();
+        const phoneE164 = rawPhone ? toE164Kenyan(rawPhone) : '';
+        const customerEmail = String(body.customer_email || '').trim();
+        const totalKes = Number(body.total_kes || 0);
+        const paymentMethod =
+          body.payment_method === 'intasend_card' ? 'intasend_card' : 'intasend_mpesa';
+
+        if (!orderRef || !Number.isFinite(totalKes) || totalKes <= 0) {
+          return NextResponse.json(
+            { error: 'Invalid order details or amount.' },
+            { status: 400 }
+          );
+        }
+        if (paymentMethod === 'intasend_mpesa' && !phoneE164) {
+          return NextResponse.json(
+            { error: 'A valid phone number is required for M-Pesa.' },
+            { status: 400 }
+          );
+        }
+
+        const secretKey = (process.env.INTASEND_SECRET_KEY || '').trim();
+        const publishableKey = (
+          process.env.NEXT_PUBLIC_INTASEND_PUBLISHABLE_KEY ||
+          process.env.INTASEND_PUBLISHABLE_KEY ||
+          ''
+        ).trim();
+
+        const keyForEnvCheck = secretKey || publishableKey;
+        const isTestKey = keyForEnvCheck.includes('_test_');
+        const isLive =
+          process.env.INTASEND_IS_LIVE === 'true' ||
+          (!isTestKey && keyForEnvCheck.includes('_live_'));
+
+        const stkBaseUrl = isLive
+          ? 'https://payment.intasend.com'
+          : 'https://sandbox.intasend.com';
+        const checkoutBaseUrl = isTestKey
+          ? 'https://sandbox.intasend.com'
+          : 'https://payment.intasend.com';
+
+        let txRef = orderRef;
+        let checkoutUrl: string | null = null;
+
+        if (paymentMethod === 'intasend_mpesa') {
+          if (!secretKey) {
+            return NextResponse.json(
+              { error: 'INTASEND_SECRET_KEY is not configured in Vercel.' },
+              { status: 500 }
+            );
+          }
+          const stkRes = await fetch(`${stkBaseUrl}/api/v1/payment/mpesa-stk-push/`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${secretKey}`,
+            },
+            body: JSON.stringify({
+              amount: totalKes,
+              phone_number: phoneE164,
+              api_ref: orderRef,
+              name: customerName,
+            }),
+          });
+          const stkData = await stkRes.json().catch(() => ({}));
+          if (!stkRes.ok) {
+            return NextResponse.json(
+              {
+                error:
+                  stkData?.detail ||
+                  stkData?.error ||
+                  `IntaSend STK push failed (${stkRes.status}).`,
+              },
+              { status: 502 }
+            );
+          }
+          txRef = String(stkData?.invoice?.invoice_id || stkData?.id || orderRef);
+        } else {
+          if (!publishableKey) {
+            return NextResponse.json(
+              {
+                error:
+                  'NEXT_PUBLIC_INTASEND_PUBLISHABLE_KEY is not configured in Vercel.',
+              },
+              { status: 500 }
+            );
+          }
+          const origin =
+            req.headers.get('origin') ||
+            (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '');
+          const linkRes = await fetch(`${checkoutBaseUrl}/api/v1/checkout/`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-IntaSend-Public-API-Key': publishableKey,
+            },
+            body: JSON.stringify({
+              public_key: publishableKey,
+              amount: totalKes,
+              currency: 'KES',
+              api_ref: orderRef,
+              ...(customerEmail ? { email: customerEmail } : {}),
+              ...(phoneE164 ? { phone_number: phoneE164 } : {}),
+              redirect_url: origin
+                ? `${origin}/?track=${encodeURIComponent(orderRef)}`
+                : undefined,
+            }),
+          });
+          const linkData = await linkRes.json().catch(() => ({}));
+          if (!linkRes.ok || !linkData?.url) {
+            return NextResponse.json(
+              {
+                error:
+                  linkData?.detail ||
+                  linkData?.error ||
+                  `Could not create card checkout link (${linkRes.status}).`,
+              },
+              { status: 502 }
+            );
+          }
+          txRef = String(linkData?.id || orderRef);
+          checkoutUrl = String(linkData.url);
+        }
+
+        const orderRefs: string[] = [];
+        for (let i = 0; i < groups.length; i++) {
+          const g = groups[i];
+          const shopId = String(g.shop_id || '').trim();
+          const groupItems = Array.isArray(g.items) ? g.items : [];
+          const groupSubtotal = Number(g.subtotal_kes || 0);
+          const groupDelivery = Number(g.delivery_fee_kes || 0);
+          const groupTotal = Number(g.total_kes || 0);
+          const groupRef = `${orderRef}_${i + 1}`;
+          orderRefs.push(groupRef);
+
+          let orderRow: Record<string, unknown> = {
+            order_ref: groupRef,
+            tx_ref: txRef,
+            shop_id: shopId || null,
+            customer_name: customerName,
+            customer_phone: phoneE164 || null,
+            customer_email: customerEmail || null,
+            delivery_zone: g.delivery_zone || body.delivery_zone || null,
+            delivery_address: g.delivery_address || body.delivery_address || null,
+            subtotal_kes: groupSubtotal,
+            delivery_fee_kes: groupDelivery,
+            total_kes: groupTotal,
+            payment_method: paymentMethod === 'intasend_card' ? 'intasend_card' : 'intasend_mpesa',
+            status: paymentMethod === 'intasend_card' ? 'card_initiated' : 'stk_sent',
+            items: groupItems,
+          };
+
+          let insertError: { message: string } | null = null;
+          for (let attempt = 0; attempt < 10; attempt++) {
+            const { error } = await supabaseAdmin.from('orders').insert(orderRow);
+            insertError = error;
+            if (!error) break;
+            const missing = missingOrderColumn(error.message);
+            if (!missing || !(missing in orderRow)) break;
+            const nextRow = { ...orderRow };
+            delete nextRow[missing];
+            orderRow = nextRow;
+          }
+          if (insertError) {
+            return NextResponse.json(
+              { error: `Failed to save order: ${insertError.message}` },
+              { status: 500 }
+            );
+          }
+        }
+
+        return NextResponse.json({
+          order_ref: orderRef,
+          tx_ref: txRef,
+          checkout_url: checkoutUrl,
+          order_refs: orderRefs,
+        });
       }
 
       const secretKey = (process.env.INTASEND_SECRET_KEY || '').trim();
@@ -345,7 +534,7 @@ export async function POST(req: Request) {
           .update({
             status: state === 'FAILED' ? 'failed' : 'cancelled',
           })
-          .eq('id', order.id);
+          .or(orderFilter);
       }
       return NextResponse.json({ received: true, state });
     }
@@ -363,7 +552,7 @@ export async function POST(req: Request) {
           status: 'paid',
           mpesa_receipt: confirmedReceipt,
         })
-        .eq('id', order.id);
+        .or(orderFilter);
 
       const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
       const resendFrom = (

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ProductImage } from '../ProductImage';
 import {
@@ -100,6 +100,17 @@ export function BagCheckoutDrawer({
   initialCustomerEmail?: string;
 }) {
   const shopExtras = (activeBagShop || shops[0] || null) as ShopWithExtras | null;
+
+  const groupedByShop = useMemo(() => {
+    const map = new Map<string, CartItem[]>();
+    for (const item of cart) {
+      const shopId = String(item.product.shop_id || '');
+      const list = map.get(shopId) || [];
+      list.push(item);
+      map.set(shopId, list);
+    }
+    return map;
+  }, [cart]);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>('pickup');
@@ -302,12 +313,34 @@ export function BagCheckoutDrawer({
         .slice(2, 6)
         .toUpperCase()}`;
 
-      const itemsPayload = cart.map((item) => ({
-        product_id: item.product.id,
-        name: item.product.name,
-        quantity: item.quantity,
-        unit_price_kes: Number(item.product.price_kes),
-      }));
+      const shopGroups = Array.from(groupedByShop.entries()).map(
+        ([shopId, items], index) => {
+          const shop = shops.find((s) => s.id === shopId) || shopMap.get(shopId);
+          const groupSubtotal = items.reduce(
+            (sum, item) => sum + Number(item.product.price_kes) * item.quantity,
+            0
+          );
+          const groupDelivery = index === 0 ? deliveryFeeKes : 0;
+          return {
+            shop_id: shopId,
+            items: items.map((item) => ({
+              product_id: item.product.id,
+              name: item.product.name,
+              quantity: item.quantity,
+              unit_price_kes: Number(item.product.price_kes),
+            })),
+            subtotal_kes: groupSubtotal,
+            delivery_fee_kes: groupDelivery,
+            total_kes: groupSubtotal + groupDelivery,
+            delivery_zone:
+              selectedDelivery.id === 'pickup'
+                ? `Store pickup (${shop?.pickup_location || 'Shop Counter'})`
+                : selectedDelivery.label,
+            delivery_address:
+              selectedDelivery.id === 'pickup' ? null : deliveryAddress.trim(),
+          };
+        }
+      );
 
       const customerLabel = cleanPhone
         ? `Customer (${cleanPhone})`
@@ -320,22 +353,12 @@ export function BagCheckoutDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           order_ref: generatedRef,
-          shop_id: shopExtras.id,
           customer_name: customerLabel,
           customer_phone: cleanPhone || customerPhone.trim() || null,
           customer_email: cleanEmail || null,
-          fulfillment_type: selectedDelivery.id === 'pickup' ? 'pickup' : 'delivery',
-          delivery_zone:
-            selectedDelivery.id === 'pickup'
-              ? `Store pickup (${shopExtras.pickup_location || 'Shop Counter'})`
-              : selectedDelivery.label,
-          delivery_address:
-            selectedDelivery.id === 'pickup' ? null : deliveryAddress.trim(),
-          subtotal_kes: subtotalKes,
-          delivery_fee_kes: deliveryFeeKes,
-          total_kes: totalKes,
           payment_method: paymentMethod,
-          items: itemsPayload,
+          total_kes: totalKes,
+          shop_groups: shopGroups,
         }),
       });
 
@@ -395,43 +418,52 @@ export function BagCheckoutDrawer({
       .toString(36)
       .toUpperCase()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
-    const itemsPayload = cart.map((item) => ({
-      product_id: item.product.id,
-      name: item.product.name,
-      quantity: item.quantity,
-      unit_price_kes: Number(item.product.price_kes),
-    }));
-
     const cleanPhone = validateKenyanPhone(customerPhone);
 
-    try {
-      await fetch('/api/orders/whatsapp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          order_ref: generatedRef,
-          shop_id: shopExtras?.id,
-          customer_name: cleanPhone
-            ? `Customer (${cleanPhone})`
-            : customerEmail.trim()
-              ? `Customer (${customerEmail.trim()})`
-              : 'WhatsApp Customer',
-          customer_phone: cleanPhone || customerPhone.trim() || null,
-          customer_email: customerEmail.trim() || null,
-          delivery_zone:
-            selectedDelivery.id === 'pickup'
-              ? `Store pickup (${shopExtras?.pickup_location || 'Shop Counter'})`
-              : selectedDelivery.label,
-          delivery_address:
-            selectedDelivery.id === 'pickup' ? null : deliveryAddress.trim(),
-          subtotal_kes: subtotalKes,
-          delivery_fee_kes: deliveryFeeKes,
-          total_kes: totalKes,
-          items: itemsPayload,
-        }),
-      });
-    } catch {
-      // Ignore save errors and still open WhatsApp
+    const groups = Array.from(groupedByShop.entries());
+    for (let i = 0; i < groups.length; i++) {
+      const [shopId, items] = groups[i];
+      const shop = shops.find((s) => s.id === shopId) || shopMap.get(shopId);
+      const groupSubtotal = items.reduce(
+        (sum, item) => sum + Number(item.product.price_kes) * item.quantity,
+        0
+      );
+      const groupDelivery = i === 0 ? deliveryFeeKes : 0;
+      const groupRef = `${generatedRef}_${i + 1}`;
+      try {
+        await fetch('/api/orders/whatsapp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            order_ref: groupRef,
+            shop_id: shopId,
+            customer_name: cleanPhone
+              ? `Customer (${cleanPhone})`
+              : customerEmail.trim()
+                ? `Customer (${customerEmail.trim()})`
+                : 'WhatsApp Customer',
+            customer_phone: cleanPhone || customerPhone.trim() || null,
+            customer_email: customerEmail.trim() || null,
+            delivery_zone:
+              selectedDelivery.id === 'pickup'
+                ? `Store pickup (${shop?.pickup_location || 'Shop Counter'})`
+                : selectedDelivery.label,
+            delivery_address:
+              selectedDelivery.id === 'pickup' ? null : deliveryAddress.trim(),
+            subtotal_kes: groupSubtotal,
+            delivery_fee_kes: groupDelivery,
+            total_kes: groupSubtotal + groupDelivery,
+            items: items.map((item) => ({
+              product_id: item.product.id,
+              name: item.product.name,
+              quantity: item.quantity,
+              unit_price_kes: Number(item.product.price_kes),
+            })),
+          }),
+        });
+      } catch {
+        // Ignore save errors and still open WhatsApp
+      }
     }
 
     const itemLines = cart
