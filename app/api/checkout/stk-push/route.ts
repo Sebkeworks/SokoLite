@@ -158,19 +158,57 @@ export async function POST(req: NextRequest) {
       .slice(2, 6)
       .toUpperCase()}`;
 
-    const stkRes = await fetch(INTASEND_STK_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${INTASEND_SECRET_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        amount: amountKes,
-        phone_number: formattedPhone,
-        api_ref: orderRef,
-        mobile_tarrif: 'BUSINESS-PAYS',
-      }),
-    });
+    async function callStkPush(): Promise<Response> {
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 20000);
+        try {
+          const res = await fetch(INTASEND_STK_URL, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${INTASEND_SECRET_KEY}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              amount: amountKes,
+              phone_number: formattedPhone,
+              api_ref: orderRef,
+              mobile_tarrif: 'BUSINESS-PAYS',
+            }),
+            signal: controller.signal,
+          });
+          clearTimeout(timeout);
+          if (res.ok || res.status < 500) return res;
+          lastError = new Error(`HTTP ${res.status}`);
+        } catch (err) {
+          clearTimeout(timeout);
+          lastError = err;
+        }
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+        }
+      }
+      throw lastError instanceof Error
+        ? lastError
+        : new Error('Network error while contacting M-Pesa.');
+    }
+
+    let stkRes: Response;
+    try {
+      stkRes = await callStkPush();
+    } catch (err) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            err instanceof Error
+              ? `M-Pesa request failed: ${err.message}. Please try again.`
+              : 'M-Pesa request failed. Please try again.',
+        },
+        { status: 502 }
+      );
+    }
 
     const stkData = (await stkRes.json()) as {
       id?: string;
