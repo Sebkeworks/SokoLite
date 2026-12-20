@@ -397,7 +397,9 @@ export function BagCheckoutDrawer({
       const activeRef = String(data.order_ref || generatedRef);
       setPendingOrderRef(activeRef);
       setPendingTotalKes(totalKes);
-      setPendingShopName(cleanShopName);
+      setPendingShopName(
+        shopGroups.length > 1 ? 'Multiple shops' : cleanShopName
+      );
       setPendingShopSlug(shopExtras.slug || '');
 
       try {
