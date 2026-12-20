@@ -3,6 +3,13 @@ import { createClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
 
+function missingOrderColumn(message: string): string | null {
+  const quoted = /Could not find the '([^']+)' column of 'orders'/.exec(message || '');
+  if (quoted) return quoted[1];
+  const named = /column (?:orders\.)?"?([a-z0-9_]+)"? does not exist/i.exec(message || '');
+  return named ? named[1] : null;
+}
+
 function toE164Kenyan(phone: string): string {
   const digits = phone.replace(/\D/g, '');
   if (/^254[17]\d{8}$/.test(digits)) return digits;
@@ -176,7 +183,7 @@ export async function POST(req: Request) {
         checkoutUrl = String(linkData.url);
       }
 
-      const { error: insertError } = await supabaseAdmin.from('orders').insert({
+      let orderRow: Record<string, unknown> = {
         order_ref: orderRef,
         tx_ref: txRef,
         shop_id: shopId,
@@ -190,7 +197,19 @@ export async function POST(req: Request) {
         payment_method: paymentMethod,
         status: paymentMethod === 'intasend_card' ? 'card_initiated' : 'stk_sent',
         items: body.items || null,
-      });
+      };
+
+      let insertError: { message: string } | null = null;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const { error } = await supabaseAdmin.from('orders').insert(orderRow);
+        insertError = error;
+        if (!error) break;
+        const missing = missingOrderColumn(error.message);
+        if (!missing || !(missing in orderRow)) break;
+        const nextRow = { ...orderRow };
+        delete nextRow[missing];
+        orderRow = nextRow;
+      }
 
       if (insertError) {
         return NextResponse.json(
@@ -248,24 +267,46 @@ export async function POST(req: Request) {
       return NextResponse.json({ received: true, ignored: 'missing reference' });
     }
 
-    const { data: order, error: fetchError } = await supabaseAdmin
+    const orderFilter = [
+      apiRef ? `order_ref.eq.${apiRef}` : '',
+      apiRef ? `tx_ref.eq.${apiRef}` : '',
+      invoiceId ? `tx_ref.eq.${invoiceId}` : '',
+    ]
+      .filter(Boolean)
+      .join(',');
+
+    const baseOrderColumns =
+      'id, order_ref, tx_ref, shop_id, customer_phone, delivery_zone, delivery_address, status, total_kes, mpesa_receipt, items';
+
+    const firstTry = await supabaseAdmin
       .from('orders')
-      .select(
-        'id, order_ref, tx_ref, shop_id, customer_phone, customer_email, delivery_zone, delivery_address, status, total_kes, mpesa_receipt, items'
-      )
-      .or(
-        [
-          apiRef ? `order_ref.eq.${apiRef}` : '',
-          apiRef ? `tx_ref.eq.${apiRef}` : '',
-          invoiceId ? `tx_ref.eq.${invoiceId}` : '',
-        ]
-          .filter(Boolean)
-          .join(',')
-      )
+      .select(`${baseOrderColumns}, customer_email`)
+      .or(orderFilter)
       .limit(1)
       .maybeSingle();
 
-    if (fetchError || !order) {
+    let order: Record<string, any> | null = firstTry.data;
+    let fetchError: { message: string } | null = firstTry.error;
+
+    if (fetchError && missingOrderColumn(fetchError.message)) {
+      const retry = await supabaseAdmin
+        .from('orders')
+        .select(baseOrderColumns)
+        .or(orderFilter)
+        .limit(1)
+        .maybeSingle();
+      order = retry.data;
+      fetchError = retry.error;
+    }
+
+    if (fetchError) {
+      return NextResponse.json({
+        error: `Failed to load order: ${fetchError.message}`,
+        order_ref: apiRef || null,
+      });
+    }
+
+    if (!order) {
       return NextResponse.json({ received: true, matched: false });
     }
 
