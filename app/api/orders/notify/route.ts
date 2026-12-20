@@ -1,5 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import crypto from 'crypto';
+
+function isAdminAuthorized(req: NextRequest): boolean {
+  const expected = process.env.ADMIN_PASSWORD || '';
+  const provided = req.headers.get('x-admin-password') || '';
+  if (!expected || !provided) return false;
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_SERVICE_KEY =
@@ -22,6 +33,13 @@ function normalizeWaPhone(raw: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isAdminAuthorized(req)) {
+    return NextResponse.json(
+      { sent: false, reason: 'Unauthorized' },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = await req.json();
     const orderRef = String(body.orderRef || body.order_ref || '').trim();

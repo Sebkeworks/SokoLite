@@ -1,4 +1,19 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
+
+function isAdminAuthorized(req: Request): boolean {
+  const expected = process.env.ADMIN_PASSWORD || '';
+  const provided = req.headers.get('x-admin-password') || '';
+  if (!expected || !provided) return false;
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || 'https://soko-lite-ten.vercel.app'
+).replace(/\/$/, '');
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY =
@@ -28,6 +43,13 @@ function formatKenyanE164(raw: string | null | undefined): string | null {
 }
 
 export async function POST(req: Request) {
+  if (!isAdminAuthorized(req)) {
+    return NextResponse.json(
+      { sent: false, reason: 'Unauthorized' },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = (await req.json()) as {
       shopId?: string;
@@ -89,8 +111,8 @@ export async function POST(req: Request) {
     }
 
     const reasonText = (body.notes ?? shop.admin_notes ?? '').trim();
-    const storeUrl = `https://soko-lite-ten.vercel.app/s/${shop.slug}`;
-    const statusUrl = `https://soko-lite-ten.vercel.app/vendor/status?slug=${encodeURIComponent(shop.slug)}`;
+    const storeUrl = `${SITE_URL}/s/${shop.slug}`;
+    const statusUrl = `${SITE_URL}/vendor/status?slug=${encodeURIComponent(shop.slug)}`;
 
     let subject = '';
     let smsText = '';

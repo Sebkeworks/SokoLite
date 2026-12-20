@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from '@/lib/supabase';
 
 const ADMIN_PW_STORAGE_KEY = "sokolite_admin_pw_v1";
 
@@ -98,20 +97,54 @@ export default function AdminShopsPage() {
   const [assigningLogin, setAssigningLogin] = useState(false);
   const [assignMsg, setAssignMsg] = useState<string | null>(null);
 
+  async function adminShopRequest(
+    url: string,
+    init?: RequestInit
+  ): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
+    try {
+      const res = await fetch(url, {
+        ...init,
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": adminPass || "",
+        },
+        cache: "no-store",
+      });
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: String(json.error || `Request failed (${res.status})`),
+        };
+      }
+      return { ok: true, data: json };
+    } catch {
+      return { ok: false, error: "Network error" };
+    }
+  }
+
+  async function updateShop(
+    shopId: string,
+    updates: Record<string, unknown>
+  ): Promise<string | null> {
+    const result = await adminShopRequest("/api/admin/shops", {
+      method: "PATCH",
+      body: JSON.stringify({ id: shopId, updates }),
+    });
+    return result.ok ? null : result.error || "Could not update shop";
+  }
+
   async function loadShops() {
     setLoadingShops(true);
-    const { data, error } = await supabase
-      .from("shops")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const result = await adminShopRequest("/api/admin/shops");
 
-    if (error) {
-      setAssignMsg("Error loading shops: " + error.message);
+    if (!result.ok) {
+      setAssignMsg("Error loading shops: " + (result.error || "unknown error"));
       setLoadingShops(false);
       return;
     }
 
-    const list = (data as Shop[]) || [];
+    const list = (result.data?.shops as Shop[]) || [];
     setShops(list);
     setNotesDraft((prev) => {
       const next = { ...prev };
@@ -224,15 +257,12 @@ export default function AdminShopsPage() {
       verified_at: approved ? new Date().toISOString() : null,
     };
 
-    const { error } = await supabase
-      .from("shops")
-      .update(payload)
-      .eq("id", shop.id);
+    const updateError = await updateShop(shop.id, payload);
 
     setSavingShopId(null);
 
-    if (error) {
-      setAssignMsg("Error updating verification: " + error.message);
+    if (updateError) {
+      setAssignMsg("Error updating verification: " + updateError);
       return;
     }
 
@@ -255,14 +285,11 @@ export default function AdminShopsPage() {
     setAssignMsg(null);
     setSavingShopId(shop.id);
     const note = (notesDraft[shop.id] ?? "").trim();
-    const { error } = await supabase
-      .from("shops")
-      .update({ admin_notes: note || null })
-      .eq("id", shop.id);
+    const updateError = await updateShop(shop.id, { admin_notes: note || null });
     setSavingShopId(null);
 
-    if (error) {
-      setAssignMsg("Error saving note: " + error.message);
+    if (updateError) {
+      setAssignMsg("Error saving note: " + updateError);
       return;
     }
     setAssignMsg(`Saved vetting note for ${shop.name}.`);
@@ -282,10 +309,16 @@ export default function AdminShopsPage() {
       const nextTrial = new Date(
         baseTime + 14 * 24 * 60 * 60 * 1000
       ).toISOString();
-      await supabase
-        .from("shops")
-        .update({ plan_type: "trial", trial_ends_at: nextTrial, is_active: true })
-        .eq("id", shop.id);
+      const updateError = await updateShop(shop.id, {
+        plan_type: "trial",
+        trial_ends_at: nextTrial,
+        is_active: true,
+      });
+      if (updateError) {
+        setAssignMsg("Error updating plan: " + updateError);
+        await loadShops();
+        return;
+      }
       setAssignMsg(`Extended ${shop.name}'s trial by 14 days.`);
     } else if (action === "activate_paid") {
       const baseTime =
@@ -296,20 +329,26 @@ export default function AdminShopsPage() {
       const nextSub = new Date(
         baseTime + 30 * 24 * 60 * 60 * 1000
       ).toISOString();
-      await supabase
-        .from("shops")
-        .update({
-          plan_type: "active",
-          subscription_ends_at: nextSub,
-          is_active: true,
-        })
-        .eq("id", shop.id);
+      const updateError = await updateShop(shop.id, {
+        plan_type: "active",
+        subscription_ends_at: nextSub,
+        is_active: true,
+      });
+      if (updateError) {
+        setAssignMsg("Error updating plan: " + updateError);
+        await loadShops();
+        return;
+      }
       setAssignMsg(`Activated 30-day monthly plan for ${shop.name}.`);
     } else {
-      await supabase
-        .from("shops")
-        .update({ is_active: !shop.is_active })
-        .eq("id", shop.id);
+      const updateError = await updateShop(shop.id, {
+        is_active: !shop.is_active,
+      });
+      if (updateError) {
+        setAssignMsg("Error updating shop: " + updateError);
+        await loadShops();
+        return;
+      }
       setAssignMsg(
         `${shop.name} is now ${!shop.is_active ? "Active" : "Paused"}.`
       );

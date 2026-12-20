@@ -69,9 +69,10 @@ interface OrderRow {
   mpesa_receipt: string | null;
 }
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 const ADMIN_PW_STORAGE_KEY = 'sokolite_admin_pw_v1';
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || 'https://soko-lite-ten.vercel.app'
+).replace(/\/$/, '');
 
 async function verifyAdminPasscode(passcode: string): Promise<boolean> {
   try {
@@ -198,7 +199,7 @@ function buildCustomerWhatsAppUrl(order: {
   if (!waPhone) return null;
 
   const ref = order.mpesa_receipt || order.order_ref;
-  const trackUrl = `https://soko-lite-ten.vercel.app/?track=${encodeURIComponent(ref)}`;
+  const trackUrl = `${SITE_URL}/?track=${encodeURIComponent(ref)}`;
   const amount = `KES ${Number(order.total_kes || 0).toLocaleString()}`;
   const zone = order.delivery_zone || 'delivery';
 
@@ -257,6 +258,7 @@ async function compressImageToDataUrl(
 
 export default function AdminDashboardPage() {
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const [adminPass, setAdminPass] = useState('');
   const [unlocking, setUnlocking] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
@@ -328,6 +330,7 @@ export default function AdminDashboardPage() {
       const ok = await verifyAdminPasscode(saved);
       if (cancelled) return;
       if (ok) {
+        setAdminPass(saved);
         setIsUnlocked(true);
       } else {
         try {
@@ -344,38 +347,20 @@ export default function AdminDashboardPage() {
   }, []);
 
   const fetchAllData = useCallback(async () => {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    if (!adminPass) return;
     setIsLoading(true);
-    const base = SUPABASE_URL.replace(/\/$/, '');
-    const headers = {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-    };
+    const headers = { 'x-admin-password': adminPass };
 
     try {
       const [shopsRes, ordersRes, productsRes] = await Promise.all([
-        fetch(`${base}/rest/v1/shops?select=*&order=created_at.desc`, {
-          headers,
-          cache: 'no-store',
-        }),
-        fetch(
-          `${base}/rest/v1/orders?select=*&order=created_at.desc&limit=100`,
-          {
-            headers,
-            cache: 'no-store',
-          }
-        ),
-        fetch(
-          `${base}/rest/v1/products?select=*&order=sort_order.asc,created_at.asc`,
-          {
-            headers,
-            cache: 'no-store',
-          }
-        ),
+        fetch('/api/admin/shops', { headers, cache: 'no-store' }),
+        fetch('/api/admin/orders', { headers, cache: 'no-store' }),
+        fetch('/api/admin/products', { headers, cache: 'no-store' }),
       ]);
 
       if (shopsRes.ok) {
-        const shopData: unknown = await shopsRes.json();
+        const shopJson = (await shopsRes.json()) as { shops?: unknown };
+        const shopData = shopJson.shops;
         if (Array.isArray(shopData)) {
           const typedShops = shopData as ShopRow[];
           setShops(typedShops);
@@ -394,19 +379,19 @@ export default function AdminDashboardPage() {
         }
       }
       if (ordersRes.ok) {
-        const orderData: unknown = await ordersRes.json();
-        if (Array.isArray(orderData)) setOrders(orderData as OrderRow[]);
+        const orderJson = (await ordersRes.json()) as { orders?: unknown };
+        if (Array.isArray(orderJson.orders)) setOrders(orderJson.orders as OrderRow[]);
       }
       if (productsRes.ok) {
-        const prodData: unknown = await productsRes.json();
-        if (Array.isArray(prodData)) setProducts(prodData as ProductRow[]);
+        const prodJson = (await productsRes.json()) as { products?: unknown };
+        if (Array.isArray(prodJson.products)) setProducts(prodJson.products as ProductRow[]);
       }
     } catch {
       setBannerMessage('Network error loading dashboard data.');
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [adminPass]);
 
   useEffect(() => {
     if (isUnlocked) {
@@ -435,6 +420,7 @@ export default function AdminDashboardPage() {
     const ok = await verifyAdminPasscode(entered);
     setUnlocking(false);
     if (ok) {
+      setAdminPass(entered);
       setIsUnlocked(true);
       setPinError('');
       try {
@@ -455,7 +441,10 @@ export default function AdminDashboardPage() {
     try {
       const res = await fetch('/api/shops/notify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-password': adminPass,
+        },
         body: JSON.stringify({ shopId, status, notes }),
       });
       if (!res.ok) return null;
@@ -474,7 +463,7 @@ export default function AdminDashboardPage() {
     shop: ShopRow,
     nextStatus: VerificationStatus
   ) => {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    if (!adminPass) return;
     const notes = (shopNotesDraft[shop.id] ?? shop.admin_notes ?? '').trim();
 
     if ((nextStatus === 'rejected' || nextStatus === 'suspended') && !notes) {
@@ -497,16 +486,13 @@ export default function AdminDashboardPage() {
     };
 
     try {
-      const base = SUPABASE_URL.replace(/\/$/, '');
-      const res = await fetch(`${base}/rest/v1/shops?id=eq.${shop.id}`, {
+      const res = await fetch('/api/admin/shops', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          Prefer: 'return=minimal',
+          'x-admin-password': adminPass,
         },
-        body: JSON.stringify(patchPayload),
+        body: JSON.stringify({ id: shop.id, updates: patchPayload }),
       });
 
       if (!res.ok) {
@@ -579,22 +565,22 @@ export default function AdminDashboardPage() {
   };
 
   const handleSaveShopNotesOnly = async (shop: ShopRow) => {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    if (!adminPass) return;
     setUpdatingShopId(shop.id);
     setBannerMessage('');
 
     const notes = (shopNotesDraft[shop.id] ?? '').trim();
     try {
-      const base = SUPABASE_URL.replace(/\/$/, '');
-      const res = await fetch(`${base}/rest/v1/shops?id=eq.${shop.id}`, {
+      const res = await fetch('/api/admin/shops', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          Prefer: 'return=minimal',
+          'x-admin-password': adminPass,
         },
-        body: JSON.stringify({ admin_notes: notes || null }),
+        body: JSON.stringify({
+          id: shop.id,
+          updates: { admin_notes: notes || null },
+        }),
       });
 
       if (!res.ok) {
@@ -616,7 +602,7 @@ export default function AdminDashboardPage() {
   };
 
   const handleDeleteShop = async (shop: ShopRow) => {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    if (!adminPass) return;
     const confirmed = window.confirm(
       `Permanently delete "${shop.name}"? Linked products and orders will be detached first. This cannot be undone.`
     );
@@ -625,32 +611,11 @@ export default function AdminDashboardPage() {
     setUpdatingShopId(shop.id);
     setBannerMessage('');
 
-    const base = SUPABASE_URL.replace(/\/$/, '');
-    const headers = {
-      'Content-Type': 'application/json',
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-      Prefer: 'return=minimal',
-    };
-
     try {
-      await Promise.all([
-        fetch(`${base}/rest/v1/products?shop_id=eq.${shop.id}`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify({ shop_id: null }),
-        }),
-        fetch(`${base}/rest/v1/orders?shop_id=eq.${shop.id}`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify({ shop_id: null }),
-        }),
-      ]);
-
-      const delRes = await fetch(`${base}/rest/v1/shops?id=eq.${shop.id}`, {
-        method: 'DELETE',
-        headers,
-      });
+      const delRes = await fetch(
+        `/api/admin/shops?id=${encodeURIComponent(shop.id)}`,
+        { method: 'DELETE', headers: { 'x-admin-password': adminPass } }
+      );
 
       if (!delRes.ok) {
         const errText = await delRes.text();
@@ -677,7 +642,10 @@ export default function AdminDashboardPage() {
     try {
       const res = await fetch('/api/orders/notify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-password': adminPass,
+        },
         body: JSON.stringify({ orderId, event }),
       });
       if (!res.ok) return null;
@@ -693,21 +661,18 @@ export default function AdminDashboardPage() {
   };
 
   const handleOrderStatusChange = async (order: OrderRow, newStatus: string) => {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    if (!adminPass) return;
     setUpdatingOrderId(order.id);
     setBannerMessage('');
 
     try {
-      const base = SUPABASE_URL.replace(/\/$/, '');
-      const res = await fetch(`${base}/rest/v1/orders?id=eq.${order.id}`, {
+      const res = await fetch('/api/admin/orders', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          Prefer: 'return=minimal',
+          'x-admin-password': adminPass,
         },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ id: order.id, status: newStatus }),
       });
 
       if (!res.ok) {
@@ -828,7 +793,7 @@ export default function AdminDashboardPage() {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    if (!adminPass) return;
     if (!name.trim() || !priceKes) return;
 
     setIsSavingProduct(true);
@@ -866,21 +831,25 @@ export default function AdminDashboardPage() {
       : { id: `prod-${Date.now()}`, ...basePayload };
 
     try {
-      const base = SUPABASE_URL.replace(/\/$/, '');
-      const url = editingProductId
-        ? `${base}/rest/v1/products?id=eq.${editingProductId}`
-        : `${base}/rest/v1/products`;
-      const method = editingProductId ? 'PATCH' : 'POST';
-
-      const res = await fetch(url, {
-        method,
+      const res = await fetch('/api/admin/products', {
+        method: editingProductId ? 'PATCH' : 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          Prefer: 'return=minimal',
+          'x-admin-password': adminPass,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          id: editingProductId || `prod-${Date.now()}`,
+          name: basePayload.name,
+          slug: basePayload.slug,
+          category: basePayload.category,
+          priceKes: basePayload.price_kes,
+          shortDescription: basePayload.short_description,
+          fullDetails: basePayload.full_details,
+          specs: basePayload.specs,
+          imageUrl: basePayload.image_url || '',
+          inStock: basePayload.in_stock,
+          shopId: basePayload.shop_id,
+        }),
       });
 
       if (!res.ok) {
@@ -904,18 +873,15 @@ export default function AdminDashboardPage() {
   };
 
   const handleToggleStock = async (prod: ProductRow) => {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+    if (!adminPass) return;
     try {
-      const base = SUPABASE_URL.replace(/\/$/, '');
-      const res = await fetch(`${base}/rest/v1/products?id=eq.${prod.id}`, {
+      const res = await fetch('/api/admin/products', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          Prefer: 'return=minimal',
+          'x-admin-password': adminPass,
         },
-        body: JSON.stringify({ in_stock: !prod.in_stock }),
+        body: JSON.stringify({ id: prod.id, inStock: !prod.in_stock }),
       });
       if (res.ok) {
         setProducts((prev) =>

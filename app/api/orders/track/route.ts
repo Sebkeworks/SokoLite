@@ -7,8 +7,36 @@ const SUPABASE_SERVICE_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   '';
 
+const rateBuckets = new Map<string, number[]>();
+
+function isRateLimited(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const hits = (rateBuckets.get(key) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= limit) {
+    rateBuckets.set(key, hits);
+    return true;
+  }
+  hits.push(now);
+  rateBuckets.set(key, hits);
+  if (rateBuckets.size > 5000) {
+    for (const [bucketKey, times] of rateBuckets) {
+      if (!times.some((t) => now - t < windowMs)) rateBuckets.delete(bucketKey);
+    }
+  }
+  return false;
+}
+
 export async function GET(req: NextRequest) {
   try {
+    const ip =
+      (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+    if (isRateLimited(`track:${ip}`, 60, 60_000)) {
+      return NextResponse.json(
+        { error: 'Too many requests. Wait a minute and try again.' },
+        { status: 429 }
+      );
+    }
+
     const ref = (req.nextUrl.searchParams.get('ref') || '').trim();
     if (!ref) {
       return NextResponse.json(

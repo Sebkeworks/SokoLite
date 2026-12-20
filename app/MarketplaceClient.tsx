@@ -433,39 +433,6 @@ export default function MarketplaceClient({
     setTrackedOrder(null);
 
     try {
-      const { data: rows } = await supabase
-        .from('orders')
-        .select(
-          'order_ref, tx_ref, mpesa_receipt, status, payment_method, delivery_zone, delivery_address, subtotal_kes, delivery_fee_kes, total_kes, created_at, shop_id, items'
-        )
-        .or(
-          `order_ref.ilike.${cleaned},tx_ref.ilike.${cleaned},mpesa_receipt.ilike.${cleaned}`
-        )
-        .order('created_at', { ascending: false })
-        .limit(1);
-
-      const found = rows?.[0];
-      if (found) {
-        const matchedShop = found.shop_id ? shopMap.get(found.shop_id) : null;
-        setTrackedOrder({
-          order_ref: found.order_ref,
-          mpesa_receipt: found.mpesa_receipt,
-          status: found.status || 'paid',
-          payment_method: found.payment_method,
-          delivery_zone: found.delivery_zone,
-          delivery_address: found.delivery_address,
-          subtotal_kes: found.subtotal_kes,
-          delivery_fee_kes: found.delivery_fee_kes,
-          total_kes: Number(found.total_kes || 0),
-          created_at: found.created_at,
-          shop_name: matchedShop?.name || null,
-          shop_slug: matchedShop?.slug || null,
-          items: found.items || null,
-        });
-        setTrackingLoading(false);
-        return;
-      }
-
       const res = await fetch(
         `/api/orders/track?ref=${encodeURIComponent(cleaned)}`,
         { cache: 'no-store' }
@@ -473,7 +440,6 @@ export default function MarketplaceClient({
       const data = await res.json();
       if (!res.ok || !data.order) {
         setTrackingError(data.error || `No order found for "${cleaned}".`);
-        setTrackingLoading(false);
         return;
       }
       setTrackedOrder(data.order as TrackedOrder);
@@ -492,21 +458,37 @@ export default function MarketplaceClient({
     }
     setBuyerOrdersLoading(true);
     try {
-      const digits = cleanPhone.replace(/\D/g, '').slice(-9);
-      if (!digits) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
         setBuyerOrders([]);
         return;
       }
-      const { data: rows } = await supabase
-        .from('orders')
-        .select(
-          'order_ref, mpesa_receipt, status, payment_method, delivery_zone, delivery_address, total_kes, created_at, shop_id, items'
-        )
-        .ilike('customer_phone', `%${digits}`)
-        .order('created_at', { ascending: false })
-        .limit(15);
+      const res = await fetch('/api/buyer/orders', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        setBuyerOrders([]);
+        return;
+      }
+      const data = (await res.json()) as {
+        orders?: Array<{
+          order_ref: string;
+          mpesa_receipt?: string | null;
+          status?: string | null;
+          payment_method?: string | null;
+          delivery_zone?: string | null;
+          delivery_address?: string | null;
+          total_kes?: number | null;
+          created_at?: string | null;
+          shop_id?: string | null;
+          items?: TrackedOrder['items'];
+        }>;
+      };
+      const rows = data.orders || [];
 
-      const mapped: TrackedOrder[] = (rows || []).map((row) => {
+      const mapped: TrackedOrder[] = rows.map((row) => {
         const matchedShop = row.shop_id ? shopMap.get(row.shop_id) : null;
         return {
           order_ref: row.order_ref,

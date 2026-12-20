@@ -79,6 +79,7 @@ export async function POST(req: NextRequest) {
 
     const id = String(body.id || `prod-${Date.now()}`).trim();
     const slug = makeSlug(String(body.slug || name)) || id;
+    const shopId = body.shopId ? String(body.shopId).trim() : null;
 
     const endpoint = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/products`;
     const res = await fetch(endpoint, {
@@ -100,6 +101,7 @@ export async function POST(req: NextRequest) {
         category,
         in_stock: inStock,
         image_url: imageUrl,
+        shop_id: shopId,
       }),
     });
 
@@ -131,6 +133,9 @@ export async function PATCH(req: NextRequest) {
     }
 
     const updates: Record<string, unknown> = {};
+    if ('shopId' in body) {
+      updates.shop_id = body.shopId ? String(body.shopId).trim() : null;
+    }
     if (typeof body.inStock === 'boolean') updates.in_stock = body.inStock;
     if (typeof body.priceKes === 'number' && body.priceKes > 0) {
       updates.price_kes = Math.round(body.priceKes);

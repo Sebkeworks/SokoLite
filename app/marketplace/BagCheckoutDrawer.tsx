@@ -164,42 +164,6 @@ export function BagCheckoutDrawer({
     }
 
     try {
-      const { data: row } = await supabase
-        .from('orders')
-        .select('order_ref, status, total_kes, shop_id')
-        .or(`order_ref.eq.${cleanRef},tx_ref.eq.${cleanRef}`)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (row) {
-        const status = String(row.status || '').toLowerCase();
-        if (['paid', 'dispatched', 'delivered'].includes(status)) {
-          const matchedShop = row.shop_id ? shopMap.get(row.shop_id) : null;
-          finalizePaidOrder(
-            row.order_ref || cleanRef,
-            Number(row.total_kes || 0),
-            matchedShop?.name.replace(/\s*\(demo counter\)\s*/i, '').trim(),
-            matchedShop?.slug
-          );
-          return true;
-        }
-        if (['failed', 'cancelled'].includes(status)) {
-          try {
-            window.localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
-          } catch {
-            // Ignore
-          }
-          setPendingOrderRef(null);
-          setCheckoutError(
-            status === 'failed'
-              ? 'M-Pesa payment failed or was not completed. Please try again.'
-              : 'M-Pesa prompt was cancelled. Tap Pay again when ready.'
-          );
-          return true;
-        }
-      }
-
       const res = await fetch(
         `/api/orders/track?ref=${encodeURIComponent(cleanRef)}`,
         { cache: 'no-store' }
@@ -213,6 +177,20 @@ export function BagCheckoutDrawer({
             Number(data.order.total_kes || 0),
             data.order.shop_name?.replace(/\s*\(demo counter\)\s*/i, '').trim(),
             data.order.shop_slug
+          );
+          return true;
+        }
+        if (['failed', 'cancelled'].includes(apiStatus)) {
+          try {
+            window.localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+          } catch {
+            // Ignore
+          }
+          setPendingOrderRef(null);
+          setCheckoutError(
+            apiStatus === 'failed'
+              ? 'M-Pesa payment failed or was not completed. Please try again.'
+              : 'M-Pesa prompt was cancelled. Tap Pay again when ready.'
           );
           return true;
         }

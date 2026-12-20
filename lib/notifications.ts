@@ -5,7 +5,9 @@ const AT_SENDER_ID = process.env.AT_SENDER_ID || '';
 const WHATSAPP_ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN || '';
 const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
 
-const STORE_BASE_URL = 'https://soko-lite-ten.vercel.app';
+const STORE_BASE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || 'https://soko-lite-ten.vercel.app'
+).replace(/\/$/, '');
 
 export type OrderNotifyEvent = 'paid' | 'dispatched' | 'delivered';
 
