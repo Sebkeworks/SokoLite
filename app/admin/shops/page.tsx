@@ -1,12 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from '@/lib/supabase';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const ADMIN_PW_STORAGE_KEY = "sokolite_admin_pw_v1";
+
+async function verifyAdminPasscode(passcode: string): Promise<boolean> {
+  try {
+    const res = await fetch("/api/admin/auth", {
+      method: "POST",
+      headers: { "x-admin-password": passcode },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 type VerificationStatus = "pending" | "verified" | "rejected" | "suspended";
 
@@ -71,6 +80,11 @@ function buildOwnerWhatsAppUrl(shop: Shop): string | null {
 export default function AdminShopsPage() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [loadingShops, setLoadingShops] = useState(true);
+  const [adminPass, setAdminPass] = useState<string | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [unlocking, setUnlocking] = useState(false);
+  const [passInput, setPassInput] = useState("");
+  const [passError, setPassError] = useState("");
   const [queueFilter, setQueueFilter] = useState<"all" | VerificationStatus>(
     "all"
   );
@@ -112,8 +126,63 @@ export default function AdminShopsPage() {
   }
 
   useEffect(() => {
-    void loadShops();
+    let cancelled = false;
+    async function checkSavedPasscode() {
+      let saved: string | null = null;
+      try {
+        saved = window.sessionStorage.getItem(ADMIN_PW_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      if (saved) {
+        const ok = await verifyAdminPasscode(saved);
+        if (cancelled) return;
+        if (ok) {
+          setAdminPass(saved);
+        } else {
+          try {
+            window.sessionStorage.removeItem(ADMIN_PW_STORAGE_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      }
+      if (!cancelled) setCheckingSession(false);
+    }
+    void checkSavedPasscode();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  useEffect(() => {
+    if (adminPass) {
+      void loadShops();
+    }
+  }, [adminPass]);
+
+  async function handleUnlock(e: React.FormEvent) {
+    e.preventDefault();
+    const entered = passInput.trim();
+    if (!entered) {
+      setPassError("Enter the admin passcode.");
+      return;
+    }
+    setUnlocking(true);
+    const ok = await verifyAdminPasscode(entered);
+    setUnlocking(false);
+    if (ok) {
+      setAdminPass(entered);
+      setPassError("");
+      try {
+        window.sessionStorage.setItem(ADMIN_PW_STORAGE_KEY, entered);
+      } catch {
+        // Ignore storage errors
+      }
+    } else {
+      setPassError("Incorrect admin passcode.");
+    }
+  }
 
   const counts = useMemo(() => {
     const map = { pending: 0, verified: 0, rejected: 0, suspended: 0 };
@@ -258,7 +327,10 @@ export default function AdminShopsPage() {
     setAssigningLogin(true);
     const res = await fetch("/api/admin/create-vendor", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-password": adminPass || "",
+      },
       body: JSON.stringify({
         shopId: shop.id,
         shopName: shop.name,
@@ -291,6 +363,90 @@ export default function AdminShopsPage() {
     backgroundColor: "#ffffff",
     color: "#0f172a",
   };
+
+  if (!adminPass) {
+    return (
+      <main
+        style={{
+          minHeight: "100vh",
+          backgroundColor: "#f8fafc",
+          color: "#0f172a",
+          fontFamily:
+            "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "20px 16px",
+        }}
+      >
+        {checkingSession ? (
+          <p style={{ fontSize: "13px", color: "#475569" }}>
+            Checking admin session...
+          </p>
+        ) : (
+        <form
+          onSubmit={handleUnlock}
+          style={{
+            width: "100%",
+            maxWidth: "360px",
+            backgroundColor: "#ffffff",
+            border: "1px solid #e2e8f0",
+            borderRadius: "12px",
+            padding: "22px",
+            display: "grid",
+            gap: "12px",
+          }}
+        >
+          <h1 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>
+            Admin access
+          </h1>
+          <p style={{ fontSize: "13px", color: "#475569", margin: 0 }}>
+            Enter the admin passcode to manage shops.
+          </p>
+          <input
+            type="password"
+            required
+            autoFocus
+            placeholder="Admin passcode"
+            value={passInput}
+            onChange={(e) => setPassInput(e.target.value)}
+            style={{
+              width: "100%",
+              boxSizing: "border-box",
+              padding: "10px 12px",
+              fontSize: "14px",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
+              backgroundColor: "#ffffff",
+              color: "#0f172a",
+            }}
+          />
+          {passError && (
+            <p style={{ fontSize: "12.5px", color: "#b91c1c", margin: 0 }}>
+              {passError}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={unlocking}
+            style={{
+              padding: "10px 14px",
+              fontSize: "13px",
+              fontWeight: 700,
+              borderRadius: "8px",
+              border: "none",
+              backgroundColor: "#059669",
+              color: "#ffffff",
+              cursor: "pointer",
+            }}
+          >
+            {unlocking ? "Checking..." : "Unlock"}
+          </button>
+        </form>
+        )}
+      </main>
+    );
+  }
 
   return (
     <main

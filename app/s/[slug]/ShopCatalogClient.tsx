@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
 import { ProductImage } from '../../ProductImage';
 import { SokoLiteLogo } from '../../SokoLiteLogo';
 import {
@@ -25,10 +25,6 @@ import {
 import { ProductDetailView } from '../../marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from '../../marketplace/BagCheckoutDrawer';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 type StorefrontShop = Shop & {
   is_verified?: boolean | null;

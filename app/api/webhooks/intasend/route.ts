@@ -209,14 +209,19 @@ export async function POST(req: Request) {
     // =========================================================================
     // BRANCH 2: INTASEND WEBHOOK CALLBACK (Collection event)
     // =========================================================================
-    if (process.env.INTASEND_WEBHOOK_CHALLENGE) {
-      const incomingChallenge = String(body?.challenge ?? '');
-      if (incomingChallenge && incomingChallenge !== process.env.INTASEND_WEBHOOK_CHALLENGE) {
-        return NextResponse.json(
-          { error: 'Invalid webhook challenge.' },
-          { status: 401 }
-        );
-      }
+    const expectedChallenge = (process.env.INTASEND_WEBHOOK_CHALLENGE || '').trim();
+    if (!expectedChallenge) {
+      return NextResponse.json(
+        { error: 'INTASEND_WEBHOOK_CHALLENGE is not configured.' },
+        { status: 500 }
+      );
+    }
+    const incomingChallenge = String(body?.challenge ?? '').trim();
+    if (incomingChallenge !== expectedChallenge) {
+      return NextResponse.json(
+        { error: 'Invalid webhook challenge.' },
+        { status: 401 }
+      );
     }
 
     const state = String(

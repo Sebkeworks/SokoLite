@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     const { data: existingOrder } = await sb
       .from('orders')
       .select('id, order_ref, total_kes, status, shop_id, customer_phone')
-      .eq('order_ref', checkoutRequestId)
+      .eq('tx_ref', checkoutRequestId)
       .maybeSingle();
 
     if (!existingOrder) {
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
           mpesa_receipt: mpesaReceipt,
           tx_ref: mpesaReceipt,
         })
-        .eq('order_ref', checkoutRequestId);
+        .eq('id', existingOrder.id);
 
       // Optional: trigger your notify helper here once payment is confirmed
       return NextResponse.json({ ok: true, status: 'paid', receipt: mpesaReceipt });
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
             ? `Amount mismatch: expected KES ${expectedTotal}, received KES ${paidAmount}`
             : resultDesc || 'Payment not completed',
       })
-      .eq('order_ref', checkoutRequestId);
+      .eq('id', existingOrder.id);
 
     return NextResponse.json({ ok: true, status: failureStatus });
   } catch (err) {

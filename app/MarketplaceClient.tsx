@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
 import { ProductImage } from './ProductImage';
 import { SokoLiteLogo } from './SokoLiteLogo';
 import {
@@ -64,10 +64,6 @@ function hasShopBlueTick(shop: MarketplaceShop | null | undefined): boolean {
   );
 }
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 function validateKenyanPhone(raw: string): string | null {
   const digits = raw.replace(/\D/g, '');

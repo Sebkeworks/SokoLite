@@ -71,9 +71,19 @@ interface OrderRow {
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-const ADMIN_PIN_STORAGE_KEY = 'sokolite_admin_unlocked_v1';
-const DEFAULT_ADMIN_PASSCODE =
-  process.env.NEXT_PUBLIC_ADMIN_PASSCODE || 'sokolite2026';
+const ADMIN_PW_STORAGE_KEY = 'sokolite_admin_pw_v1';
+
+async function verifyAdminPasscode(passcode: string): Promise<boolean> {
+  try {
+    const res = await fetch('/api/admin/auth', {
+      method: 'POST',
+      headers: { 'x-admin-password': passcode },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 const SIGNAL = '#059669';
 const PAPER = '#faf8f5';
@@ -247,6 +257,7 @@ async function compressImageToDataUrl(
 
 export default function AdminDashboardPage() {
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
 
@@ -305,13 +316,31 @@ export default function AdminDashboardPage() {
   }, [shops, verificationFilter]);
 
   useEffect(() => {
-    try {
-      if (window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY) === '1') {
-        setIsUnlocked(true);
+    let cancelled = false;
+    async function checkSavedPasscode() {
+      let saved: string | null = null;
+      try {
+        saved = window.sessionStorage.getItem(ADMIN_PW_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
       }
-    } catch {
-      // Ignore storage errors
+      if (!saved) return;
+      const ok = await verifyAdminPasscode(saved);
+      if (cancelled) return;
+      if (ok) {
+        setIsUnlocked(true);
+      } else {
+        try {
+          window.sessionStorage.removeItem(ADMIN_PW_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
     }
+    void checkSavedPasscode();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const fetchAllData = useCallback(async () => {
@@ -395,13 +424,21 @@ export default function AdminDashboardPage() {
     return products.filter((p) => p.shop_id === selectedShopFilter);
   }, [products, selectedShopFilter]);
 
-  const handleUnlock = (e: React.FormEvent) => {
+  const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === DEFAULT_ADMIN_PASSCODE) {
+    const entered = pinInput.trim();
+    if (!entered) {
+      setPinError('Enter the admin passcode.');
+      return;
+    }
+    setUnlocking(true);
+    const ok = await verifyAdminPasscode(entered);
+    setUnlocking(false);
+    if (ok) {
       setIsUnlocked(true);
       setPinError('');
       try {
-        window.sessionStorage.setItem(ADMIN_PIN_STORAGE_KEY, '1');
+        window.sessionStorage.setItem(ADMIN_PW_STORAGE_KEY, entered);
       } catch {
         // Ignore
       }
@@ -953,6 +990,7 @@ export default function AdminDashboardPage() {
           )}
           <button
             type="submit"
+            disabled={unlocking}
             style={{
               width: '100%',
               background: SIGNAL,
@@ -967,7 +1005,7 @@ export default function AdminDashboardPage() {
               cursor: 'pointer',
             }}
           >
-            Unlock Super Admin
+            {unlocking ? 'Checking...' : 'Unlock Super Admin'}
           </button>
         </form>
       </div>
