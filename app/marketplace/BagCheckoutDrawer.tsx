@@ -390,7 +390,50 @@ export function BagCheckoutDrawer({
     }
   };
 
-  const handleWhatsAppOrder = () => {
+  const handleWhatsAppOrder = async () => {
+    const generatedRef = `SL_WA_${Date.now()
+      .toString(36)
+      .toUpperCase()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+    const itemsPayload = cart.map((item) => ({
+      product_id: item.product.id,
+      name: item.product.name,
+      quantity: item.quantity,
+      unit_price_kes: Number(item.product.price_kes),
+    }));
+
+    const cleanPhone = validateKenyanPhone(customerPhone);
+
+    try {
+      await fetch('/api/orders/whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          order_ref: generatedRef,
+          shop_id: shopExtras?.id,
+          customer_name: cleanPhone
+            ? `Customer (${cleanPhone})`
+            : customerEmail.trim()
+              ? `Customer (${customerEmail.trim()})`
+              : 'WhatsApp Customer',
+          customer_phone: cleanPhone || customerPhone.trim() || null,
+          customer_email: customerEmail.trim() || null,
+          delivery_zone:
+            selectedDelivery.id === 'pickup'
+              ? `Store pickup (${shopExtras?.pickup_location || 'Shop Counter'})`
+              : selectedDelivery.label,
+          delivery_address:
+            selectedDelivery.id === 'pickup' ? null : deliveryAddress.trim(),
+          subtotal_kes: subtotalKes,
+          delivery_fee_kes: deliveryFeeKes,
+          total_kes: totalKes,
+          items: itemsPayload,
+        }),
+      });
+    } catch {
+      // Ignore save errors and still open WhatsApp
+    }
+
     const itemLines = cart
       .map(
         (item) =>
@@ -409,6 +452,7 @@ export function BagCheckoutDrawer({
 
     const message = [
       `Hello ${cleanShopName}, I'd like to order from SokoLite:`,
+      `Order ref: ${generatedRef}`,
       '',
       itemLines,
       '',

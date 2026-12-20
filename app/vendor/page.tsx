@@ -515,6 +515,14 @@ export default function VendorDashboardPage() {
   }
 
   useEffect(() => {
+    if (!shop || activeTab !== 'orders') return;
+    const interval = window.setInterval(() => {
+      void loadShopData(shop);
+    }, 15000);
+    return () => window.clearInterval(interval);
+  }, [shop, activeTab]);
+
+  useEffect(() => {
     void loadVendorWorkspace();
 
     if (typeof window !== 'undefined') {
