@@ -925,9 +925,6 @@ export default function MarketplaceClient({
   const addToCart = (product: Product) => {
     if (!product.in_stock || product.stock_qty === 0) return;
     setCart((prev) => {
-      if (prev.length > 0 && prev[0].product.shop_id !== product.shop_id) {
-        return [{ product, quantity: 1 }];
-      }
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {
         return prev.map((item) =>
