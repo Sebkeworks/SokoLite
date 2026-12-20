@@ -467,12 +467,17 @@ export function BagCheckoutDrawer({
     }
 
     const itemLines = cart
-      .map(
-        (item) =>
-          `• ${item.quantity}x ${item.product.name} — KES ${(
-            Number(item.product.price_kes) * item.quantity
-          ).toLocaleString()}`
-      )
+      .map((item) => {
+        const itemShop = item.product.shop_id
+          ? shopMap.get(item.product.shop_id)
+          : shopExtras;
+        const itemShopName = itemShop
+          ? itemShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
+          : cleanShopName;
+        return `• ${item.quantity}x ${item.product.name} (${itemShopName}) — KES ${(
+          Number(item.product.price_kes) * item.quantity
+        ).toLocaleString()}`;
+      })
       .join('\n');
 
     const fulfillmentLine =
@@ -678,143 +683,175 @@ export function BagCheckoutDrawer({
                 Your bag is empty.
               </div>
             ) : (
-              cart.map((item) => {
-                const itemShop = item.product.shop_id
-                  ? shopMap.get(item.product.shop_id)
-                  : shopExtras;
-                const itemShopName = itemShop
-                  ? itemShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
+              Array.from(groupedByShop.entries()).map(([shopId, items]) => {
+                const groupShop = shops.find((s) => s.id === shopId) || shopMap.get(shopId) || shopExtras;
+                const groupShopName = groupShop
+                  ? groupShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
                   : cleanShopName;
+                const groupSubtotal = items.reduce(
+                  (sum, item) => sum + Number(item.product.price_kes) * item.quantity,
+                  0
+                );
 
                 return (
-                  <div
-                    key={item.product.id}
-                    style={{
-                      background: SURFACE,
-                      border: `1px solid ${HAIRLINE}`,
-                      borderRadius: 22,
-                      padding: '12px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                    }}
-                  >
+                  <div key={shopId} style={{ display: 'grid', gap: 8 }}>
                     <div
                       style={{
                         display: 'flex',
+                        justifyContent: 'space-between',
                         alignItems: 'center',
-                        gap: 12,
-                        minWidth: 0,
-                        flex: 1,
+                        padding: '2px 4px',
                       }}
                     >
-                      <div
-                        style={{
-                          width: 62,
-                          height: 62,
-                          borderRadius: 14,
-                          overflow: 'hidden',
-                          background: '#FFFFFF',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <ProductImage
-                          id={item.product.id}
-                          name={item.product.name}
-                          imageUrl={item.product.image_url}
-                          fullWidth
-                          height={62}
-                          fit="cover"
-                          rounded={14}
-                        />
-                      </div>
-
-                      <div style={{ minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontFamily: HEAD,
-                            fontSize: 15,
-                            fontWeight: 800,
-                            color: INK,
-                            lineHeight: 1.25,
-                          }}
-                        >
-                          {item.product.name}
-                        </div>
-                        <div
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            fontSize: 12.5,
-                            fontWeight: 700,
-                            color: SIGNAL,
-                            marginTop: 4,
-                          }}
-                        >
-                          <span>{itemShopName}</span>
-                          <BlueVerifiedTick size={13} />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        flexShrink: 0,
-                      }}
-                    >
-                      <button
-                        type="button"
-                        aria-label="Decrease quantity"
-                        onClick={() => onUpdateQuantity(item.product.id, -1)}
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 999,
-                          border: `1px solid ${HAIRLINE}`,
-                          background: SURFACE,
-                          color: INK,
-                          fontSize: 16,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        −
-                      </button>
                       <span
                         style={{
-                          fontSize: 14.5,
+                          fontFamily: HEAD,
+                          fontSize: 13,
                           fontWeight: 800,
                           color: INK,
-                          minWidth: 16,
-                          textAlign: 'center',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.04em',
                         }}
                       >
-                        {item.quantity}
+                        {groupShopName}
                       </span>
-                      <button
-                        type="button"
-                        aria-label="Increase quantity"
-                        onClick={() => onUpdateQuantity(item.product.id, 1)}
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 999,
-                          border: 'none',
-                          background: SIGNAL,
-                          color: SURFACE,
-                          fontSize: 16,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        +
-                      </button>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: INK_MUTED }}>
+                        KES {groupSubtotal.toLocaleString()}
+                      </span>
                     </div>
+                    {items.map((item) => {
+                      return (
+                        <div
+                          key={item.product.id}
+                          style={{
+                            background: SURFACE,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 22,
+                            padding: '12px 14px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 12,
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 12,
+                              minWidth: 0,
+                              flex: 1,
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: 62,
+                                height: 62,
+                                borderRadius: 14,
+                                overflow: 'hidden',
+                                background: '#FFFFFF',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <ProductImage
+                                id={item.product.id}
+                                name={item.product.name}
+                                imageUrl={item.product.image_url}
+                                fullWidth
+                                height={62}
+                                fit="cover"
+                                rounded={14}
+                              />
+                            </div>
+
+                            <div style={{ minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontFamily: HEAD,
+                                  fontSize: 15,
+                                  fontWeight: 800,
+                                  color: INK,
+                                  lineHeight: 1.25,
+                                }}
+                              >
+                                {item.product.name}
+                              </div>
+                              <div
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  fontSize: 12.5,
+                                  fontWeight: 700,
+                                  color: SIGNAL,
+                                  marginTop: 4,
+                                }}
+                              >
+                                <span>{groupShopName}</span>
+                                <BlueVerifiedTick size={13} />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 10,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <button
+                              type="button"
+                              aria-label="Decrease quantity"
+                              onClick={() => onUpdateQuantity(item.product.id, -1)}
+                              style={{
+                                width: 32,
+                                height: 32,
+                                borderRadius: 999,
+                                border: `1px solid ${HAIRLINE}`,
+                                background: SURFACE,
+                                color: INK,
+                                fontSize: 16,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              −
+                            </button>
+                            <span
+                              style={{
+                                fontSize: 14.5,
+                                fontWeight: 800,
+                                color: INK,
+                                minWidth: 16,
+                                textAlign: 'center',
+                              }}
+                            >
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Increase quantity"
+                              onClick={() => onUpdateQuantity(item.product.id, 1)}
+                              style={{
+                                width: 32,
+                                height: 32,
+                                borderRadius: 999,
+                                border: 'none',
+                                background: SIGNAL,
+                                color: SURFACE,
+                                fontSize: 16,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })
