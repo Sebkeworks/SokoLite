@@ -27,6 +27,9 @@ export default function VendorLoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetSending, setResetSending] = useState(false);
+  const [resetMsg, setResetMsg] = useState('');
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -184,22 +187,83 @@ export default function VendorLoginPage() {
         >
           Password
         </label>
-        <input
-          type="password"
-          required
-          placeholder="••••••••"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          style={{
-            width: '100%',
-            boxSizing: 'border-box',
-            padding: '11px 12px',
-            borderRadius: 12,
-            border: `1px solid ${HAIRLINE}`,
-            fontSize: 14,
-            marginBottom: 12,
-          }}
-        />
+        <div style={{ position: 'relative', marginBottom: 12 }}>
+          <input
+            type={showPassword ? 'text' : 'password'}
+            required
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '11px 44px 11px 12px',
+              borderRadius: 12,
+              border: `1px solid ${HAIRLINE}`,
+              fontSize: 14,
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            style={{
+              position: 'absolute',
+              right: 8,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: 12,
+              fontWeight: 700,
+              color: INK_MUTED,
+            }}
+          >
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          <button
+            type="button"
+            disabled={resetSending}
+            onClick={async () => {
+              const cleanEmail = email.trim().toLowerCase();
+              if (!cleanEmail) {
+                setError('Enter your email first, then click Forgot password.');
+                return;
+              }
+              setError('');
+              setResetMsg('');
+              setResetSending(true);
+              try {
+                const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+                  cleanEmail,
+                  { redirectTo: `${window.location.origin}/reset-password` }
+                );
+                if (resetErr) throw resetErr;
+                setResetMsg(
+                  'Password reset link sent. Check your email to set a new password.'
+                );
+              } catch (e: any) {
+                setError(e?.message || 'Could not send reset email. Please try again.');
+              } finally {
+                setResetSending(false);
+              }
+            }}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              cursor: resetSending ? 'not-allowed' : 'pointer',
+              fontSize: 12,
+              fontWeight: 700,
+              color: SIGNAL,
+              padding: 0,
+            }}
+          >
+            {resetSending ? 'Sending...' : 'Forgot password?'}
+          </button>
+        </div>
 
         {error && (
           <div
@@ -215,6 +279,23 @@ export default function VendorLoginPage() {
             }}
           >
             {error}
+          </div>
+        )}
+
+        {resetMsg && (
+          <div
+            style={{
+              background: '#ecfdf5',
+              border: '1px solid #10b981',
+              color: '#065f46',
+              borderRadius: 12,
+              padding: '10px 12px',
+              fontSize: 12.5,
+              fontWeight: 600,
+              margin: '0 0 12px',
+            }}
+          >
+            {resetMsg}
           </div>
         )}
 

@@ -127,6 +127,9 @@ export default function BuyerLoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetSending, setResetSending] = useState(false);
+  const [resetMsg, setResetMsg] = useState('');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -432,22 +435,107 @@ export default function BuyerLoginPage() {
             }}
           />
 
-          <input
-            type="password"
-            required
-            minLength={6}
-            placeholder="Password (min 6 characters)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            style={{
-              padding: '12px 14px',
-              borderRadius: 12,
-              border: `1px solid ${HAIRLINE}`,
-              background: PAPER,
-              fontSize: 14,
-              color: INK,
-            }}
-          />
+          <div style={{ position: 'relative' }}>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              minLength={6}
+              placeholder="Password (min 6 characters)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '12px 44px 12px 14px',
+                borderRadius: 12,
+                border: `1px solid ${HAIRLINE}`,
+                background: PAPER,
+                fontSize: 14,
+                color: INK,
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              style={{
+                position: 'absolute',
+                right: 8,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: 12,
+                fontWeight: 700,
+                color: INK_MUTED,
+              }}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+
+          {mode === 'signin' && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                disabled={resetSending}
+                onClick={async () => {
+                  const cleanEmail = email.trim().toLowerCase();
+                  if (!cleanEmail) {
+                    setError('Enter your email first, then click Forgot password.');
+                    return;
+                  }
+                  setError('');
+                  setNotice('');
+                  setResetMsg('');
+                  setResetSending(true);
+                  try {
+                    const { error: resetErr } =
+                      await supabase.auth.resetPasswordForEmail(cleanEmail, {
+                        redirectTo: `${window.location.origin}/reset-password`,
+                      });
+                    if (resetErr) throw resetErr;
+                    setResetMsg(
+                      'Password reset link sent. Check your email to set a new password.'
+                    );
+                  } catch (e: any) {
+                    setError(
+                      e?.message || 'Could not send reset email. Please try again.'
+                    );
+                  } finally {
+                    setResetSending(false);
+                  }
+                }}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: resetSending ? 'not-allowed' : 'pointer',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: SIGNAL,
+                  padding: 0,
+                }}
+              >
+                {resetSending ? 'Sending...' : 'Forgot password?'}
+              </button>
+            </div>
+          )}
+
+          {resetMsg && (
+            <div
+              style={{
+                background: '#ecfdf5',
+                border: `1px solid ${SIGNAL}`,
+                color: SIGNAL,
+                borderRadius: 12,
+                padding: '10px 12px',
+                fontSize: 12.5,
+                fontWeight: 600,
+              }}
+            >
+              {resetMsg}
+            </div>
+          )}
 
           {notice && (
             <div
