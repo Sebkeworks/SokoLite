@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sokolite-shell-v1';
+const CACHE_NAME = 'sokolite-shell-v2';
 const SHELL = ['/', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
