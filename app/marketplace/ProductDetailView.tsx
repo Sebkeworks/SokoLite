@@ -1,6 +1,7 @@
 'use client';
 
 import { ProductImage } from '../ProductImage';
+import { ProductReviews } from './ProductReviews';
 import {
   BlueVerifiedTick,
   CartItem,
@@ -411,6 +412,8 @@ export function ProductDetailView({
             </button>
           )}
         </div>
+
+        <ProductReviews productId={product.id} />
       </div>
     </div>
   );
