@@ -405,6 +405,41 @@ export default function AdminDashboardPage() {
     return orders.filter((o) => o.shop_id === selectedShopFilter);
   }, [orders, selectedShopFilter]);
 
+  const adminAnalytics = useMemo(() => {
+    const paidStatuses = new Set(['paid', 'dispatched', 'delivered']);
+    const paidOrders = filteredOrders.filter((o) => paidStatuses.has(o.status));
+    const revenue = paidOrders.reduce(
+      (sum, o) => sum + Number(o.total_kes || 0),
+      0
+    );
+    const failed = filteredOrders.filter((o) =>
+      ['payment_failed', 'failed', 'cancelled', 'underpaid_flagged'].includes(o.status)
+    ).length;
+    const risky = filteredOrders.filter((o) =>
+      o.status === 'underpaid_flagged' || o.status === 'payment_failed'
+    ).length;
+    const shopRevenue = new Map<string, number>();
+    for (const o of paidOrders) {
+      const key = o.shop_id || 'unknown';
+      shopRevenue.set(key, (shopRevenue.get(key) || 0) + Number(o.total_kes || 0));
+    }
+    const topShops = Array.from(shopRevenue.entries())
+      .map(([id, rev]) => ({
+        name: shops.find((s) => s.id === id)?.name || id,
+        revenue: rev,
+      }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5);
+    return {
+      totalOrders: filteredOrders.length,
+      paidOrders: paidOrders.length,
+      revenue,
+      failed,
+      risky,
+      topShops,
+    };
+  }, [filteredOrders, shops]);
+
   const filteredProducts = useMemo(() => {
     if (selectedShopFilter === 'all') return products;
     return products.filter((p) => p.shop_id === selectedShopFilter);
@@ -1760,6 +1795,71 @@ export default function AdminDashboardPage() {
         {/* ORDERS TAB */}
         {activeTab === 'orders' && (
           <div style={{ display: 'grid', gap: 12 }}>
+            <div
+              style={{
+                background: SURFACE,
+                border: `1px solid ${HAIRLINE}`,
+                borderRadius: 16,
+                padding: 16,
+                display: 'grid',
+                gap: 10,
+              }}
+            >
+              <div style={{ fontSize: 14, fontWeight: 700, color: INK }}>
+                Sales and risk summary
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                <div>
+                  <div style={{ fontSize: 11, color: INK_MUTED }}>Revenue (paid)</div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: INK }}>
+                    KES {adminAnalytics.revenue.toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: INK_MUTED }}>Paid orders</div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: INK }}>
+                    {adminAnalytics.paidOrders} / {adminAnalytics.totalOrders}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: INK_MUTED }}>Failed / cancelled</div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: INK }}>
+                    {adminAnalytics.failed}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: INK_MUTED }}>Risky orders</div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: INK }}>
+                    {adminAnalytics.risky}
+                  </div>
+                </div>
+              </div>
+              {adminAnalytics.topShops.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: INK, marginBottom: 6 }}>
+                    Top shops by revenue
+                  </div>
+                  <div style={{ display: 'grid', gap: 4 }}>
+                    {adminAnalytics.topShops.map((s) => (
+                      <div
+                        key={s.name}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          fontSize: 13,
+                          color: INK,
+                        }}
+                      >
+                        <span>{s.name}</span>
+                        <span style={{ color: INK_MUTED }}>
+                          KES {s.revenue.toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
             {filteredOrders.length === 0 ? (
               <div
                 style={{
