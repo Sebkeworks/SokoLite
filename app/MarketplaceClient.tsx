@@ -228,6 +228,7 @@ export default function MarketplaceClient({
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<string>('default');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
@@ -806,7 +807,7 @@ export default function MarketplaceClient({
   }, [selectedShopId, selectedCategory, searchQuery]);
 
   const visibleProducts = useMemo(() => {
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       const matchesShop = selectedShopId === 'all' || p.shop_id === selectedShopId;
       const matchesCategory =
         selectedCategory === 'All' || (p.category || 'Electrical') === selectedCategory;
@@ -819,7 +820,12 @@ export default function MarketplaceClient({
         (p.full_details && p.full_details.toLowerCase().includes(q));
       return matchesShop && matchesCategory && matchesQuery;
     });
-  }, [products, selectedShopId, selectedCategory, searchQuery]);
+    const sorted = [...list];
+    if (sortBy === 'price_asc') sorted.sort((a, b) => Number(a.price_kes) - Number(b.price_kes));
+    if (sortBy === 'price_desc') sorted.sort((a, b) => Number(b.price_kes) - Number(a.price_kes));
+    if (sortBy === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name));
+    return sorted;
+  }, [products, selectedShopId, selectedCategory, searchQuery, sortBy]);
 
   const matchingReels = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -2355,6 +2361,28 @@ export default function MarketplaceClient({
                   </button>
                 );
               })}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 999,
+                  border: `1px solid ${HAIRLINE}`,
+                  background: SURFACE,
+                  color: INK,
+                  fontSize: 13,
+                  fontWeight: 600,
+                }}
+                aria-label="Sort products"
+              >
+                <option value="default">Sort: Featured</option>
+                <option value="price_asc">Price: Low to high</option>
+                <option value="price_desc">Price: High to low</option>
+                <option value="name">Name: A to Z</option>
+              </select>
             </div>
 
             <div

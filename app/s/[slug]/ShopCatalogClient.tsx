@@ -327,6 +327,7 @@ export default function ShopCatalogClient({
   const [activeTab, setActiveTab] = useState<StorefrontTab>('products');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<string>('default');
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [reels, setReels] = useState<ShopReel[]>([]);
   const [loadingReels, setLoadingReels] = useState(true);
@@ -515,7 +516,7 @@ export default function ShopCatalogClient({
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       const matchesCategory =
         selectedCategory === 'All' || (p.category || 'Electrical') === selectedCategory;
       const matchesQuery =
@@ -526,7 +527,12 @@ export default function ShopCatalogClient({
         (p.full_details && p.full_details.toLowerCase().includes(q));
       return matchesCategory && matchesQuery;
     });
-  }, [products, selectedCategory, searchQuery]);
+    const sorted = [...list];
+    if (sortBy === 'price_asc') sorted.sort((a, b) => Number(a.price_kes) - Number(b.price_kes));
+    if (sortBy === 'price_desc') sorted.sort((a, b) => Number(b.price_kes) - Number(a.price_kes));
+    if (sortBy === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name));
+    return sorted;
+  }, [products, selectedCategory, searchQuery, sortBy]);
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalKes = cart.reduce(
@@ -906,6 +912,28 @@ export default function ShopCatalogClient({
               </button>
             );
           })}
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            style={{
+              padding: '8px 12px',
+              borderRadius: 999,
+              border: `1px solid ${HAIRLINE}`,
+              background: SURFACE,
+              color: INK,
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+            aria-label="Sort products"
+          >
+            <option value="default">Sort: Featured</option>
+            <option value="price_asc">Price: Low to high</option>
+            <option value="price_desc">Price: High to low</option>
+            <option value="name">Name: A to Z</option>
+          </select>
         </div>
 
         {filteredProducts.length === 0 ? (
