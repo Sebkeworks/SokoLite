@@ -262,6 +262,7 @@ export default function AdminDashboardPage() {
   const [unlocking, setUnlocking] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
+  const [showPin, setShowPin] = useState(false);
 
   const [activeTab, setActiveTab] = useState<
     'orders' | 'catalog' | 'verification'
@@ -934,21 +935,41 @@ export default function AdminDashboardPage() {
             Enter your admin passcode to verify shops, manage orders &amp;
             inventory.
           </p>
-          <input
-            type="password"
-            placeholder="Admin passcode"
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '11px 12px',
-              borderRadius: 12,
-              border: `1px solid ${HAIRLINE}`,
-              fontSize: 14,
-              marginBottom: 10,
-            }}
-          />
+          <div style={{ position: 'relative', marginBottom: 10 }}>
+            <input
+              type={showPin ? 'text' : 'password'}
+              placeholder="Admin passcode"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '11px 40px 11px 12px',
+                borderRadius: 12,
+                border: `1px solid ${HAIRLINE}`,
+                fontSize: 14,
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPin((v) => !v)}
+              aria-label={showPin ? 'Hide passcode' : 'Show passcode'}
+              style={{
+                position: 'absolute',
+                right: 10,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: 12,
+                color: INK_MUTED,
+                fontWeight: 700,
+              }}
+            >
+              {showPin ? 'Hide' : 'Show'}
+            </button>
+          </div>
           {pinError && (
             <p style={{ color: '#dc2626', fontSize: 12.5, margin: '0 0 10px' }}>
               {pinError}
@@ -973,6 +994,10 @@ export default function AdminDashboardPage() {
           >
             {unlocking ? 'Checking...' : 'Unlock Super Admin'}
           </button>
+          <p style={{ fontSize: 11.5, color: INK_MUTED, margin: '10px 0 0', textAlign: 'center' }}>
+            Forgot passcode? Change ADMIN_PASSWORD in your Vercel project
+            settings.
+          </p>
         </form>
       </div>
     );
