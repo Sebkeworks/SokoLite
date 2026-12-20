@@ -248,21 +248,14 @@ export default function VendorSignupPage() {
 
     setSubmitting(true);
     try {
-      const { data: existingByEmail, error: emailLookupErr } = await supabase
-        .from("shops")
-        .select("id")
-        .ilike("owner_email", cleanEmail)
-        .limit(1);
+      const dupRes = await fetch('/api/shops/check-duplicate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const dupJson = await dupRes.json();
 
-      if (emailLookupErr) {
-        setErrorMsg(
-          "Could not verify email availability: " + emailLookupErr.message
-        );
-        setSubmitting(false);
-        return;
-      }
-
-      if (existingByEmail && existingByEmail.length > 0) {
+      if (dupJson.emailTaken) {
         setErrorMsg(
           "This email address is already registered with a shop. Use Track Application Status above if you need to check or edit your submission."
         );
@@ -270,21 +263,14 @@ export default function VendorSignupPage() {
         return;
       }
 
-      const { data: existingShops, error: phoneLookupErr } = await supabase
-        .from("shops")
-        .select("id, phone");
+      const dupRes2 = await fetch('/api/shops/check-duplicate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: cleanPhoneDigits }),
+      });
+      const dupJson2 = await dupRes2.json();
 
-      if (phoneLookupErr) {
-        setErrorMsg("Could not verify phone number: " + phoneLookupErr.message);
-        setSubmitting(false);
-        return;
-      }
-
-      const phoneAlreadyUsed = (existingShops || []).some(
-        (row) => normalizePhoneDigits(String(row.phone || "")) === cleanPhoneDigits
-      );
-
-      if (phoneAlreadyUsed) {
+      if (dupJson2.phoneTaken) {
         setErrorMsg(
           "This phone number is already associated with an existing shop. Use Track Application Status above if you need to check or edit your submission."
         );

@@ -529,7 +529,7 @@ export default function MarketplaceClient({
 
         const { data: sellerShopRow } = await supabase
           .from('shops')
-          .select('*')
+          .select('id, slug, name, phone, pickup_location, commission_percent, is_active, is_verified, verification_status, owner_id, owner_user_id')
           .eq('owner_id', user.id)
           .order('created_at', { ascending: true })
           .limit(1)
@@ -989,7 +989,7 @@ export default function MarketplaceClient({
       if (user?.id) {
         const { data } = await supabase
           .from('shops')
-          .select('*')
+          .select('id, slug, name, phone, pickup_location, commission_percent, is_active, is_verified, verification_status, owner_id, owner_user_id')
           .eq('owner_id', user.id)
           .order('created_at', { ascending: true })
           .limit(1)

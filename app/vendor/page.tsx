@@ -485,7 +485,7 @@ export default function VendorDashboardPage() {
 
       const { data: ownedShops } = await supabase
         .from('shops')
-        .select('*')
+        .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, is_active, is_verified, verification_status')
         .eq('owner_id', user.id)
         .order('created_at', { ascending: true })
         .limit(1);
@@ -580,7 +580,7 @@ export default function VendorDashboardPage() {
         .update(fullPayload)
         .eq('id', shop.id)
         .eq('owner_id', currentUserId)
-        .select('*');
+        .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, is_active, is_verified, verification_status');
 
       if (error && /column .* does not exist/i.test(error.message)) {
         const retry = await supabase
@@ -588,7 +588,7 @@ export default function VendorDashboardPage() {
           .update(baseFields)
           .eq('id', shop.id)
           .eq('owner_id', currentUserId)
-          .select('*');
+          .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, is_active, is_verified, verification_status');
         updatedRows = retry.data;
         error = retry.error;
       }

@@ -171,25 +171,21 @@ export default function VendorStatusPage() {
     setSearching(true);
     setErrorMsg(null);
     try {
-      const { data, error } = await supabase
-        .from("shops")
-        .select("*")
-        .eq("slug", slugParam.trim())
-        .limit(1)
-        .maybeSingle();
-
-      if (error) {
-        setErrorMsg("Could not load application: " + error.message);
-        return;
-      }
-      if (!data) {
+      const res = await fetch(
+        `/api/shops/status?slug=${encodeURIComponent(slugParam.trim())}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.shop) {
         setErrorMsg("No shop application found for that reference.");
         return;
       }
-      const typed = data as ShopApplication;
+      const typed = data.shop as ShopApplication;
       setShop(typed);
       populateEditor(typed);
       setIsEditing(shouldOpenEditorByDefault(typed));
+    } catch {
+      setErrorMsg("Could not load application. Please try again.");
     } finally {
       setSearching(false);
     }
@@ -221,29 +217,33 @@ export default function VendorStatusPage() {
       let found: ShopApplication | null = null;
 
       if (raw.includes("@")) {
-        const { data, error } = await supabase
-          .from("shops")
-          .select("*")
-          .ilike("owner_email", normalizeEmail(raw))
-          .limit(1)
-          .maybeSingle();
-        if (error) throw new Error(error.message);
-        found = (data as ShopApplication) || null;
+        const res = await fetch(
+          `/api/shops/status?email=${encodeURIComponent(normalizeEmail(raw))}`,
+          { cache: 'no-store' }
+        );
+        const json = await res.json();
+        found = (json.shop as ShopApplication) || null;
       } else {
         const cleanDigits = normalizePhoneDigits(raw);
-        const { data: rows, error } = await supabase
-          .from("shops")
-          .select("*")
-          .order("created_at", { ascending: false });
-        if (error) throw new Error(error.message);
-
-        found =
-          ((rows as ShopApplication[]) || []).find(
-            (r) =>
-              r.slug.toLowerCase() === raw.toLowerCase() ||
-              (cleanDigits.length >= 9 &&
-                normalizePhoneDigits(String(r.phone || "")) === cleanDigits)
-          ) || null;
+        const res = await fetch(
+          `/api/shops/status?phone=${encodeURIComponent(raw)}`,
+          { cache: 'no-store' }
+        );
+        const json = await res.json();
+        found = (json.shop as ShopApplication) || null;
+        if (
+          !found &&
+          cleanDigits.length >= 9 &&
+          raw.toLowerCase() === raw.toLowerCase()
+        ) {
+          // fallback: try slug directly
+          const res2 = await fetch(
+            `/api/shops/status?slug=${encodeURIComponent(raw)}`,
+            { cache: 'no-store' }
+          );
+          const json2 = await res2.json();
+          found = (json2.shop as ShopApplication) || null;
+        }
       }
 
       if (!found) {
@@ -289,32 +289,23 @@ export default function VendorStatusPage() {
 
     setSavingCorrection(true);
     try {
-      // Check duplicate email against OTHER shops
-      const { data: emailConflict, error: emailErr } = await supabase
-        .from("shops")
-        .select("id")
-        .ilike("owner_email", cleanEmail)
-        .neq("id", shop.id)
-        .limit(1);
-
-      if (emailErr) throw new Error(emailErr.message);
-      if (emailConflict && emailConflict.length > 0) {
+      // Check duplicate email/phone against OTHER shops
+      const dupRes = await fetch('/api/shops/check-duplicate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: cleanEmail,
+          phone: editPhone,
+          excludeId: shop.id,
+        }),
+      });
+      const dupJson = await dupRes.json();
+      if (dupJson.emailTaken) {
         setErrorMsg("That email is already registered to another shop.");
         setSavingCorrection(false);
         return;
       }
-
-      // Check duplicate phone against OTHER shops
-      const { data: otherShops, error: phoneErr } = await supabase
-        .from("shops")
-        .select("id, phone")
-        .neq("id", shop.id);
-
-      if (phoneErr) throw new Error(phoneErr.message);
-      const phoneConflict = (otherShops || []).some(
-        (r) => normalizePhoneDigits(String(r.phone || "")) === cleanPhoneDigits
-      );
-      if (phoneConflict) {
+      if (dupJson.phoneTaken) {
         setErrorMsg("That phone number is already registered to another shop.");
         setSavingCorrection(false);
         return;
