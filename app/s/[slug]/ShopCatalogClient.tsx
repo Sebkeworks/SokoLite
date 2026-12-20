@@ -349,8 +349,35 @@ export default function ShopCatalogClient({
     methodLabel: string;
   } | null>(null);
 
-  const shops = useMemo(() => [shop], [shop]);
-  const shopMap = useMemo(() => new Map([[shop.id, shop]]), [shop]);
+  const [allShops, setAllShops] = useState<StorefrontShop[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from('shops')
+          .select(
+            'id, slug, name, phone, pickup_location, is_verified, verification_status, is_active, delivery_fee_kes, whatsapp_phone'
+          );
+        if (!cancelled && Array.isArray(data)) {
+          setAllShops(data as StorefrontShop[]);
+        }
+      } catch {
+        // Ignore shop fetch errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const shops = useMemo(() => {
+    const list = [...allShops];
+    if (!list.some((s) => s.id === shop.id)) list.push(shop);
+    return list;
+  }, [allShops, shop]);
+  const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
   const productMap = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
     [products]
