@@ -215,7 +215,8 @@ export async function POST(req: Request) {
 
           let orderRow: Record<string, unknown> = {
             order_ref: groupRef,
-            tx_ref: txRef,
+            tx_ref: `${txRef}_${i + 1}`,
+            payment_ref: orderRef,
             shop_id: shopId || null,
             customer_name: customerName,
             customer_phone: phoneE164 || null,
@@ -403,6 +404,7 @@ export async function POST(req: Request) {
       let orderRow: Record<string, unknown> = {
         order_ref: orderRef,
         tx_ref: txRef,
+        payment_ref: orderRef,
         shop_id: shopId,
         customer_phone: phoneE164 || null,
         customer_email: customerEmail || null,
@@ -487,7 +489,9 @@ export async function POST(req: Request) {
     const orderFilter = [
       apiRef ? `order_ref.eq.${apiRef}` : '',
       apiRef ? `tx_ref.eq.${apiRef}` : '',
+      apiRef ? `payment_ref.eq.${apiRef}` : '',
       invoiceId ? `tx_ref.eq.${invoiceId}` : '',
+      invoiceId ? `payment_ref.eq.${invoiceId}` : '',
     ]
       .filter(Boolean)
       .join(',');
