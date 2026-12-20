@@ -75,6 +75,8 @@ export function BagCheckoutDrawer({
   onUpdateQuantity,
   onClearCart,
   onOrderConfirmed,
+  initialCustomerPhone = '',
+  initialCustomerEmail = '',
 }: {
   cart: CartItem[];
   shops: Shop[];
@@ -92,6 +94,8 @@ export function BagCheckoutDrawer({
     totalKes: number;
     methodLabel: string;
   }) => void;
+  initialCustomerPhone?: string;
+  initialCustomerEmail?: string;
 }) {
   const shopExtras = (activeBagShop || shops[0] || null) as ShopWithExtras | null;
 
@@ -100,8 +104,8 @@ export function BagCheckoutDrawer({
   const [paymentMethod, setPaymentMethod] = useState<'intasend_mpesa' | 'intasend_card'>(
     'intasend_mpesa'
   );
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState(initialCustomerPhone || '');
+  const [customerEmail, setCustomerEmail] = useState(initialCustomerEmail || '');
   const [checkoutError, setCheckoutError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -783,6 +787,7 @@ export function BagCheckoutDrawer({
             <input
               type="tel"
               inputMode="numeric"
+              autoComplete="tel"
               placeholder="0712345678"
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
@@ -803,6 +808,7 @@ export function BagCheckoutDrawer({
             <div style={{ display: 'grid', gap: 8 }}>
               <input
                 type="email"
+                autoComplete="email"
                 placeholder="you@example.com"
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}

@@ -1134,6 +1134,8 @@ export default function MarketplaceClient({
             onUpdateQuantity={updateQuantity}
             onClearCart={clearCart}
             onOrderConfirmed={handleOrderConfirmed}
+            initialCustomerPhone={savedDelivery.phone || buyerUser?.phone || ''}
+            initialCustomerEmail={buyerUser?.email || ''}
           />
         )}
       </>
