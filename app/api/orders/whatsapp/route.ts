@@ -83,6 +83,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Decrease tracked stock for each ordered product.
+    for (const item of items) {
+      const productId = String(item?.id || item?.product?.id || '').trim();
+      if (!productId) continue;
+      const qty = Math.max(1, Math.floor(Number(item?.quantity ?? item?.qty ?? 1)));
+      const { data: prod } = await supabaseAdmin
+        .from('products')
+        .select('stock_qty')
+        .eq('id', productId)
+        .maybeSingle();
+      const current = prod?.stock_qty;
+      if (current === null || current === undefined) continue;
+      const next = Math.max(0, Number(current) - qty);
+      await supabaseAdmin
+        .from('products')
+        .update({ stock_qty: next, in_stock: next > 0 })
+        .eq('id', productId);
+    }
+
     return NextResponse.json({ ok: true, order_ref: orderRef });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Server error';

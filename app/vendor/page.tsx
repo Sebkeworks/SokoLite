@@ -66,6 +66,7 @@ interface CatalogProduct {
   price_kes: number;
   category: string | null;
   in_stock: boolean;
+  stock_qty: number | null;
   short_description: string | null;
   image_url: string | null;
 }
@@ -445,7 +446,7 @@ export default function VendorDashboardPage() {
           .order('created_at', { ascending: false }),
         supabase
           .from('products')
-          .select('id, name, price_kes, category, in_stock, short_description, image_url')
+          .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url')
           .eq('shop_id', targetShop.id)
           .order('sort_order', { ascending: true }),
         supabase
@@ -653,6 +654,28 @@ export default function VendorDashboardPage() {
       .eq('shop_id', shop.id);
   }
 
+  async function handleUpdateStock(product: CatalogProduct, value: string) {
+    if (!shop) return;
+    const trimmed = value.trim();
+    const nextQty = trimmed === '' ? null : Math.max(0, Math.floor(Number(trimmed)));
+    if (trimmed !== '' && !Number.isFinite(Number(trimmed))) return;
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === product.id
+          ? { ...p, stock_qty: nextQty, in_stock: nextQty === 0 ? false : p.in_stock }
+          : p
+      )
+    );
+    await supabase
+      .from('products')
+      .update({
+        stock_qty: nextQty,
+        in_stock: nextQty === 0 ? false : product.in_stock,
+      })
+      .eq('id', product.id)
+      .eq('shop_id', shop.id);
+  }
+
   async function handleGalleryFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -742,7 +765,7 @@ export default function VendorDashboardPage() {
         })
         .eq('id', editingProductId)
         .eq('shop_id', shop.id)
-        .select('id, name, price_kes, category, in_stock, short_description, image_url')
+        .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url')
         .single();
 
       setSavingItem(false);
@@ -777,7 +800,7 @@ export default function VendorDashboardPage() {
         image_url: itemImageUrl.trim() || null,
         in_stock: true,
       })
-      .select('id, name, price_kes, category, in_stock, short_description, image_url')
+      .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url')
       .single();
 
     setSavingItem(false);
@@ -1931,6 +1954,11 @@ export default function VendorDashboardPage() {
 
             {activeTab === 'catalog' ? (
               <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
+                {products.some((p) => p.stock_qty !== null && p.stock_qty !== undefined && p.stock_qty <= 5) && (
+                  <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 18, padding: '12px 16px', color: '#b91c1c', fontSize: 13, fontWeight: 600 }}>
+                    Low stock: {products.filter((p) => p.stock_qty !== null && p.stock_qty !== undefined && p.stock_qty <= 5).map((p) => `${p.name} (${p.stock_qty})`).join(', ')}
+                  </div>
+                )}
                 {products.length === 0 ? (
                   <div
                     style={{
@@ -2023,6 +2051,12 @@ export default function VendorDashboardPage() {
                               KES {Number(product.price_kes).toLocaleString()}
                             </strong>
                           </div>
+                          {product.stock_qty !== null && product.stock_qty !== undefined && (
+                            <div style={{ fontSize: 12, marginTop: 4, color: product.stock_qty <= 5 ? '#b91c1c' : INK_MUTED, fontWeight: product.stock_qty <= 5 ? 700 : 400 }}>
+                              Stock: {product.stock_qty}
+                              {product.stock_qty <= 5 ? ' (low)' : ''}
+                            </div>
+                          )}
                         </div>
 
                         <div
@@ -2083,6 +2117,23 @@ export default function VendorDashboardPage() {
                               }}
                             />
                           </button>
+
+                          <input
+                            type="number"
+                            min={0}
+                            placeholder="Stock"
+                            defaultValue={product.stock_qty === null || product.stock_qty === undefined ? '' : String(product.stock_qty)}
+                            onBlur={(e) => void handleUpdateStock(product, e.target.value)}
+                            style={{
+                              width: 70,
+                              padding: '5px 8px',
+                              borderRadius: 999,
+                              border: `1px solid ${HAIRLINE}`,
+                              fontSize: 12.5,
+                              textAlign: 'center',
+                            }}
+                            aria-label="Stock quantity (blank for unlimited)"
+                          />
 
                           <button
                             type="button"

@@ -535,7 +535,7 @@ export default function ShopCatalogClient({
   );
 
   const addToCart = (product: Product) => {
-    if (!product.in_stock) return;
+    if (!product.in_stock || product.stock_qty === 0) return;
     setCart((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {
@@ -1040,6 +1040,11 @@ export default function ShopCatalogClient({
                       >
                         KES {Number(product.price_kes).toLocaleString()}
                       </div>
+                      {product.stock_qty !== null && product.stock_qty !== undefined && product.stock_qty > 0 && product.stock_qty <= 5 && (
+                        <div style={{ fontSize: 11, color: '#b91c1c', fontWeight: 700, marginTop: 2 }}>
+                          Only {product.stock_qty} left
+                        </div>
+                      )}
 
                       {!isAvailable ? null : cartItem ? (
                         <div

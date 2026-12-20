@@ -65,6 +65,10 @@ export async function POST(req: NextRequest) {
     const fullDetails = String(body.fullDetails || shortDescription).trim();
     const priceKes = Math.round(Number(body.priceKes || 0));
     const inStock = body.inStock !== false;
+    const stockQty =
+      body.stockQty === '' || body.stockQty === null || body.stockQty === undefined
+        ? null
+        : Math.max(0, Math.floor(Number(body.stockQty)));
     const imageUrl = String(body.imageUrl || '').trim() || null;
     const specs = Array.isArray(body.specs)
       ? body.specs.map((s: unknown) => String(s).trim()).filter(Boolean)
@@ -99,7 +103,8 @@ export async function POST(req: NextRequest) {
         specs,
         price_kes: priceKes,
         category,
-        in_stock: inStock,
+        in_stock: stockQty === 0 ? false : inStock,
+        stock_qty: stockQty,
         image_url: imageUrl,
         shop_id: shopId,
       }),
@@ -137,6 +142,14 @@ export async function PATCH(req: NextRequest) {
       updates.shop_id = body.shopId ? String(body.shopId).trim() : null;
     }
     if (typeof body.inStock === 'boolean') updates.in_stock = body.inStock;
+    if ('stockQty' in body) {
+      const stockQty =
+        body.stockQty === '' || body.stockQty === null || body.stockQty === undefined
+          ? null
+          : Math.max(0, Math.floor(Number(body.stockQty)));
+      updates.stock_qty = stockQty;
+      if (stockQty === 0) updates.in_stock = false;
+    }
     if (typeof body.priceKes === 'number' && body.priceKes > 0) {
       updates.price_kes = Math.round(body.priceKes);
     }

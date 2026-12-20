@@ -37,6 +37,7 @@ export interface Product {
   price_kes: number;
   category: string | null;
   in_stock: boolean;
+  stock_qty?: number | null;
   image_url: string | null;
   shop_id: string | null;
 }
