@@ -492,10 +492,7 @@ export default function ShopCatalogClient({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          const shopItems = parsed.filter(
-            (item: CartItem) => !item?.product?.shop_id || item.product.shop_id === shop.id
-          );
-          setCart(shopItems);
+          setCart(parsed);
         }
       }
     } catch {
