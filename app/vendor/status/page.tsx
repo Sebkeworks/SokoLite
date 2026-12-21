@@ -140,6 +140,8 @@ export default function VendorStatusPage() {
   const [newShopPhoto, setNewShopPhoto] = useState<File | null>(null);
   const [newOwnerId, setNewOwnerId] = useState<File | null>(null);
   const [savingCorrection, setSavingCorrection] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
+  const [authToken, setAuthToken] = useState("");
 
   const shopCameraRef = useRef<HTMLInputElement>(null);
   const shopFileRef = useRef<HTMLInputElement>(null);
@@ -167,13 +169,16 @@ export default function VendorStatusPage() {
     return !record.is_verified && (st === "rejected" || missingDocs);
   }
 
+  function buildEditorDefault(record: ShopApplication, owner: boolean): boolean {
+    return owner ? shouldOpenEditorByDefault(record) : false;
+  }
+
   async function loadBySlug(slugParam: string) {
     setSearching(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(
-        `/api/shops/status?slug=${encodeURIComponent(slugParam.trim())}`,
-        { cache: 'no-store' }
+      const res = await fetchStatus(
+        `/api/shops/status?slug=${encodeURIComponent(slugParam.trim())}`
       );
       const data = await res.json();
       if (!res.ok || !data.shop) {
@@ -182,8 +187,9 @@ export default function VendorStatusPage() {
       }
       const typed = data.shop as ShopApplication;
       setShop(typed);
+      setIsOwner(Boolean(data.is_owner));
       populateEditor(typed);
-      setIsEditing(shouldOpenEditorByDefault(typed));
+      setIsEditing(buildEditorDefault(typed, Boolean(data.is_owner)));
     } catch {
       setErrorMsg("Could not load application. Please try again.");
     } finally {
@@ -200,6 +206,41 @@ export default function VendorStatusPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active) setAuthToken(data.session?.access_token || "");
+    });
+    const { data: authSub } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setAuthToken(session?.access_token || "");
+      }
+    );
+    return () => {
+      active = false;
+      authSub.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!shop?.slug) return;
+    void loadBySlug(shop.slug);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authToken]);
+
+  async function getAccessToken(): Promise<string> {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token || "";
+  }
+
+  async function fetchStatus(path: string): Promise<Response> {
+    const token = await getAccessToken();
+    return fetch(path, {
+      cache: "no-store",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+  }
+
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
@@ -215,39 +256,41 @@ export default function VendorStatusPage() {
     setSearching(true);
     try {
       let found: ShopApplication | null = null;
+      let foundIsOwner = false;
 
       if (raw.includes("@")) {
-        const res = await fetch(
-          `/api/shops/status?email=${encodeURIComponent(normalizeEmail(raw))}`,
-          { cache: 'no-store' }
+        const res = await fetchStatus(
+          `/api/shops/status?email=${encodeURIComponent(normalizeEmail(raw))}`
         );
         const json = await res.json();
         found = (json.shop as ShopApplication) || null;
+        foundIsOwner = Boolean(json.is_owner);
       } else {
         const cleanDigits = normalizePhoneDigits(raw);
-        const res = await fetch(
-          `/api/shops/status?phone=${encodeURIComponent(raw)}`,
-          { cache: 'no-store' }
+        const res = await fetchStatus(
+          `/api/shops/status?phone=${encodeURIComponent(raw)}`
         );
         const json = await res.json();
         found = (json.shop as ShopApplication) || null;
+        foundIsOwner = Boolean(json.is_owner);
         if (
           !found &&
           cleanDigits.length >= 9 &&
           raw.toLowerCase() === raw.toLowerCase()
         ) {
           // fallback: try slug directly
-          const res2 = await fetch(
-            `/api/shops/status?slug=${encodeURIComponent(raw)}`,
-            { cache: 'no-store' }
+          const res2 = await fetchStatus(
+            `/api/shops/status?slug=${encodeURIComponent(raw)}`
           );
           const json2 = await res2.json();
           found = (json2.shop as ShopApplication) || null;
+          foundIsOwner = Boolean(json2.is_owner);
         }
       }
 
       if (!found) {
         setShop(null);
+        setIsOwner(false);
         setErrorMsg(
           "No shop application matched that email, phone number, or slug."
         );
@@ -255,8 +298,9 @@ export default function VendorStatusPage() {
       }
 
       setShop(found);
+      setIsOwner(foundIsOwner);
       populateEditor(found);
-      setIsEditing(shouldOpenEditorByDefault(found));
+      setIsEditing(buildEditorDefault(found, foundIsOwner));
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Lookup failed. Try again."
@@ -321,17 +365,22 @@ export default function VendorStatusPage() {
         ownerIdUrl = await uploadVerificationAsset(newOwnerId, "id");
       }
 
-      const previousNote = (shop.admin_notes || "").trim();
-      const updatedNote = previousNote
-        ? `[Seller submitted verification details/updates] Previous note: ${previousNote}`
-        : null;
-
       // Keep active status if already operating without the blue tick; blue tick stays off until verified
       const preserveActive = Boolean(shop.is_active);
 
-      const { error: updateErr } = await supabase
-        .from("shops")
-        .update({
+      const accessToken = await getAccessToken();
+      if (!accessToken) {
+        throw new Error("Sign in as the shop owner to submit verification details.");
+      }
+
+      const res = await fetch("/api/shops/status", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          shop_id: shop.id,
           name: editName.trim(),
           owner_email: cleanEmail,
           phone: cleanPhoneDigits,
@@ -340,35 +389,32 @@ export default function VendorStatusPage() {
           kra_pin: editKraPin.trim().toUpperCase() || null,
           shop_photo_url: shopPhotoUrl,
           owner_id_url: ownerIdUrl,
-          verification_status: "pending",
-          is_verified: false,
-          is_active: preserveActive,
-          admin_notes: updatedNote,
-        })
-        .eq("id", shop.id);
-
-      if (updateErr) {
-        throw new Error(updateErr.message);
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || "Could not save details.");
       }
 
+      const savedShop = (json.shop || null) as Partial<ShopApplication> | null;
       setShop({
         ...shop,
-        name: editName.trim(),
-        owner_email: cleanEmail,
-        phone: cleanPhoneDigits,
-        pickup_location: editLocation.trim(),
-        business_reg_no: editRegNo.trim() || null,
-        kra_pin: editKraPin.trim().toUpperCase() || null,
-        shop_photo_url: shopPhotoUrl,
-        owner_id_url: ownerIdUrl,
-        verification_status: "pending",
-        is_verified: false,
-        is_active: preserveActive,
-        admin_notes: updatedNote,
+        ...(savedShop || {}),
+        name: savedShop?.name || editName.trim(),
+        owner_email: savedShop?.owner_email ?? cleanEmail,
+        phone: savedShop?.phone ?? cleanPhoneDigits,
+        pickup_location: savedShop?.pickup_location ?? editLocation.trim(),
+        business_reg_no: savedShop?.business_reg_no ?? (editRegNo.trim() || null),
+        kra_pin: savedShop?.kra_pin ?? (editKraPin.trim().toUpperCase() || null),
+        shop_photo_url: savedShop?.shop_photo_url ?? shopPhotoUrl,
+        owner_id_url: savedShop?.owner_id_url ?? ownerIdUrl,
+        verification_status: savedShop?.verification_status ?? "pending",
+        is_verified: savedShop?.is_verified ?? false,
       });
 
       setNewShopPhoto(null);
       setNewOwnerId(null);
+      setIsOwner(true);
       setIsEditing(false);
       setSuccessMsg(
         preserveActive
@@ -730,7 +776,7 @@ export default function VendorStatusPage() {
                 </a>
               )}
 
-              {!hasVerifiedTick && (
+              {!hasVerifiedTick && isOwner && (
                 <button
                   type="button"
                   onClick={() => setIsEditing((prev) => !prev)}
@@ -750,10 +796,27 @@ export default function VendorStatusPage() {
                     : "✎ Upload Verification Details & Documents"}
                 </button>
               )}
+
+              {!hasVerifiedTick && !isOwner && (
+                <a
+                  href="/vendor/login"
+                  style={{
+                    backgroundColor: "#0f172a",
+                    color: "#ffffff",
+                    textDecoration: "none",
+                    borderRadius: 999,
+                    padding: "9px 16px",
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  Sign in as shop owner to edit details →
+                </a>
+              )}
             </div>
 
             {/* Verification Upload & Correction Form (shown whenever not yet verified) */}
-            {isEditing && !hasVerifiedTick && (
+            {isEditing && !hasVerifiedTick && isOwner && (
               <form
                 onSubmit={handleResubmitCorrection}
                 style={{

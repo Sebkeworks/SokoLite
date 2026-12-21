@@ -29,6 +29,17 @@ export interface Shop {
   phone: string;
   pickup_location: string;
   commission_percent?: number;
+  payment_mode?: 'platform' | 'own' | string | null;
+  mpesa_settlement?: string | null;
+  payment_instructions?: string | null;
+  whatsapp_phone?: string | null;
+  delivery_fee_kes?: number | null;
+}
+
+export function shopUsesOwnPayment(
+  shop?: { payment_mode?: string | null } | null
+): boolean {
+  return String(shop?.payment_mode || 'platform').toLowerCase() === 'own';
 }
 
 export interface Product {

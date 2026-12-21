@@ -67,10 +67,15 @@ export async function POST(req: NextRequest) {
     if (order.shop_id) {
       const { data: shop } = await supabaseAdmin
         .from('shops')
-        .select('owner_user_id')
+        .select('owner_id, owner_user_id')
         .eq('id', order.shop_id)
         .maybeSingle();
-      if (shop?.owner_user_id && shop.owner_user_id !== userData.user.id) {
+      const isOwner = Boolean(
+        shop &&
+          (shop.owner_id === userData.user.id ||
+            shop.owner_user_id === userData.user.id)
+      );
+      if (!isOwner) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
     }

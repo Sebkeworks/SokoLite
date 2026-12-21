@@ -53,7 +53,7 @@ export default function VendorLoginPage() {
       const { data: ownedShop, error: shopError } = await supabase
         .from('shops')
         .select('id, slug, name, is_active')
-        .eq('owner_id', data.user.id)
+        .or(`owner_id.eq.${data.user.id},owner_user_id.eq.${data.user.id}`)
         .limit(1)
         .maybeSingle();
 
@@ -77,24 +77,32 @@ export default function VendorLoginPage() {
           return;
         }
 
-        const baseSlug =
-          pendingShopName
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/(^-|-$)/g, '') || 'shop';
-        const uniqueSlug = `${baseSlug}-${data.user.id.replace(/-/g, '').slice(0, 6)}`;
+        let accessToken = data.session?.access_token || '';
+        if (!accessToken) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          accessToken = sessionData.session?.access_token || '';
+        }
+        if (!accessToken) {
+          await supabase.auth.signOut();
+          setLoading(false);
+          setError('Could not finish setting up your shop. Please try again.');
+          return;
+        }
 
-        const { error: createErr } = await supabase.from('shops').insert({
-          owner_id: data.user.id,
-          slug: uniqueSlug,
-          name: pendingShopName,
-          phone: String(meta.phone || '').trim(),
-          pickup_location: String(meta.pickup_location || 'Nairobi CBD').trim(),
-          commission_percent: 4.0,
-          is_active: true,
+        const createRes = await fetch('/api/vendor/shop', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            name: pendingShopName,
+            phone: String(meta.phone || '').trim(),
+            pickup_location: String(meta.pickup_location || 'Nairobi CBD').trim(),
+          }),
         });
 
-        if (createErr) {
+        if (!createRes.ok) {
           await supabase.auth.signOut();
           setLoading(false);
           setError('Could not finish setting up your shop. Please try again.');

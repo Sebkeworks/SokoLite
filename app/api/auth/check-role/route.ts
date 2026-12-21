@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     const { data: ownedShop } = await sb
       .from('shops')
       .select('id')
-      .eq('owner_id', matchedUser.id)
+      .or(`owner_id.eq.${matchedUser.id},owner_user_id.eq.${matchedUser.id}`)
       .limit(1)
       .maybeSingle();
 

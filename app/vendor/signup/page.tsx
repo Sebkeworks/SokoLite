@@ -289,45 +289,38 @@ export default function VendorSignupPage() {
       }
 
       const isLiveWithoutTick = signupMode === "live_without_tick";
-      const slug = slugifyShopName(name);
-      const payload = {
-        name: name.trim(),
-        slug,
-        owner_email: cleanEmail,
-        email_verified: true,
-        phone: cleanPhoneDigits,
-        phone_verified: false,
-        pickup_location: pickupLocation.trim(),
-        business_reg_no: businessRegNo.trim() || null,
-        kra_pin: kraPin.trim().toUpperCase() || null,
-        shop_photo_url: shopPhotoUrl,
-        owner_id_url: ownerIdUrl,
-        verification_status: isLiveWithoutTick
-          ? "unverified_active"
-          : "pending",
-        is_verified: false,
-        is_active: isLiveWithoutTick,
-        plan_type: "trial",
-        commission_percent: 5,
-        monthly_fee_kes: 750,
-      };
-
-      const { error } = await supabase.from("shops").insert(payload);
-      if (error) {
-        if (error.code === "23505") {
-          setErrorMsg(
-            "That email or phone number is already in use and cannot register again."
-          );
-        } else {
-          setErrorMsg("Could not submit application: " + error.message);
-        }
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token || "";
+      const res = await fetch("/api/shops/apply", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          name: name.trim(),
+          owner_email: cleanEmail,
+          phone: cleanPhoneDigits,
+          pickup_location: pickupLocation.trim(),
+          business_reg_no: businessRegNo.trim() || null,
+          kra_pin: kraPin.trim().toUpperCase() || null,
+          shop_photo_url: shopPhotoUrl,
+          owner_id_url: ownerIdUrl,
+          mode: signupMode,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(
+          json.error || "Could not submit application. Please try again."
+        );
         setSubmitting(false);
         return;
       }
 
       setSubmittedShop({
         name: name.trim(),
-        slug,
+        slug: String(json?.shop?.slug || ""),
         liveWithoutTick: isLiveWithoutTick,
       });
     } catch (err) {

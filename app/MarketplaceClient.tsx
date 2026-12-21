@@ -566,7 +566,7 @@ export default function MarketplaceClient({
         const { data: sellerShopRow } = await supabase
           .from('shops')
           .select('id, slug, name, phone, pickup_location, commission_percent, is_active, is_verified, verification_status, owner_id, owner_user_id')
-          .eq('owner_id', user.id)
+          .or(`owner_id.eq.${user.id},owner_user_id.eq.${user.id}`)
           .order('created_at', { ascending: true })
           .limit(1)
           .maybeSingle();
@@ -749,7 +749,7 @@ export default function MarketplaceClient({
           const { data: sellerShopRow } = await supabase
             .from('shops')
             .select('id, name')
-            .eq('owner_id', data.user.id)
+            .or(`owner_id.eq.${data.user.id},owner_user_id.eq.${data.user.id}`)
             .limit(1)
             .maybeSingle();
 
@@ -1071,7 +1071,7 @@ export default function MarketplaceClient({
         const { data } = await supabase
           .from('shops')
           .select('id, slug, name, phone, pickup_location, commission_percent, is_active, is_verified, verification_status, owner_id, owner_user_id')
-          .eq('owner_id', user.id)
+          .or(`owner_id.eq.${user.id},owner_user_id.eq.${user.id}`)
           .order('created_at', { ascending: true })
           .limit(1)
           .maybeSingle();

@@ -93,11 +93,15 @@ export async function POST(req: NextRequest) {
 
       const { data: shopRow } = await admin
         .from('shops')
-        .select('id, owner_id, is_active')
+        .select('id, owner_id, owner_user_id, is_active')
         .eq('id', shortRow.shop_id)
         .single();
 
-      if (!shopRow || shopRow.owner_id !== user.id || shopRow.is_active === false) {
+      const isShopOwner = Boolean(
+        shopRow &&
+          (shopRow.owner_id === user.id || shopRow.owner_user_id === user.id)
+      );
+      if (!isShopOwner || shopRow?.is_active === false) {
         return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
       }
     }

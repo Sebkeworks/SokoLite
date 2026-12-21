@@ -29,6 +29,8 @@ interface ShopProfile {
   owner_id?: string | null;
   commission_percent?: number;
   mpesa_settlement?: string | null;
+  payment_mode?: string | null;
+  payment_instructions?: string | null;
   is_active?: boolean | null;
   is_verified?: boolean | null;
   verification_status?: string | null;
@@ -60,6 +62,54 @@ interface VendorOrder {
   created_at: string;
 }
 
+interface PayoutAccountInfo {
+  method: 'mpesa' | 'bank';
+  account_number: string;
+  account_name: string | null;
+  bank_code: string | null;
+  bank_name: string | null;
+}
+
+interface PayoutBankOption {
+  bank_name: string;
+  bank_code: string;
+}
+
+interface VendorPaymentItem {
+  order_ref: string;
+  created_at: string;
+  status: string | null;
+  payment_method: string | null;
+  total_kes: number;
+  platform_fee_kes: number;
+  net_kes: number;
+}
+
+interface VendorWithdrawalItem {
+  id: string;
+  amount_kes: number;
+  method: 'mpesa' | 'bank';
+  account_number: string;
+  account_name: string | null;
+  status: string;
+  provider_reference: string | null;
+  failure_reason: string | null;
+  created_at: string;
+  processed_at: string | null;
+}
+
+interface PayoutPageData {
+  payouts_enabled: boolean;
+  summary: {
+    total_earned_kes: number;
+    total_withdrawn_kes: number;
+    pending_withdrawals_kes: number;
+    available_kes: number;
+  };
+  payments: VendorPaymentItem[];
+  withdrawals: VendorWithdrawalItem[];
+}
+
 interface CatalogProduct {
   id: string;
   name: string;
@@ -84,7 +134,7 @@ interface ProductShort {
   created_at: string;
 }
 
-type VendorTab = 'orders' | 'catalog' | 'shorts' | 'settings';
+type VendorTab = 'orders' | 'payments' | 'catalog' | 'shorts' | 'settings';
 
 function MenuLinesIcon({ open }: { open: boolean }) {
   return (
@@ -187,6 +237,30 @@ function getNextStepAction(status: string): { nextStatus: string; label: string 
     return { nextStatus: 'delivered', label: 'Mark Delivered' };
   }
   return null;
+}
+
+function paymentMethodLabel(method: string | null | undefined): string {
+  if (!method) return 'mpesa';
+  if (method === 'shop_own') return 'shop payment (buyer pays shop directly)';
+  if (method === 'whatsapp') return 'WhatsApp order';
+  return method;
+}
+
+function withdrawalStatusMeta(status: string): { label: string; bg: string; color: string } {
+  if (status === 'paid') return { label: 'Paid', bg: '#ecfdf5', color: SIGNAL };
+  if (status === 'failed') return { label: 'Failed', bg: '#fef2f2', color: '#dc2626' };
+  if (status === 'processing') {
+    return { label: 'Processing', bg: '#fffbeb', color: '#b45309' };
+  }
+  return { label: 'Pending', bg: '#eef2ff', color: '#3730a3' };
+}
+
+function maskPayoutAccount(method: string, accountNumber: string): string {
+  const value = String(accountNumber || '');
+  if (method === 'mpesa') {
+    return value.length >= 6 ? `${value.slice(0, 6)}***${value.slice(-2)}` : value;
+  }
+  return value.length > 4 ? `****${value.slice(-4)}` : value;
 }
 
 function VerifiedBadge({ size = 16 }: { size?: number }) {
@@ -375,16 +449,36 @@ export default function VendorDashboardPage() {
   const [copiedShortId, setCopiedShortId] = useState<string | null>(null);
 
   const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
+  const [orderStatusError, setOrderStatusError] = useState<string | null>(null);
 
   const [shopName, setShopName] = useState('');
   const [shopPhone, setShopPhone] = useState('');
   const [pickupLocation, setPickupLocation] = useState('');
   const [mpesaSettlement, setMpesaSettlement] = useState('');
+  const [paymentMode, setPaymentMode] = useState<'platform' | 'own'>('platform');
+  const [paymentInstructions, setPaymentInstructions] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  const [payoutData, setPayoutData] = useState<PayoutPageData | null>(null);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentsError, setPaymentsError] = useState<string | null>(null);
+  const [paymentsMessage, setPaymentsMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [payoutAccount, setPayoutAccount] = useState<PayoutAccountInfo | null>(null);
+  const [payoutBanks, setPayoutBanks] = useState<PayoutBankOption[]>([]);
+  const [payoutMethod, setPayoutMethod] = useState<'mpesa' | 'bank'>('mpesa');
+  const [payoutNumber, setPayoutNumber] = useState('');
+  const [payoutName, setPayoutName] = useState('');
+  const [payoutBankCode, setPayoutBankCode] = useState('');
+  const [savingPayoutAccount, setSavingPayoutAccount] = useState(false);
+  const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isProductFormOpen, setIsProductFormOpen] = useState(false);
@@ -436,6 +530,8 @@ export default function VendorDashboardPage() {
     setShopPhone(targetShop.phone || '');
     setPickupLocation(targetShop.pickup_location || '');
     setMpesaSettlement(targetShop.mpesa_settlement || targetShop.phone || '');
+    setPaymentMode(targetShop.payment_mode === 'own' ? 'own' : 'platform');
+    setPaymentInstructions(targetShop.payment_instructions || '');
 
     const [{ data: orderRows }, { data: productRows }, { data: shortRows }] =
       await Promise.all([
@@ -486,8 +582,8 @@ export default function VendorDashboardPage() {
 
       const { data: ownedShops } = await supabase
         .from('shops')
-        .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, is_active, is_verified, verification_status')
-        .eq('owner_id', user.id)
+        .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, payment_mode, payment_instructions, is_active, is_verified, verification_status')
+        .or(`owner_id.eq.${user.id},owner_user_id.eq.${user.id}`)
         .order('created_at', { ascending: true })
         .limit(1);
 
@@ -524,6 +620,12 @@ export default function VendorDashboardPage() {
   }, [shop, activeTab]);
 
   useEffect(() => {
+    if (!shop || activeTab !== 'payments') return;
+    void loadPaymentsData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shop?.id, activeTab]);
+
+  useEffect(() => {
     void loadVendorWorkspace();
 
     if (typeof window !== 'undefined') {
@@ -535,6 +637,8 @@ export default function VendorDashboardPage() {
         setActiveTab('orders');
       } else if (tabParam === 'shorts') {
         setActiveTab('shorts');
+      } else if (tabParam === 'payments') {
+        setActiveTab('payments');
       }
     }
   }, []);
@@ -547,16 +651,55 @@ export default function VendorDashboardPage() {
   };
 
   async function handleOrderStatusChange(orderId: string, nextStatus: string) {
+    const previousStatus = orders.find((o) => o.id === orderId)?.status;
+    setOrderStatusError(null);
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
     );
-    await supabase.from('orders').update({ status: nextStatus }).eq('id', orderId);
+
+    try {
+      const token = await getVendorAccessToken();
+      if (!token) {
+        throw new Error('Sign in again to update orders.');
+      }
+      const res = await fetch('/api/vendor/orders/status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ order_id: orderId, status: nextStatus }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (previousStatus) {
+          setOrders((prev) =>
+            prev.map((o) =>
+              o.id === orderId ? { ...o, status: previousStatus } : o
+            )
+          );
+        }
+        setOrderStatusError(json.error || 'Could not update this order.');
+        return;
+      }
+    } catch (err) {
+      if (previousStatus) {
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === orderId ? { ...o, status: previousStatus } : o
+          )
+        );
+      }
+      setOrderStatusError(
+        err instanceof Error ? err.message : 'Could not update this order.'
+      );
+      return;
+    }
 
     if (['paid', 'dispatched', 'delivered'].includes(nextStatus)) {
       const order = orders.find((o) => o.id === orderId);
       if (order?.order_ref) {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const token = sessionData.session?.access_token;
+        const token = await getVendorAccessToken();
         if (token) {
           void fetch('/api/orders/notify-status', {
             method: 'POST',
@@ -568,6 +711,161 @@ export default function VendorDashboardPage() {
           }).catch(() => {});
         }
       }
+    }
+  }
+
+  async function getVendorAccessToken(): Promise<string | null> {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token || null;
+  }
+
+  async function loadPaymentsData() {
+    setPaymentsLoading(true);
+    setPaymentsError(null);
+    try {
+      const token = await getVendorAccessToken();
+      if (!token) {
+        setPaymentsError('Sign in again to view your payments.');
+        return;
+      }
+      const headers = { Authorization: `Bearer ${token}` };
+      const [payoutRes, accountRes] = await Promise.all([
+        fetch('/api/vendor/payouts', { headers, cache: 'no-store' }),
+        fetch('/api/vendor/payout-account', { headers, cache: 'no-store' }),
+      ]);
+      const payoutJson = await payoutRes.json().catch(() => ({}));
+      const accountJson = await accountRes.json().catch(() => ({}));
+      if (!payoutRes.ok) {
+        setPaymentsError(payoutJson.error || 'Could not load payments.');
+        return;
+      }
+      setPayoutData(payoutJson as PayoutPageData);
+      if (accountRes.ok) {
+        setPayoutBanks(Array.isArray(accountJson.banks) ? accountJson.banks : []);
+        const account = (accountJson.account || null) as PayoutAccountInfo | null;
+        setPayoutAccount(account);
+        setPayoutMethod(account?.method === 'bank' ? 'bank' : 'mpesa');
+        setPayoutNumber(account?.account_number || '');
+        setPayoutName(account?.account_name || '');
+        setPayoutBankCode(account?.bank_code || '');
+      }
+    } catch {
+      setPaymentsError('Could not load payments right now.');
+    } finally {
+      setPaymentsLoading(false);
+    }
+  }
+
+  function choosePayoutMethod(nextMethod: 'mpesa' | 'bank') {
+    setPayoutMethod(nextMethod);
+    setPayoutNumber(
+      payoutAccount?.method === nextMethod ? payoutAccount.account_number : ''
+    );
+    setPayoutName(
+      payoutAccount?.method === nextMethod ? payoutAccount.account_name || '' : ''
+    );
+    setPayoutBankCode(
+      nextMethod === 'bank' ? payoutAccount?.bank_code || '' : ''
+    );
+  }
+
+  async function handleSavePayoutAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setPaymentsMessage(null);
+    setSavingPayoutAccount(true);
+    try {
+      const token = await getVendorAccessToken();
+      if (!token) {
+        setPaymentsMessage({
+          type: 'error',
+          text: 'Sign in again to save your payout account.',
+        });
+        return;
+      }
+      const res = await fetch('/api/vendor/payout-account', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          method: payoutMethod,
+          account_number: payoutNumber.trim(),
+          account_name: payoutName.trim(),
+          bank_code: payoutMethod === 'bank' ? payoutBankCode : null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPaymentsMessage({
+          type: 'error',
+          text: json.error || 'Could not save payout account.',
+        });
+        return;
+      }
+      const saved = (json.account || null) as PayoutAccountInfo | null;
+      setPayoutAccount(saved);
+      setPayoutMethod(saved?.method === 'bank' ? 'bank' : 'mpesa');
+      setPayoutNumber(saved?.account_number || '');
+      setPayoutName(saved?.account_name || '');
+      setPayoutBankCode(saved?.bank_code || '');
+      setPaymentsMessage({ type: 'success', text: 'Payout account saved.' });
+      await loadPaymentsData();
+    } catch {
+      setPaymentsMessage({
+        type: 'error',
+        text: 'Could not save payout account right now.',
+      });
+    } finally {
+      setSavingPayoutAccount(false);
+    }
+  }
+
+  async function handleWithdraw(e: React.FormEvent) {
+    e.preventDefault();
+    setPaymentsMessage(null);
+    const amount = Math.floor(Number(withdrawAmount));
+    if (!Number.isFinite(amount) || amount < 1) {
+      setPaymentsMessage({ type: 'error', text: 'Enter an amount to withdraw.' });
+      return;
+    }
+    setWithdrawing(true);
+    try {
+      const token = await getVendorAccessToken();
+      if (!token) {
+        setPaymentsMessage({ type: 'error', text: 'Sign in again to withdraw.' });
+        return;
+      }
+      const res = await fetch('/api/vendor/payouts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ amount_kes: amount }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPaymentsMessage({
+          type: 'error',
+          text: json.error || 'Could not start the withdrawal.',
+        });
+        await loadPaymentsData();
+        return;
+      }
+      setWithdrawAmount('');
+      setPaymentsMessage({
+        type: 'success',
+        text: json.message || 'Withdrawal started.',
+      });
+      await loadPaymentsData();
+    } catch {
+      setPaymentsMessage({
+        type: 'error',
+        text: 'Could not start the withdrawal right now.',
+      });
+    } finally {
+      setWithdrawing(false);
     }
   }
 
@@ -586,57 +884,63 @@ export default function VendorDashboardPage() {
       return;
     }
 
+    if (
+      paymentMode === 'own' &&
+      !mpesaSettlement.trim() &&
+      !paymentInstructions.trim()
+    ) {
+      setSettingsMessage({
+        type: 'error',
+        text: 'Add your M-Pesa number, till, paybill or payment instructions so buyers know how to pay you.',
+      });
+      return;
+    }
+
     setSavingSettings(true);
     setSettingsMessage(null);
 
     try {
-      const baseFields: Record<string, unknown> = {
-        name: shopName.trim(),
-        phone: shopPhone.trim(),
-        pickup_location: pickupLocation.trim(),
-      };
-
-      const fullPayload: Record<string, unknown> = {
-        ...baseFields,
-        mpesa_settlement: mpesaSettlement.trim(),
-        updated_at: new Date().toISOString(),
-      };
-
-      let { data: updatedRows, error } = await supabase
-        .from('shops')
-        .update(fullPayload)
-        .eq('id', shop.id)
-        .eq('owner_id', currentUserId)
-        .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, is_active, is_verified, verification_status');
-
-      if (error && /column .* does not exist/i.test(error.message)) {
-        const retry = await supabase
-          .from('shops')
-          .update(baseFields)
-          .eq('id', shop.id)
-          .eq('owner_id', currentUserId)
-          .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, is_active, is_verified, verification_status');
-        updatedRows = retry.data;
-        error = retry.error;
-      }
-
-      if (error) {
+      const token = await getVendorAccessToken();
+      if (!token) {
         setSettingsMessage({
           type: 'error',
-          text: `Save failed: ${error.message}`,
+          text: 'Sign in again to save shop settings.',
         });
         return;
       }
 
-      if (!updatedRows || updatedRows.length === 0) {
+      const res = await fetch('/api/vendor/shop', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: shopName.trim(),
+          phone: shopPhone.trim(),
+          pickup_location: pickupLocation.trim(),
+          mpesa_settlement: mpesaSettlement.trim(),
+          payment_mode: paymentMode,
+          payment_instructions: paymentInstructions.trim() || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSettingsMessage({
+          type: 'error',
+          text: `Save failed: ${json.error || 'Could not update shop settings.'}`,
+        });
+        return;
+      }
+
+      const savedShop = (json.shop || null) as ShopProfile | null;
+      if (!savedShop) {
         setSettingsMessage({
           type: 'error',
           text: 'Could not update shop settings.',
         });
         return;
       }
-
-      const savedShop = updatedRows[0] as ShopProfile;
       setShop(savedShop);
       setShopName(savedShop.name || shopName.trim());
       setShopPhone(savedShop.phone || shopPhone.trim());
@@ -644,10 +948,16 @@ export default function VendorDashboardPage() {
       if (savedShop.mpesa_settlement !== undefined) {
         setMpesaSettlement(savedShop.mpesa_settlement || '');
       }
+      if (savedShop.payment_mode !== undefined) {
+        setPaymentMode(savedShop.payment_mode === 'own' ? 'own' : 'platform');
+      }
+      if (savedShop.payment_instructions !== undefined) {
+        setPaymentInstructions(savedShop.payment_instructions || '');
+      }
 
       setSettingsMessage({
         type: 'success',
-        text: 'All changes saved! Your storefront & M-Pesa details are updated.',
+        text: 'All changes saved! Your storefront & payment details are updated.',
       });
     } catch {
       setSettingsMessage({
@@ -1071,6 +1381,8 @@ export default function VendorDashboardPage() {
     .replace(/\s*\(demo counter\)\s*/i, '')
     .trim();
   const commissionPct = Number(shop?.commission_percent ?? 4);
+  const payoutSummary = payoutData?.summary;
+  const minWithdrawKes = payoutAccount?.method === 'bank' ? 100 : 10;
   const inStockCount = products.filter((p) => p.in_stock).length;
   const isShopVerified = hasShopBlueTick(shop);
   const badgeMeta = getVerificationBadgeMeta(shop);
@@ -1078,6 +1390,7 @@ export default function VendorDashboardPage() {
 
   const tabMeta: Record<VendorTab, { label: string; count?: number }> = {
     orders: { label: 'Orders', count: orders.length },
+    payments: { label: 'Payments' },
     catalog: { label: 'Catalog', count: products.length },
     shorts: { label: 'Shorts', count: shorts.length },
     settings: { label: 'Settings' },
@@ -1186,7 +1499,7 @@ export default function VendorDashboardPage() {
                       gap: 3,
                     }}
                   >
-                    {(['orders', 'catalog', 'shorts', 'settings'] as VendorTab[]).map(
+                    {(['orders', 'payments', 'catalog', 'shorts', 'settings'] as VendorTab[]).map(
                       (tab) => {
                         const active = activeTab === tab;
                         const meta = tabMeta[tab];
@@ -1424,7 +1737,7 @@ export default function VendorDashboardPage() {
           </div>
         ) : (
           <>
-            {activeTab !== 'settings' && (
+            {activeTab !== 'settings' && activeTab !== 'payments' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                 <button
                   type="button"
@@ -2345,6 +2658,782 @@ export default function VendorDashboardPage() {
                   })
                 )}
               </div>
+            ) : activeTab === 'payments' ? (
+              <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
+                <div
+                  style={{
+                    background: INK,
+                    color: SURFACE,
+                    borderRadius: 24,
+                    padding: '18px 20px',
+                    boxShadow: SHADOW,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      letterSpacing: '0.09em',
+                      textTransform: 'uppercase',
+                      color: AMBER,
+                      marginBottom: 4,
+                    }}
+                  >
+                    PAYMENTS &amp; WITHDRAWALS
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: HEAD,
+                      fontSize: 18,
+                      fontWeight: 700,
+                      color: SURFACE,
+                    }}
+                  >
+                    Your SokoLite balance
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#cbd5e1', marginTop: 3 }}>
+                    Paid orders through SokoLite, minus platform commission.
+                  </div>
+                </div>
+
+                {paymentsError && (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      background: '#fef2f2',
+                      color: '#b91c1c',
+                      border: '1px solid #fecaca',
+                    }}
+                  >
+                    {paymentsError}
+                  </div>
+                )}
+
+                {paymentsMessage && (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      background:
+                        paymentsMessage.type === 'success' ? '#ecfdf5' : '#fef2f2',
+                      color:
+                        paymentsMessage.type === 'success' ? SIGNAL : '#b91c1c',
+                      border: `1px solid ${
+                        paymentsMessage.type === 'success' ? SIGNAL : '#fecaca'
+                      }`,
+                    }}
+                  >
+                    {paymentsMessage.text}
+                  </div>
+                )}
+
+                {payoutData && !payoutData.payouts_enabled && (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      background: '#fffbeb',
+                      color: '#b45309',
+                      border: '1px solid #fde68a',
+                    }}
+                  >
+                    Withdrawals need the IntaSend secret key on the server. Add
+                    INTASEND_SECRET_KEY in Vercel.
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 10,
+                  }}
+                >
+                  {[
+                    {
+                      label: 'Available to withdraw',
+                      value: payoutSummary?.available_kes ?? 0,
+                      strong: true,
+                    },
+                    {
+                      label: 'Total earned',
+                      value: payoutSummary?.total_earned_kes ?? 0,
+                      strong: false,
+                    },
+                    {
+                      label: 'Withdrawn',
+                      value: payoutSummary?.total_withdrawn_kes ?? 0,
+                      strong: false,
+                    },
+                    {
+                      label: 'Being processed',
+                      value: payoutSummary?.pending_withdrawals_kes ?? 0,
+                      strong: false,
+                    },
+                  ].map((card) => (
+                    <div
+                      key={card.label}
+                      style={{
+                        background: card.strong ? '#ecfdf5' : SURFACE,
+                        border: `1px solid ${card.strong ? SIGNAL : HAIRLINE}`,
+                        borderRadius: 18,
+                        padding: '13px 14px',
+                        boxShadow: SHADOW,
+                        minWidth: 0,
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          color: card.strong ? SIGNAL : INK_MUTED,
+                          letterSpacing: '0.03em',
+                          textTransform: 'uppercase',
+                        }}
+                      >
+                        {card.label}
+                      </div>
+                      <div
+                        style={{
+                          fontFamily: HEAD,
+                          fontSize: 20,
+                          fontWeight: 800,
+                          color: card.strong ? SIGNAL : INK,
+                          marginTop: 3,
+                        }}
+                      >
+                        KES {Number(card.value || 0).toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <section
+                  style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 24,
+                    boxShadow: SHADOW,
+                    padding: 18,
+                    display: 'grid',
+                    gap: 12,
+                    minWidth: 0,
+                  }}
+                >
+                  <div>
+                    <h2
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 19,
+                        fontWeight: 700,
+                        margin: 0,
+                        color: INK,
+                      }}
+                    >
+                      Payout account
+                    </h2>
+                    <p style={{ margin: '4px 0 0', fontSize: 13, color: INK_MUTED }}>
+                      SokoLite sends your withdrawals here. Use a number or bank account in
+                      your own name.
+                    </p>
+                  </div>
+
+                  {payoutAccount && (
+                    <div
+                      style={{
+                        background: PAPER,
+                        border: `1px solid ${HAIRLINE}`,
+                        borderRadius: 14,
+                        padding: '10px 14px',
+                        fontSize: 12.5,
+                        color: INK_MUTED,
+                      }}
+                    >
+                      Current account:{' '}
+                      <strong style={{ color: INK }}>
+                        {payoutAccount.method === 'bank'
+                          ? `${payoutAccount.bank_name || 'Bank'} ${maskPayoutAccount(
+                              'bank',
+                              payoutAccount.account_number
+                            )}${
+                              payoutAccount.account_name
+                                ? ` (${payoutAccount.account_name})`
+                                : ''
+                            }`
+                          : `M-Pesa ${maskPayoutAccount(
+                              'mpesa',
+                              payoutAccount.account_number
+                            )}${
+                              payoutAccount.account_name
+                                ? ` (${payoutAccount.account_name})`
+                                : ''
+                            }`}
+                      </strong>
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={handleSavePayoutAccount}
+                    style={{ display: 'grid', gap: 12, minWidth: 0 }}
+                  >
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>
+                        Send my money to
+                      </span>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 1fr',
+                          gap: 8,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => choosePayoutMethod('mpesa')}
+                          style={{
+                            padding: '11px 12px',
+                            borderRadius: 14,
+                            border:
+                              payoutMethod === 'mpesa'
+                                ? `1.5px solid ${SIGNAL}`
+                                : `1px solid ${HAIRLINE}`,
+                            background: payoutMethod === 'mpesa' ? '#ecfdf5' : SURFACE,
+                            color: INK,
+                            fontSize: 13.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          M-Pesa number
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => choosePayoutMethod('bank')}
+                          style={{
+                            padding: '11px 12px',
+                            borderRadius: 14,
+                            border:
+                              payoutMethod === 'bank'
+                                ? `1.5px solid ${SIGNAL}`
+                                : `1px solid ${HAIRLINE}`,
+                            background: payoutMethod === 'bank' ? '#ecfdf5' : SURFACE,
+                            color: INK,
+                            fontSize: 13.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Bank account
+                        </button>
+                      </div>
+                    </div>
+
+                    {payoutMethod === 'mpesa' ? (
+                      <label
+                        style={{
+                          display: 'grid',
+                          gap: 5,
+                          fontSize: 13,
+                          fontWeight: 700,
+                          minWidth: 0,
+                        }}
+                      >
+                        <span>M-Pesa number</span>
+                        <input
+                          type="tel"
+                          required
+                          inputMode="tel"
+                          placeholder="e.g. 0712345678"
+                          value={payoutNumber}
+                          onChange={(e) => setPayoutNumber(e.target.value)}
+                          style={fieldStyle}
+                        />
+                      </label>
+                    ) : (
+                      <>
+                        <label
+                          style={{
+                            display: 'grid',
+                            gap: 5,
+                            fontSize: 13,
+                            fontWeight: 700,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span>Bank</span>
+                          <select
+                            required
+                            value={payoutBankCode}
+                            onChange={(e) => setPayoutBankCode(e.target.value)}
+                            style={fieldStyle}
+                          >
+                            <option value="">
+                              {payoutBanks.length === 0
+                                ? 'Loading banks...'
+                                : 'Choose your bank'}
+                            </option>
+                            {payoutBanks.map((bank) => (
+                              <option key={bank.bank_code} value={bank.bank_code}>
+                                {bank.bank_name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label
+                          style={{
+                            display: 'grid',
+                            gap: 5,
+                            fontSize: 13,
+                            fontWeight: 700,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span>Bank account number</span>
+                          <input
+                            type="text"
+                            required
+                            inputMode="numeric"
+                            value={payoutNumber}
+                            onChange={(e) => setPayoutNumber(e.target.value)}
+                            style={fieldStyle}
+                          />
+                        </label>
+                      </>
+                    )}
+
+                    <label
+                      style={{
+                        display: 'grid',
+                        gap: 5,
+                        fontSize: 13,
+                        fontWeight: 700,
+                        minWidth: 0,
+                      }}
+                    >
+                      <span>
+                        {payoutMethod === 'bank'
+                          ? 'Account holder name'
+                          : 'Account name (optional)'}
+                      </span>
+                      <input
+                        type="text"
+                        required={payoutMethod === 'bank'}
+                        value={payoutName}
+                        onChange={(e) => setPayoutName(e.target.value)}
+                        style={fieldStyle}
+                      />
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={savingPayoutAccount}
+                      style={{
+                        background: SIGNAL,
+                        color: SURFACE,
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '13px 20px',
+                        fontSize: 14.5,
+                        fontWeight: 700,
+                        cursor: savingPayoutAccount ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {savingPayoutAccount ? 'Saving...' : 'Save Payout Account'}
+                    </button>
+                  </form>
+                </section>
+
+                <section
+                  style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 24,
+                    boxShadow: SHADOW,
+                    padding: 18,
+                    display: 'grid',
+                    gap: 12,
+                    minWidth: 0,
+                  }}
+                >
+                  <div>
+                    <h2
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 19,
+                        fontWeight: 700,
+                        margin: 0,
+                        color: INK,
+                      }}
+                    >
+                      Withdraw money
+                    </h2>
+                    <p style={{ margin: '4px 0 0', fontSize: 13, color: INK_MUTED }}>
+                      Withdraw any time. Minimum KES {minWithdrawKes} for{' '}
+                      {payoutAccount?.method === 'bank' ? 'bank transfers' : 'M-Pesa'}.
+                    </p>
+                  </div>
+
+                  {!payoutAccount ? (
+                    <div
+                      style={{
+                        background: PAPER,
+                        border: `1px solid ${HAIRLINE}`,
+                        borderRadius: 14,
+                        padding: '10px 14px',
+                        fontSize: 12.5,
+                        color: INK_MUTED,
+                      }}
+                    >
+                      Save your payout account above to start withdrawing.
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={handleWithdraw}
+                      style={{ display: 'grid', gap: 10, minWidth: 0 }}
+                    >
+                      <label
+                        style={{
+                          display: 'grid',
+                          gap: 5,
+                          fontSize: 13,
+                          fontWeight: 700,
+                          minWidth: 0,
+                        }}
+                      >
+                        <span>Amount (KES)</span>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            required
+                            inputMode="numeric"
+                            placeholder={`Up to ${(
+                              payoutSummary?.available_kes ?? 0
+                            ).toLocaleString()}`}
+                            value={withdrawAmount}
+                            onChange={(e) => setWithdrawAmount(e.target.value)}
+                            style={{ ...fieldStyle, flex: 1, minWidth: 0 }}
+                          />
+                          <button
+                            type="button"
+                            disabled={(payoutSummary?.available_kes ?? 0) <= 0}
+                            onClick={() =>
+                              setWithdrawAmount(
+                                String(payoutSummary?.available_kes ?? 0)
+                              )
+                            }
+                            style={{
+                              background: PAPER,
+                              color: INK,
+                              border: `1px solid ${HAIRLINE}`,
+                              borderRadius: 14,
+                              padding: '0 16px',
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              cursor:
+                                (payoutSummary?.available_kes ?? 0) <= 0
+                                  ? 'not-allowed'
+                                  : 'pointer',
+                            }}
+                          >
+                            All
+                          </button>
+                        </div>
+                      </label>
+                      <div
+                        style={{
+                          background: PAPER,
+                          border: `1px solid ${HAIRLINE}`,
+                          borderRadius: 14,
+                          padding: '10px 14px',
+                          fontSize: 12.5,
+                          color: INK_MUTED,
+                        }}
+                      >
+                        Available now:{' '}
+                        <strong style={{ color: INK }}>
+                          KES {(payoutSummary?.available_kes ?? 0).toLocaleString()}
+                        </strong>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={
+                          withdrawing || (payoutSummary?.available_kes ?? 0) <= 0
+                        }
+                        style={{
+                          background: INK,
+                          color: SURFACE,
+                          border: 'none',
+                          borderRadius: 999,
+                          padding: '13px 20px',
+                          fontSize: 14.5,
+                          fontWeight: 700,
+                          cursor:
+                            withdrawing || (payoutSummary?.available_kes ?? 0) <= 0
+                              ? 'not-allowed'
+                              : 'pointer',
+                          opacity:
+                            withdrawing || (payoutSummary?.available_kes ?? 0) <= 0
+                              ? 0.6
+                              : 1,
+                        }}
+                      >
+                        {withdrawing ? 'Starting withdrawal...' : 'Withdraw Now'}
+                      </button>
+                    </form>
+                  )}
+                </section>
+
+                <section
+                  style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 24,
+                    boxShadow: SHADOW,
+                    padding: 18,
+                    display: 'grid',
+                    gap: 12,
+                    minWidth: 0,
+                  }}
+                >
+                  <div>
+                    <h2
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 19,
+                        fontWeight: 700,
+                        margin: 0,
+                        color: INK,
+                      }}
+                    >
+                      Payments received
+                    </h2>
+                    <p style={{ margin: '4px 0 0', fontSize: 13, color: INK_MUTED }}>
+                      Paid SokoLite orders and your share after commission.
+                    </p>
+                  </div>
+
+                  {paymentsLoading && !payoutData ? (
+                    <div style={{ fontSize: 13, color: INK_MUTED }}>
+                      Loading payments...
+                    </div>
+                  ) : (payoutData?.payments.length ?? 0) === 0 ? (
+                    <div
+                      style={{
+                        background: PAPER,
+                        border: `1px solid ${HAIRLINE}`,
+                        borderRadius: 14,
+                        padding: '10px 14px',
+                        fontSize: 12.5,
+                        color: INK_MUTED,
+                      }}
+                    >
+                      No paid SokoLite orders yet.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {(payoutData?.payments || []).map((payment) => (
+                        <div
+                          key={payment.order_ref}
+                          style={{
+                            background: PAPER,
+                            border: `1px solid ${HAIRLINE}`,
+                            borderRadius: 14,
+                            padding: '10px 12px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontFamily: 'monospace',
+                                fontWeight: 700,
+                                color: INK,
+                                fontSize: 12.5,
+                              }}
+                            >
+                              {payment.order_ref}
+                            </div>
+                            <div
+                              style={{
+                                color: INK_MUTED,
+                                fontSize: 12,
+                                marginTop: 2,
+                              }}
+                            >
+                              {new Date(payment.created_at).toLocaleDateString()} ·
+                              Order KES {Number(payment.total_kes || 0).toLocaleString()}{' '}
+                              · Fee KES{' '}
+                              {Number(payment.platform_fee_kes || 0).toLocaleString()}
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              fontWeight: 800,
+                              color: SIGNAL,
+                              fontSize: 13.5,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            + KES {Number(payment.net_kes || 0).toLocaleString()}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section
+                  style={{
+                    background: SURFACE,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 24,
+                    boxShadow: SHADOW,
+                    padding: 18,
+                    display: 'grid',
+                    gap: 12,
+                    minWidth: 0,
+                  }}
+                >
+                  <div>
+                    <h2
+                      style={{
+                        fontFamily: HEAD,
+                        fontSize: 19,
+                        fontWeight: 700,
+                        margin: 0,
+                        color: INK,
+                      }}
+                    >
+                      Withdrawals
+                    </h2>
+                    <p style={{ margin: '4px 0 0', fontSize: 13, color: INK_MUTED }}>
+                      Every withdrawal you asked for, with its status and receipt.
+                    </p>
+                  </div>
+
+                  {(payoutData?.withdrawals.length ?? 0) === 0 ? (
+                    <div
+                      style={{
+                        background: PAPER,
+                        border: `1px solid ${HAIRLINE}`,
+                        borderRadius: 14,
+                        padding: '10px 14px',
+                        fontSize: 12.5,
+                        color: INK_MUTED,
+                      }}
+                    >
+                      No withdrawals yet.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {(payoutData?.withdrawals || []).map((withdrawal) => {
+                        const meta = withdrawalStatusMeta(withdrawal.status);
+                        return (
+                          <div
+                            key={withdrawal.id}
+                            style={{
+                              background: PAPER,
+                              border: `1px solid ${HAIRLINE}`,
+                              borderRadius: 14,
+                              padding: '10px 12px',
+                              display: 'grid',
+                              gap: 4,
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 8,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <strong style={{ color: INK, fontSize: 13.5 }}>
+                                KES {Number(withdrawal.amount_kes || 0).toLocaleString()}
+                              </strong>
+                              <span
+                                style={{
+                                  background: meta.bg,
+                                  color: meta.color,
+                                  fontWeight: 700,
+                                  fontSize: 11,
+                                  padding: '3px 9px',
+                                  borderRadius: 999,
+                                  textTransform: 'uppercase',
+                                }}
+                              >
+                                {meta.label}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: INK_MUTED }}>
+                              {new Date(withdrawal.created_at).toLocaleString()} ·{' '}
+                              {withdrawal.method === 'bank' ? 'Bank' : 'M-Pesa'}{' '}
+                              {maskPayoutAccount(
+                                withdrawal.method,
+                                withdrawal.account_number
+                              )}
+                            </div>
+                            {withdrawal.provider_reference && (
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  color: SIGNAL,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                Receipt: {withdrawal.provider_reference}
+                              </div>
+                            )}
+                            {withdrawal.failure_reason && (
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  color:
+                                    withdrawal.status === 'failed'
+                                      ? '#b91c1c'
+                                      : INK_MUTED,
+                                }}
+                              >
+                                {withdrawal.failure_reason}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                <div
+                  style={{
+                    background: PAPER,
+                    border: `1px solid ${HAIRLINE}`,
+                    borderRadius: 14,
+                    padding: '11px 14px',
+                    fontSize: 12.5,
+                    color: INK_MUTED,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  Orders where the buyer pays you directly (your own M-Pesa, till,
+                  paybill or cash) are not part of this balance. Only orders paid
+                  through SokoLite can be withdrawn here.
+                </div>
+              </div>
             ) : activeTab === 'settings' ? (
               <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
                 <div
@@ -2539,6 +3628,82 @@ export default function VendorDashboardPage() {
                       />
                     </label>
 
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>How buyers pay you</span>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 1fr',
+                          gap: 8,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMode('platform')}
+                          style={{
+                            padding: '11px 12px',
+                            borderRadius: 14,
+                            border:
+                              paymentMode === 'platform'
+                                ? `1.5px solid ${SIGNAL}`
+                                : `1px solid ${HAIRLINE}`,
+                            background: paymentMode === 'platform' ? '#ecfdf5' : SURFACE,
+                            color: INK,
+                            fontSize: 13.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          SokoLite payments
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMode('own')}
+                          style={{
+                            padding: '11px 12px',
+                            borderRadius: 14,
+                            border:
+                              paymentMode === 'own'
+                                ? `1.5px solid ${SIGNAL}`
+                                : `1px solid ${HAIRLINE}`,
+                            background: paymentMode === 'own' ? '#ecfdf5' : SURFACE,
+                            color: INK,
+                            fontSize: 13.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          My own payment
+                        </button>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: INK_MUTED, lineHeight: 1.45 }}>
+                        {paymentMode === 'platform'
+                          ? 'Buyers pay by M-Pesa or card on SokoLite. We collect the money and pay out your share after commission.'
+                          : 'Buyers pay you directly using your M-Pesa till, paybill, number or cash. You confirm each order after you receive the money.'}
+                      </div>
+
+                      {paymentMode === 'own' && (
+                        <label
+                          style={{
+                            display: 'grid',
+                            gap: 5,
+                            fontSize: 13,
+                            fontWeight: 700,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span>Payment instructions for buyers (optional)</span>
+                          <textarea
+                            rows={3}
+                            value={paymentInstructions}
+                            onChange={(e) => setPaymentInstructions(e.target.value)}
+                            placeholder="e.g. Pay to M-Pesa 0712345678 (Shop Name), then send the receipt on WhatsApp. Cash on pickup is also accepted."
+                            style={{ ...fieldStyle, resize: 'vertical' }}
+                          />
+                        </label>
+                      )}
+                    </div>
+
                     <div
                       style={{
                         background: PAPER,
@@ -2549,8 +3714,18 @@ export default function VendorDashboardPage() {
                         color: INK_MUTED,
                       }}
                     >
-                      Platform commission: <strong style={{ color: INK }}>{commissionPct}%</strong>{' '}
-                      on product subtotal (100% of rider delivery fees pass straight through to you).
+                      {paymentMode === 'own' ? (
+                        <>
+                          You collect payment directly from buyers. SokoLite does not
+                          deduct commission on direct-payment orders.
+                        </>
+                      ) : (
+                        <>
+                          Platform commission:{' '}
+                          <strong style={{ color: INK }}>{commissionPct}%</strong> on product
+                          subtotal (100% of rider delivery fees pass straight through to you).
+                        </>
+                      )}
                     </div>
 
                     <button
@@ -2607,6 +3782,21 @@ export default function VendorDashboardPage() {
               </div>
             ) : (
               <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
+                {orderStatusError && (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      background: '#fef2f2',
+                      color: '#b91c1c',
+                      border: '1px solid #fecaca',
+                    }}
+                  >
+                    {orderStatusError}
+                  </div>
+                )}
                 {orders.length === 0 ? (
                   <div
                     style={{
@@ -2642,14 +3832,17 @@ export default function VendorDashboardPage() {
                         ? Number(order.delivery_fee_kes)
                         : Math.max(0, totalCollected - itemsSubtotal);
 
-                    const platformFee =
-                      order.platform_fee_kes !== null && order.platform_fee_kes !== undefined
+                    const paidDirectToShop = order.payment_method === 'shop_own';
+                    const platformFee = paidDirectToShop
+                      ? 0
+                      : order.platform_fee_kes !== null && order.platform_fee_kes !== undefined
                         ? Number(order.platform_fee_kes)
                         : Math.round((itemsSubtotal * commissionPct) / 100);
 
-                    const netPayout =
-                      order.merchant_payout_kes !== null &&
-                      order.merchant_payout_kes !== undefined
+                    const netPayout = paidDirectToShop
+                      ? totalCollected
+                      : order.merchant_payout_kes !== null &&
+                          order.merchant_payout_kes !== undefined
                         ? Number(order.merchant_payout_kes)
                         : Math.max(0, totalCollected - platformFee);
 
@@ -2688,7 +3881,7 @@ export default function VendorDashboardPage() {
                           </div>
                           <div style={{ fontSize: 12.5, color: INK_MUTED, marginTop: 2 }}>
                             {new Date(order.created_at).toLocaleString()} ·{' '}
-                            {order.payment_method || 'mpesa'}
+                            {paymentMethodLabel(order.payment_method)}
                           </div>
                         </div>
 
@@ -2921,7 +4114,9 @@ export default function VendorDashboardPage() {
                                 }}
                               >
                                 <span>
-                                  SokoLite Platform Fee ({commissionPct}% of items)
+                                  {paidDirectToShop
+                                    ? 'SokoLite Platform Fee (paid directly to shop)'
+                                    : `SokoLite Platform Fee (${commissionPct}% of items)`}
                                 </span>
                                 <span>− KES {platformFee.toLocaleString()}</span>
                               </div>

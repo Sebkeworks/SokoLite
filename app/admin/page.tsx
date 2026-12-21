@@ -95,6 +95,8 @@ const HAIRLINE = '#e7e5e4';
 
 const ORDER_STATUSES = [
   { value: 'stk_sent', label: 'Awaiting Payment' },
+  { value: 'awaiting_payment', label: 'Awaiting Payment (Direct)' },
+  { value: 'whatsapp_order', label: 'WhatsApp Order' },
   { value: 'card_initiated', label: 'Card Initiated' },
   { value: 'whatsapp_initiated', label: 'WhatsApp Order' },
   { value: 'paid', label: 'Paid' },

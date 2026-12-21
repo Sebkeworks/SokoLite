@@ -15,6 +15,7 @@ import {
   SIGNAL,
   SURFACE,
   Shop,
+  shopUsesOwnPayment,
 } from './marketplaceConfig';
 
 const PENDING_ORDER_STORAGE_KEY = 'sokolite_pending_order_ref';
@@ -29,6 +30,18 @@ type DeliveryOption = {
   id: string;
   label: string;
   feeKes: number;
+};
+
+type DirectOrderInfo = {
+  order_ref: string;
+  shop_id: string;
+  shop_name: string;
+  shop_slug?: string | null;
+  total_kes: number;
+  mpesa_settlement?: string | null;
+  payment_instructions?: string | null;
+  phone?: string | null;
+  whatsapp_phone?: string | null;
 };
 
 const DELIVERY_OPTIONS: DeliveryOption[] = [
@@ -129,6 +142,18 @@ export function BagCheckoutDrawer({
   const [pendingShopSlug, setPendingShopSlug] = useState<string>('');
   const [checkingStatusNow, setCheckingStatusNow] = useState(false);
   const [statusNote, setStatusNote] = useState('');
+  const [directOrders, setDirectOrders] = useState<DirectOrderInfo[]>([]);
+  const [cardCheckoutUrl, setCardCheckoutUrl] = useState<string | null>(null);
+
+  const directOrderRefsRef = useRef<Record<string, string>>({});
+  const getDirectOrderRef = (shopId: string) => {
+    if (!directOrderRefsRef.current[shopId]) {
+      directOrderRefsRef.current[shopId] = `SL_DIR_${Date.now()
+        .toString(36)
+        .toUpperCase()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    }
+    return directOrderRefsRef.current[shopId];
+  };
 
   const finalizedRef = useRef(false);
 
@@ -140,6 +165,38 @@ export function BagCheckoutDrawer({
   const cleanShopName = shopExtras
     ? shopExtras.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
     : 'Verified Shop';
+
+  const shopGroups = useMemo(() => {
+    return Array.from(groupedByShop.entries()).map(([shopId, items], index) => {
+      const shop = (shops.find((s) => s.id === shopId) ||
+        shopMap.get(shopId) ||
+        (shopExtras && shopExtras.id === shopId ? shopExtras : null)) as ShopWithExtras | null;
+      const subtotal = items.reduce(
+        (sum, item) => sum + Number(item.product.price_kes) * item.quantity,
+        0
+      );
+      const groupDelivery = index === 0 ? deliveryFeeKes : 0;
+      return {
+        shopId,
+        shop,
+        shopName: shop
+          ? shop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
+          : cleanShopName,
+        items,
+        subtotalKes: subtotal,
+        deliveryFeeKes: groupDelivery,
+        totalKes: subtotal + groupDelivery,
+        payShopDirectly: shopUsesOwnPayment(shop),
+      };
+    });
+  }, [groupedByShop, shops, shopMap, shopExtras, deliveryFeeKes, cleanShopName]);
+
+  const directGroups = shopGroups.filter((g) => g.payShopDirectly);
+  const platformGroups = shopGroups.filter((g) => !g.payShopDirectly);
+  const hasDirectShops = directGroups.length > 0;
+  const hasPlatformShops = platformGroups.length > 0;
+  const directTotalKes = directGroups.reduce((sum, g) => sum + g.totalKes, 0);
+  const platformTotalKes = platformGroups.reduce((sum, g) => sum + g.totalKes, 0);
 
   const finalizePaidOrder = (
     orderRef: string,
@@ -282,12 +339,24 @@ export function BagCheckoutDrawer({
     const cleanPhone = validateKenyanPhone(customerPhone);
     const cleanEmail = customerEmail.trim();
 
-    if (paymentMethod === 'intasend_mpesa' && !cleanPhone) {
+    if (hasDirectShops && !cleanPhone) {
+      setCheckoutError(
+        'Enter a valid Kenyan phone number (e.g. 0712345678). Shops that use their own payment need it to confirm your order.'
+      );
+      return;
+    }
+
+    if (hasPlatformShops && paymentMethod === 'intasend_mpesa' && !cleanPhone) {
       setCheckoutError('Enter a valid Kenyan M-Pesa number (e.g. 0712345678).');
       return;
     }
 
-    if (paymentMethod === 'intasend_card' && !cleanEmail && !cleanPhone) {
+    if (
+      hasPlatformShops &&
+      paymentMethod === 'intasend_card' &&
+      !cleanEmail &&
+      !cleanPhone
+    ) {
       setCheckoutError('Enter an email address or phone number for card checkout.');
       return;
     }
@@ -303,44 +372,40 @@ export function BagCheckoutDrawer({
     }
 
     setSubmitting(true);
+    setCardCheckoutUrl(null);
     finalizedRef.current = false;
 
     try {
-      const generatedRef = `SL_${
-        paymentMethod === 'intasend_card' ? 'CARD' : 'MPESA'
-      }_${Date.now().toString(36).toUpperCase()}_${Math.random()
+      const refKind = !hasPlatformShops
+        ? 'SHOP'
+        : paymentMethod === 'intasend_card'
+          ? 'CARD'
+          : 'MPESA';
+      const generatedRef = `SL_${refKind}_${Date.now()
         .toString(36)
-        .slice(2, 6)
-        .toUpperCase()}`;
+        .toUpperCase()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
-      const shopGroups = Array.from(groupedByShop.entries()).map(
-        ([shopId, items], index) => {
-          const shop = shops.find((s) => s.id === shopId) || shopMap.get(shopId);
-          const groupSubtotal = items.reduce(
-            (sum, item) => sum + Number(item.product.price_kes) * item.quantity,
-            0
-          );
-          const groupDelivery = index === 0 ? deliveryFeeKes : 0;
-          return {
-            shop_id: shopId,
-            items: items.map((item) => ({
-              product_id: item.product.id,
-              name: item.product.name,
-              quantity: item.quantity,
-              unit_price_kes: Number(item.product.price_kes),
-            })),
-            subtotal_kes: groupSubtotal,
-            delivery_fee_kes: groupDelivery,
-            total_kes: groupSubtotal + groupDelivery,
-            delivery_zone:
-              selectedDelivery.id === 'pickup'
-                ? `Store pickup (${shop?.pickup_location || 'Shop Counter'})`
-                : selectedDelivery.label,
-            delivery_address:
-              selectedDelivery.id === 'pickup' ? null : deliveryAddress.trim(),
-          };
-        }
-      );
+      const shopGroupsPayload = shopGroups.map((group) => ({
+        shop_id: group.shopId,
+        ...(group.payShopDirectly
+          ? { order_ref: getDirectOrderRef(group.shopId) }
+          : {}),
+        items: group.items.map((item) => ({
+          product_id: item.product.id,
+          name: item.product.name,
+          quantity: item.quantity,
+          unit_price_kes: Number(item.product.price_kes),
+        })),
+        subtotal_kes: group.subtotalKes,
+        delivery_fee_kes: group.deliveryFeeKes,
+        total_kes: group.totalKes,
+        delivery_zone:
+          selectedDelivery.id === 'pickup'
+            ? `Store pickup (${group.shop?.pickup_location || 'Shop Counter'})`
+            : selectedDelivery.label,
+        delivery_address:
+          selectedDelivery.id === 'pickup' ? null : deliveryAddress.trim(),
+      }));
 
       const customerLabel = cleanPhone
         ? `Customer (${cleanPhone})`
@@ -356,9 +421,9 @@ export function BagCheckoutDrawer({
           customer_name: customerLabel,
           customer_phone: cleanPhone || customerPhone.trim() || null,
           customer_email: cleanEmail || null,
-          payment_method: paymentMethod,
+          payment_method: hasPlatformShops ? paymentMethod : 'shop_own',
           total_kes: totalKes,
-          shop_groups: shopGroups,
+          shop_groups: shopGroupsPayload,
         }),
       });
 
@@ -382,25 +447,44 @@ export function BagCheckoutDrawer({
         return;
       }
 
+      const savedDirectOrders = Array.isArray(data.direct_orders)
+        ? (data.direct_orders as DirectOrderInfo[])
+        : [];
+      if (savedDirectOrders.length > 0) {
+        setDirectOrders(savedDirectOrders);
+      }
+
+      const serverPlatformTotal = Number(data.platform_total_kes || 0);
+      if (!hasPlatformShops || serverPlatformTotal <= 0) {
+        setPendingOrderRef(null);
+        setPendingTotalKes(null);
+        return;
+      }
+
       if (paymentMethod === 'intasend_card') {
         if (typeof data.checkout_url === 'string' && data.checkout_url.trim()) {
+          if (savedDirectOrders.length > 0) {
+            setCardCheckoutUrl(data.checkout_url.trim());
+            return;
+          }
           window.location.href = data.checkout_url;
           return;
         }
         setCheckoutError(
           'Card checkout link was not returned by the server. Please check IntaSend card checkout setup.'
         );
-        setSubmitting(false);
         return;
       }
 
       const activeRef = String(data.order_ref || generatedRef);
       setPendingOrderRef(activeRef);
-      setPendingTotalKes(totalKes);
+      setPendingTotalKes(platformTotalKes);
       setPendingShopName(
-        shopGroups.length > 1 ? 'Multiple shops' : cleanShopName
+        platformGroups.length > 1
+          ? 'Multiple shops'
+          : platformGroups[0]?.shopName || cleanShopName
       );
-      setPendingShopSlug(shopExtras.slug || '');
+      setPendingShopSlug(platformGroups[0]?.shop?.slug || shopExtras.slug || '');
 
       try {
         window.localStorage.setItem(PENDING_ORDER_STORAGE_KEY, activeRef);
@@ -537,7 +621,15 @@ export function BagCheckoutDrawer({
     if (step > 1) setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : s));
   };
 
-  const canGoBack = step > 1 && !pendingOrderRef;
+  const directOrdersSavedForAll = !hasPlatformShops && directOrders.length > 0;
+
+  const canGoBack = step > 1 && !pendingOrderRef && !directOrdersSavedForAll;
+
+  const finishDirectCheckout = () => {
+    setDirectOrders([]);
+    onClearCart();
+    onClose();
+  };
 
   return (
     <div
@@ -970,132 +1062,323 @@ export function BagCheckoutDrawer({
 
         {step === 3 && (
           <div style={{ display: 'grid', gap: 10 }}>
-            <div
-              style={{
-                fontFamily: HEAD,
-                fontSize: 15,
-                fontWeight: 800,
-                color: INK,
-              }}
-            >
-              Pay with
-            </div>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: 10,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setCheckoutError('');
-                  setPaymentMethod('intasend_mpesa');
-                }}
+            {directOrdersSavedForAll && (
+              <div
                 style={{
-                  padding: '13px 14px',
-                  borderRadius: 16,
-                  border:
-                    paymentMethod === 'intasend_mpesa'
-                      ? `1.5px solid ${SIGNAL}`
-                      : `1px solid ${HAIRLINE}`,
-                  background: SURFACE,
-                  color: INK,
-                  fontSize: 14.5,
-                  fontWeight: 800,
-                  cursor: 'pointer',
+                  background: '#e8f5ee',
+                  border: `1.5px solid ${SIGNAL}`,
+                  borderRadius: 18,
+                  padding: '14px 16px',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  color: SIGNAL,
+                  lineHeight: 1.45,
                 }}
               >
-                M-Pesa
-              </button>
+                Your {directOrders.length === 1 ? 'order is' : 'orders are'} saved. Pay{' '}
+                {directOrders.length === 1 ? 'the shop' : 'each shop'} directly with the
+                details below.
+              </div>
+            )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setCheckoutError('');
-                  setPaymentMethod('intasend_card');
-                }}
-                style={{
-                  padding: '13px 14px',
-                  borderRadius: 16,
-                  border:
-                    paymentMethod === 'intasend_card'
-                      ? `1.5px solid ${SIGNAL}`
-                      : `1px solid ${HAIRLINE}`,
-                  background: SURFACE,
-                  color: INK,
-                  fontSize: 14.5,
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                Card
-              </button>
-            </div>
-
-            {paymentMethod === 'intasend_mpesa' ? (
-              <input
-                type="tel"
-                inputMode="numeric"
-                autoComplete="tel"
-                placeholder="0712345678"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '13px 16px',
-                  borderRadius: 14,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: '#eef2f7',
-                  color: INK,
-                  fontSize: 14.5,
-                  fontWeight: 600,
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-            ) : (
+            {hasDirectShops && (
               <div style={{ display: 'grid', gap: 8 }}>
+                <div
+                  style={{
+                    fontFamily: HEAD,
+                    fontSize: 15,
+                    fontWeight: 800,
+                    color: INK,
+                  }}
+                >
+                  Pay the shop directly
+                </div>
+
+                {directGroups.map((group) => {
+                  const saved = directOrders.find((d) => d.shop_id === group.shopId);
+                  const mpesa = (group.shop?.mpesa_settlement || '').trim();
+                  const instructions = (group.shop?.payment_instructions || '').trim();
+                  const shopWaPhone = formatWhatsAppNumber(
+                    group.shop?.whatsapp_phone || group.shop?.phone
+                  );
+                  const waLines = [
+                    `Hello ${group.shopName}, I placed order ${
+                      saved?.order_ref || ''
+                    } on SokoLite:`,
+                    ...group.items.map((item) => `• ${item.quantity}x ${item.product.name}`),
+                    `Total: KES ${group.totalKes.toLocaleString()}`,
+                  ].join('\n');
+                  const waUrl = shopWaPhone
+                    ? `https://wa.me/${shopWaPhone}?text=${encodeURIComponent(waLines)}`
+                    : `https://wa.me/?text=${encodeURIComponent(waLines)}`;
+
+                  return (
+                    <div
+                      key={group.shopId}
+                      style={{
+                        background: SURFACE,
+                        border: `1px solid ${HAIRLINE}`,
+                        borderRadius: 18,
+                        padding: '12px 14px',
+                        display: 'grid',
+                        gap: 6,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <strong style={{ fontSize: 14, color: INK }}>
+                          {group.shopName}
+                        </strong>
+                        <strong style={{ fontSize: 14, color: SIGNAL }}>
+                          KES {group.totalKes.toLocaleString()}
+                        </strong>
+                      </div>
+
+                      {mpesa && (
+                        <div style={{ fontSize: 13, color: INK }}>
+                          M-Pesa / Till / Paybill: <strong>{mpesa}</strong>
+                        </div>
+                      )}
+
+                      {instructions && (
+                        <div
+                          style={{
+                            fontSize: 13,
+                            color: INK_MUTED,
+                            whiteSpace: 'pre-wrap',
+                          }}
+                        >
+                          {instructions}
+                        </div>
+                      )}
+
+                      {!mpesa && !instructions && (
+                        <div style={{ fontSize: 13, color: INK_MUTED }}>
+                          Contact the shop on WhatsApp to get payment details.
+                        </div>
+                      )}
+
+                      {saved ? (
+                        <div
+                          style={{
+                            display: 'flex',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            marginTop: 2,
+                          }}
+                        >
+                          <span style={{ fontSize: 12, fontWeight: 700, color: SIGNAL }}>
+                            Order {saved.order_ref} saved · Awaiting payment
+                          </span>
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              background: '#22c55e',
+                              color: SURFACE,
+                              borderRadius: 999,
+                              padding: '6px 12px',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              textDecoration: 'none',
+                            }}
+                          >
+                            Send receipt on WhatsApp
+                          </a>
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 12, color: INK_MUTED }}>
+                          This shop collects payment itself. The order is saved as awaiting
+                          payment after you place it.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {hasPlatformShops && (
+              <>
+                <div
+                  style={{
+                    fontFamily: HEAD,
+                    fontSize: 15,
+                    fontWeight: 800,
+                    color: INK,
+                  }}
+                >
+                  {hasDirectShops
+                    ? `Pay SokoLite for other shops — KES ${platformTotalKes.toLocaleString()}`
+                    : 'Pay with'}
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 10,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutError('');
+                      setPaymentMethod('intasend_mpesa');
+                    }}
+                    style={{
+                      padding: '13px 14px',
+                      borderRadius: 16,
+                      border:
+                        paymentMethod === 'intasend_mpesa'
+                          ? `1.5px solid ${SIGNAL}`
+                          : `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      color: INK,
+                      fontSize: 14.5,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    M-Pesa
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutError('');
+                      setPaymentMethod('intasend_card');
+                    }}
+                    style={{
+                      padding: '13px 14px',
+                      borderRadius: 16,
+                      border:
+                        paymentMethod === 'intasend_card'
+                          ? `1.5px solid ${SIGNAL}`
+                          : `1px solid ${HAIRLINE}`,
+                      background: SURFACE,
+                      color: INK,
+                      fontSize: 14.5,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Card
+                  </button>
+                </div>
+
+                {paymentMethod === 'intasend_mpesa' ? (
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    placeholder="0712345678"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '13px 16px',
+                      borderRadius: 14,
+                      border: `1px solid ${HAIRLINE}`,
+                      background: '#eef2f7',
+                      color: INK,
+                      fontSize: 14.5,
+                      fontWeight: 600,
+                      outline: 'none',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                ) : (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '13px 16px',
+                        borderRadius: 14,
+                        border: `1px solid ${HAIRLINE}`,
+                        background: SURFACE,
+                        color: INK,
+                        fontSize: 14.5,
+                        fontWeight: 500,
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="0712345678 (optional)"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '12px 16px',
+                        borderRadius: 14,
+                        border: `1px solid ${HAIRLINE}`,
+                        background: '#eef2f7',
+                        color: INK,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+
+            {!hasPlatformShops && !directOrdersSavedForAll && (
+              <label
+                style={{
+                  display: 'grid',
+                  gap: 5,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: INK,
+                }}
+              >
+                <span>Your phone number (for order updates)</span>
                 <input
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  placeholder="0712345678"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
                   style={{
                     width: '100%',
                     padding: '13px 16px',
                     borderRadius: 14,
                     border: `1px solid ${HAIRLINE}`,
-                    background: SURFACE,
-                    color: INK,
-                    fontSize: 14.5,
-                    fontWeight: 500,
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  placeholder="0712345678 (optional)"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '12px 16px',
-                    borderRadius: 14,
-                    border: `1px solid ${HAIRLINE}`,
                     background: '#eef2f7',
                     color: INK,
-                    fontSize: 14,
+                    fontSize: 14.5,
                     fontWeight: 600,
                     outline: 'none',
                     boxSizing: 'border-box',
                   }}
                 />
+              </label>
+            )}
+
+            {cardCheckoutUrl && directOrders.length > 0 && (
+              <div style={{ fontSize: 13, color: INK_MUTED, lineHeight: 1.45 }}>
+                Your orders for shops that use their own payment are saved. Tap “Continue to
+                card payment” below to pay SokoLite for the other shops.
               </div>
             )}
 
@@ -1121,6 +1404,13 @@ export function BagCheckoutDrawer({
                   M-Pesa prompt sent! Enter your PIN on your phone to complete payment. (Ref:{' '}
                   {pendingOrderRef})
                 </div>
+
+                {directOrders.length > 0 && (
+                  <div style={{ fontSize: 12.5, color: SIGNAL, fontWeight: 700 }}>
+                    Orders for shops that use their own payment are also saved. Pay those
+                    shops directly with the details above.
+                  </div>
+                )}
 
                 {statusNote && (
                   <div style={{ fontSize: 12.5, color: '#92400e', fontWeight: 600 }}>
@@ -1226,6 +1516,38 @@ export function BagCheckoutDrawer({
             </strong>
           </div>
 
+          {hasDirectShops && hasPlatformShops && (
+            <>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 13,
+                  color: '#cbd5e1',
+                }}
+              >
+                <span>Pay shops directly</span>
+                <strong style={{ color: SURFACE }}>
+                  KES {directTotalKes.toLocaleString()}
+                </strong>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 13,
+                  color: '#cbd5e1',
+                }}
+              >
+                <span>Pay on SokoLite</span>
+                <strong style={{ color: SURFACE }}>
+                  KES {platformTotalKes.toLocaleString()}
+                </strong>
+              </div>
+            </>
+          )}
+
           <div
             style={{
               display: 'flex',
@@ -1283,6 +1605,44 @@ export function BagCheckoutDrawer({
               >
                 {step === 1 ? 'Continue to delivery' : 'Continue to payment'}
               </button>
+            ) : directOrdersSavedForAll ? (
+              <button
+                type="button"
+                onClick={finishDirectCheckout}
+                style={{
+                  flex: 1,
+                  background: AMBER,
+                  color: INK,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '13px 20px',
+                  fontSize: 15.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                Done — close order
+              </button>
+            ) : cardCheckoutUrl ? (
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.href = cardCheckoutUrl;
+                }}
+                style={{
+                  flex: 1,
+                  background: AMBER,
+                  color: INK,
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '13px 20px',
+                  fontSize: 15.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                Continue to card payment · KES {platformTotalKes.toLocaleString()}
+              </button>
             ) : (
               <button
                 type="button"
@@ -1304,12 +1664,20 @@ export function BagCheckoutDrawer({
                 {pendingOrderRef
                   ? 'Waiting for M-Pesa PIN...'
                   : submitting
-                    ? paymentMethod === 'intasend_card'
-                      ? 'Opening card checkout...'
-                      : 'Sending M-Pesa prompt...'
-                    : `Pay KES ${totalKes.toLocaleString()} with ${
-                        paymentMethod === 'intasend_card' ? 'Card' : 'M-Pesa'
-                      }`}
+                    ? !hasPlatformShops
+                      ? 'Saving your order...'
+                      : paymentMethod === 'intasend_card'
+                        ? 'Opening card checkout...'
+                        : 'Sending M-Pesa prompt...'
+                    : !hasPlatformShops
+                      ? 'Place order — pay shops directly'
+                      : hasDirectShops
+                        ? `Pay KES ${platformTotalKes.toLocaleString()} on SokoLite with ${
+                            paymentMethod === 'intasend_card' ? 'Card' : 'M-Pesa'
+                          }`
+                        : `Pay KES ${platformTotalKes.toLocaleString()} with ${
+                            paymentMethod === 'intasend_card' ? 'Card' : 'M-Pesa'
+                          }`}
               </button>
             )}
           </div>

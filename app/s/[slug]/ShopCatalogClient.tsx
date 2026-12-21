@@ -362,7 +362,7 @@ export default function ShopCatalogClient({
         const { data } = await supabase
           .from('shops')
           .select(
-            'id, slug, name, phone, pickup_location, is_verified, verification_status, is_active, delivery_fee_kes, whatsapp_phone'
+            'id, slug, name, phone, pickup_location, commission_percent, is_verified, verification_status, is_active, payment_mode, mpesa_settlement, payment_instructions'
           );
         if (!cancelled && Array.isArray(data)) {
           setAllShops(data as StorefrontShop[]);

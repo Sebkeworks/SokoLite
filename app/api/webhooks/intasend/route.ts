@@ -92,9 +92,126 @@ export async function POST(req: Request) {
             { status: 400 }
           );
         }
-        if (paymentMethod === 'intasend_mpesa' && !phoneE164) {
+
+        // Load each shop's payment mode from the database. The server decides:
+        // shops in 'own' mode are never charged through IntaSend.
+        type ShopPaymentRow = {
+          id: string;
+          name?: string | null;
+          slug?: string | null;
+          phone?: string | null;
+          payment_mode?: string | null;
+          mpesa_settlement?: string | null;
+          payment_instructions?: string | null;
+          commission_percent?: number | null;
+        };
+        const shopIds = Array.from(
+          new Set(
+            groups
+              .map((g) => String(g.shop_id || '').trim())
+              .filter((id) => Boolean(id))
+          )
+        );
+        const shopById = new Map<string, ShopPaymentRow>();
+        if (shopIds.length > 0) {
+          let shopData: unknown[] = [];
+          const primaryShopRes = await supabaseAdmin
+            .from('shops')
+            .select(
+              'id, name, slug, phone, payment_mode, mpesa_settlement, payment_instructions, commission_percent'
+            )
+            .in('id', shopIds);
+          if (!primaryShopRes.error && Array.isArray(primaryShopRes.data)) {
+            shopData = primaryShopRes.data as unknown[];
+          } else if (
+            primaryShopRes.error &&
+            /could not find|column .* does not exist/i.test(
+              primaryShopRes.error.message || ''
+            )
+          ) {
+            const fallbackShopRes = await supabaseAdmin
+              .from('shops')
+              .select('id, name, slug, phone, commission_percent')
+              .in('id', shopIds);
+            if (Array.isArray(fallbackShopRes.data)) {
+              shopData = fallbackShopRes.data as unknown[];
+            }
+          }
+          for (const row of shopData as ShopPaymentRow[]) {
+            shopById.set(String(row.id), row);
+          }
+        }
+
+        const classified = groups.map((g, idx) => {
+          const shopId = String(g.shop_id || '').trim();
+          const shop = shopId ? shopById.get(shopId) || null : null;
+          const isDirect =
+            String(shop?.payment_mode || 'platform').toLowerCase() === 'own';
+          const groupSubtotal = Number(g.subtotal_kes || 0);
+          const groupDelivery = Number(g.delivery_fee_kes || 0);
+          const groupTotal = Number(g.total_kes || 0);
+          const clientRef =
+            typeof g.order_ref === 'string' ? g.order_ref.trim() : '';
+          const clientRefOk =
+            isDirect && /^SL_DIR_[A-Z0-9_]+$/i.test(clientRef) && clientRef.length <= 80;
+          const groupRef = clientRefOk ? clientRef : `${orderRef}_${idx + 1}`;
+          return {
+            idx,
+            g,
+            shopId,
+            shop,
+            isDirect,
+            groupItems: Array.isArray(g.items) ? g.items : [],
+            groupSubtotal,
+            groupDelivery,
+            groupTotal,
+            groupRef,
+          };
+        });
+
+        const platformGroups = classified.filter((c) => !c.isDirect);
+        const directGroups = classified.filter((c) => c.isDirect);
+        const platformTotal = platformGroups.reduce(
+          (sum, c) => sum + (Number.isFinite(c.groupTotal) ? c.groupTotal : 0),
+          0
+        );
+        const hasPlatform = platformGroups.length > 0;
+
+        if (classified.length === 0) {
+          return NextResponse.json(
+            { error: 'Invalid order details or amount.' },
+            { status: 400 }
+          );
+        }
+        if (hasPlatform && platformTotal <= 0) {
+          return NextResponse.json(
+            { error: 'Invalid order details or amount.' },
+            { status: 400 }
+          );
+        }
+        if (hasPlatform && paymentMethod === 'intasend_mpesa' && !phoneE164) {
           return NextResponse.json(
             { error: 'A valid phone number is required for M-Pesa.' },
+            { status: 400 }
+          );
+        }
+        if (
+          hasPlatform &&
+          paymentMethod === 'intasend_card' &&
+          !customerEmail &&
+          !phoneE164
+        ) {
+          return NextResponse.json(
+            { error: 'Enter an email or phone number for card checkout.' },
+            { status: 400 }
+          );
+        }
+        if (directGroups.length > 0 && !phoneE164) {
+          return NextResponse.json(
+            {
+              error:
+                'A valid phone number is required for orders paid directly to the shop.',
+            },
             { status: 400 }
           );
         }
@@ -122,7 +239,7 @@ export async function POST(req: Request) {
         let txRef = orderRef;
         let checkoutUrl: string | null = null;
 
-        if (paymentMethod === 'intasend_mpesa') {
+        if (hasPlatform && paymentMethod === 'intasend_mpesa') {
           if (!secretKey) {
             return NextResponse.json(
               { error: 'INTASEND_SECRET_KEY is not configured in Vercel.' },
@@ -136,7 +253,7 @@ export async function POST(req: Request) {
               Authorization: `Bearer ${secretKey}`,
             },
             body: JSON.stringify({
-              amount: totalKes,
+              amount: platformTotal,
               phone_number: phoneE164,
               api_ref: orderRef,
               name: customerName,
@@ -155,7 +272,7 @@ export async function POST(req: Request) {
             );
           }
           txRef = String(stkData?.invoice?.invoice_id || stkData?.id || orderRef);
-        } else {
+        } else if (hasPlatform) {
           if (!publishableKey) {
             return NextResponse.json(
               {
@@ -176,7 +293,7 @@ export async function POST(req: Request) {
             },
             body: JSON.stringify({
               public_key: publishableKey,
-              amount: totalKes,
+              amount: platformTotal,
               currency: 'KES',
               api_ref: orderRef,
               ...(customerEmail ? { email: customerEmail } : {}),
@@ -203,32 +320,40 @@ export async function POST(req: Request) {
         }
 
         const orderRefs: string[] = [];
-        for (let i = 0; i < groups.length; i++) {
-          const g = groups[i];
-          const shopId = String(g.shop_id || '').trim();
-          const groupItems = Array.isArray(g.items) ? g.items : [];
-          const groupSubtotal = Number(g.subtotal_kes || 0);
-          const groupDelivery = Number(g.delivery_fee_kes || 0);
-          const groupTotal = Number(g.total_kes || 0);
-          const groupRef = `${orderRef}_${i + 1}`;
+        const directOrderResults: Array<Record<string, unknown>> = [];
+
+        // Platform-paid shops: one order per shop, all linked to the same payment.
+        for (const item of platformGroups) {
+          const g = item.g;
+          const groupRef = item.groupRef;
           orderRefs.push(groupRef);
+
+          const groupFeePct = Number(item.shop?.commission_percent ?? 4);
+          const groupPlatformFee = Math.max(
+            0,
+            Math.round((item.groupSubtotal * groupFeePct) / 100)
+          );
+          const groupMerchantPayout = Math.max(0, item.groupTotal - groupPlatformFee);
 
           let orderRow: Record<string, unknown> = {
             order_ref: groupRef,
-            tx_ref: `${txRef}_${i + 1}`,
+            tx_ref: `${txRef}_${item.idx + 1}`,
             payment_ref: orderRef,
-            shop_id: shopId || null,
+            shop_id: item.shopId || null,
             customer_name: customerName,
             customer_phone: phoneE164 || null,
             customer_email: customerEmail || null,
             delivery_zone: g.delivery_zone || body.delivery_zone || null,
             delivery_address: g.delivery_address || body.delivery_address || null,
-            subtotal_kes: groupSubtotal,
-            delivery_fee_kes: groupDelivery,
-            total_kes: groupTotal,
-            payment_method: paymentMethod === 'intasend_card' ? 'intasend_card' : 'intasend_mpesa',
+            subtotal_kes: item.groupSubtotal,
+            delivery_fee_kes: item.groupDelivery,
+            total_kes: item.groupTotal,
+            platform_fee_kes: groupPlatformFee,
+            merchant_payout_kes: groupMerchantPayout,
+            payment_method:
+              paymentMethod === 'intasend_card' ? 'intasend_card' : 'intasend_mpesa',
             status: paymentMethod === 'intasend_card' ? 'card_initiated' : 'stk_sent',
-            items: groupItems,
+            items: item.groupItems,
           };
 
           let insertError: { message: string } | null = null;
@@ -250,11 +375,116 @@ export async function POST(req: Request) {
           }
         }
 
+        // Shop-paid groups: saved as awaiting payment for the shop to confirm.
+        // No payment_ref is set, so the IntaSend callback never marks them paid.
+        for (const item of directGroups) {
+          const g = item.g;
+          const groupRef = item.groupRef;
+          const orderRow: Record<string, unknown> = {
+            order_ref: groupRef,
+            tx_ref: groupRef,
+            payment_ref: null,
+            shop_id: item.shopId || null,
+            customer_name: customerName,
+            customer_phone: phoneE164 || null,
+            customer_email: customerEmail || null,
+            delivery_zone: g.delivery_zone || body.delivery_zone || null,
+            delivery_address: g.delivery_address || body.delivery_address || null,
+            subtotal_kes: item.groupSubtotal,
+            delivery_fee_kes: item.groupDelivery,
+            total_kes: item.groupTotal,
+            payment_method: 'shop_own',
+            status: 'awaiting_payment',
+            items: item.groupItems,
+          };
+
+          const existingRes = await supabaseAdmin
+            .from('orders')
+            .select('id, status, shop_id, payment_ref')
+            .eq('order_ref', groupRef)
+            .maybeSingle();
+          const existing = existingRes.data as {
+            id?: string;
+            status?: string;
+            shop_id?: string | null;
+            payment_ref?: string | null;
+          } | null;
+
+          if (existing?.id) {
+            const sameShop =
+              String(existing.shop_id || '') === String(item.shopId || '');
+            if (
+              sameShop &&
+              !existing.payment_ref &&
+              ['awaiting_payment', 'whatsapp_order'].includes(
+                String(existing.status || '')
+              )
+            ) {
+              const { error: updateError } = await supabaseAdmin
+                .from('orders')
+                .update({
+                  shop_id: orderRow.shop_id,
+                  customer_name: orderRow.customer_name,
+                  customer_phone: orderRow.customer_phone,
+                  customer_email: orderRow.customer_email,
+                  delivery_zone: orderRow.delivery_zone,
+                  delivery_address: orderRow.delivery_address,
+                  subtotal_kes: orderRow.subtotal_kes,
+                  delivery_fee_kes: orderRow.delivery_fee_kes,
+                  total_kes: orderRow.total_kes,
+                  items: orderRow.items,
+                  payment_method: 'shop_own',
+                  status: 'awaiting_payment',
+                })
+                .eq('id', existing.id);
+              if (updateError) {
+                return NextResponse.json(
+                  { error: `Failed to save order: ${updateError.message}` },
+                  { status: 500 }
+                );
+              }
+            }
+          } else {
+            let insertRow: Record<string, unknown> = orderRow;
+            let insertError: { message: string } | null = null;
+            for (let attempt = 0; attempt < 10; attempt++) {
+              const { error } = await supabaseAdmin.from('orders').insert(insertRow);
+              insertError = error;
+              if (!error) break;
+              const missing = missingOrderColumn(error.message);
+              if (!missing || !(missing in insertRow)) break;
+              const nextRow = { ...insertRow };
+              delete nextRow[missing];
+              insertRow = nextRow;
+            }
+            if (insertError) {
+              return NextResponse.json(
+                { error: `Failed to save order: ${insertError.message}` },
+                { status: 500 }
+              );
+            }
+          }
+
+          orderRefs.push(groupRef);
+          directOrderResults.push({
+            order_ref: groupRef,
+            shop_id: item.shopId,
+            shop_name: item.shop?.name || 'Shop',
+            shop_slug: item.shop?.slug || null,
+            total_kes: item.groupTotal,
+            mpesa_settlement: item.shop?.mpesa_settlement || null,
+            payment_instructions: item.shop?.payment_instructions || null,
+            phone: item.shop?.phone || null,
+          });
+        }
+
         return NextResponse.json({
           order_ref: orderRef,
-          tx_ref: txRef,
+          tx_ref: hasPlatform ? txRef : null,
           checkout_url: checkoutUrl,
           order_refs: orderRefs,
+          platform_total_kes: platformTotal,
+          direct_orders: directOrderResults,
         });
       }
 
@@ -284,14 +514,65 @@ export async function POST(req: Request) {
         );
       }
 
-      if (paymentMethod === 'intasend_mpesa' && !phoneE164) {
+      type SingleShopPaymentRow = {
+        id: string;
+        name?: string | null;
+        slug?: string | null;
+        phone?: string | null;
+        payment_mode?: string | null;
+        mpesa_settlement?: string | null;
+        payment_instructions?: string | null;
+        commission_percent?: number | null;
+      };
+      let singleShopRow: SingleShopPaymentRow | null = null;
+      {
+        const primaryShopRes = await supabaseAdmin
+          .from('shops')
+          .select(
+            'id, name, slug, phone, payment_mode, mpesa_settlement, payment_instructions, commission_percent'
+          )
+          .eq('id', shopId)
+          .maybeSingle();
+        if (!primaryShopRes.error && primaryShopRes.data) {
+          singleShopRow = primaryShopRes.data as unknown as SingleShopPaymentRow;
+        } else if (
+          primaryShopRes.error &&
+          /could not find|column .* does not exist/i.test(
+            primaryShopRes.error.message || ''
+          )
+        ) {
+          const fallbackShopRes = await supabaseAdmin
+            .from('shops')
+            .select('id, name, slug, phone, commission_percent')
+            .eq('id', shopId)
+            .maybeSingle();
+          singleShopRow =
+            (fallbackShopRes.data as unknown as SingleShopPaymentRow) || null;
+        }
+      }
+      const shopPaysOwn =
+        String(singleShopRow?.payment_mode || 'platform').toLowerCase() === 'own';
+
+      if (shopPaysOwn && !phoneE164 && !customerEmail) {
+        return NextResponse.json(
+          { error: 'Enter a phone number or email so the shop can contact you.' },
+          { status: 400 }
+        );
+      }
+
+      if (!shopPaysOwn && paymentMethod === 'intasend_mpesa' && !phoneE164) {
         return NextResponse.json(
           { error: 'A valid phone number is required for M-Pesa.' },
           { status: 400 }
         );
       }
 
-      if (paymentMethod === 'intasend_card' && !customerEmail && !phoneE164) {
+      if (
+        !shopPaysOwn &&
+        paymentMethod === 'intasend_card' &&
+        !customerEmail &&
+        !phoneE164
+      ) {
         return NextResponse.json(
           { error: 'Enter an email or phone number for card checkout.' },
           { status: 400 }
@@ -314,7 +595,7 @@ export async function POST(req: Request) {
       let txRef = orderRef;
       let checkoutUrl: string | null = null;
 
-      if (paymentMethod === 'intasend_mpesa') {
+      if (!shopPaysOwn && paymentMethod === 'intasend_mpesa') {
         if (!secretKey) {
           return NextResponse.json(
             { error: 'INTASEND_SECRET_KEY is not configured in Vercel.' },
@@ -350,7 +631,7 @@ export async function POST(req: Request) {
         }
 
         txRef = String(stkData?.invoice?.invoice_id || stkData?.id || orderRef);
-      } else {
+      } else if (!shopPaysOwn) {
         if (!publishableKey) {
           return NextResponse.json(
             {
@@ -401,11 +682,20 @@ export async function POST(req: Request) {
         checkoutUrl = String(linkData.url);
       }
 
+      const singleFeePct = Number(singleShopRow?.commission_percent ?? 4);
+      const singlePlatformFee = shopPaysOwn
+        ? 0
+        : Math.max(0, Math.round((subtotalKes * singleFeePct) / 100));
+      const singleMerchantPayout = shopPaysOwn
+        ? 0
+        : Math.max(0, totalKes - singlePlatformFee);
+
       let orderRow: Record<string, unknown> = {
         order_ref: orderRef,
         tx_ref: txRef,
-        payment_ref: orderRef,
+        payment_ref: shopPaysOwn ? null : orderRef,
         shop_id: shopId,
+        customer_name: customerName,
         customer_phone: phoneE164 || null,
         customer_email: customerEmail || null,
         delivery_zone: body.delivery_zone || null,
@@ -413,8 +703,14 @@ export async function POST(req: Request) {
         subtotal_kes: subtotalKes,
         delivery_fee_kes: deliveryFeeKes,
         total_kes: totalKes,
-        payment_method: paymentMethod,
-        status: paymentMethod === 'intasend_card' ? 'card_initiated' : 'stk_sent',
+        platform_fee_kes: singlePlatformFee,
+        merchant_payout_kes: singleMerchantPayout,
+        payment_method: shopPaysOwn ? 'shop_own' : paymentMethod,
+        status: shopPaysOwn
+          ? 'awaiting_payment'
+          : paymentMethod === 'intasend_card'
+            ? 'card_initiated'
+            : 'stk_sent',
         items: body.items || null,
       };
 
@@ -439,8 +735,22 @@ export async function POST(req: Request) {
 
       return NextResponse.json({
         order_ref: orderRef,
-        tx_ref: txRef,
+        tx_ref: shopPaysOwn ? null : txRef,
         checkout_url: checkoutUrl,
+        direct_orders: shopPaysOwn
+          ? [
+              {
+                order_ref: orderRef,
+                shop_id: shopId,
+                shop_name: singleShopRow?.name || 'Shop',
+                shop_slug: singleShopRow?.slug || null,
+                total_kes: totalKes,
+                mpesa_settlement: singleShopRow?.mpesa_settlement || null,
+                payment_instructions: singleShopRow?.payment_instructions || null,
+                phone: singleShopRow?.phone || null,
+              },
+            ]
+          : [],
       });
     }
 
@@ -497,7 +807,7 @@ export async function POST(req: Request) {
       .join(',');
 
     const baseOrderColumns =
-      'id, order_ref, tx_ref, shop_id, customer_phone, delivery_zone, delivery_address, status, total_kes, mpesa_receipt, items';
+      'id, order_ref, tx_ref, shop_id, customer_phone, delivery_zone, delivery_address, status, payment_method, intasend_confirmed_at, total_kes, mpesa_receipt, items';
 
     const firstTry = await supabaseAdmin
       .from('orders')
@@ -547,6 +857,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ received: true, state });
     }
 
+    // Direct-payment orders are confirmed by the seller, never by IntaSend.
+    if (
+      ['shop_own', 'whatsapp'].includes(
+        String(order.payment_method || '').toLowerCase()
+      )
+    ) {
+      return NextResponse.json({
+        received: true,
+        ignored: 'direct payment order',
+      });
+    }
+
     if (order.status !== 'paid') {
       const confirmedReceipt = receipt || order.mpesa_receipt || order.order_ref;
 
@@ -555,6 +877,7 @@ export async function POST(req: Request) {
         .update({
           status: 'paid',
           mpesa_receipt: confirmedReceipt,
+          intasend_confirmed_at: new Date().toISOString(),
         })
         .or(orderFilter);
 

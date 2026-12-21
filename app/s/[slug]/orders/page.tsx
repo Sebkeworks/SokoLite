@@ -71,6 +71,7 @@ export default function ShopCounterOrdersPage() {
   const [orders, setOrders] = useState<CounterOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   async function loadCounterOrders() {
     if (!slug) return;
@@ -108,28 +109,68 @@ export default function ShopCounterOrdersPage() {
   }, [slug]);
 
   async function updateOrderStatus(orderId: string, nextStatus: string) {
+    const previousStatus = orders.find((o) => o.id === orderId)?.status;
+    setStatusError(null);
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
     );
-    await supabase.from('orders').update({ status: nextStatus }).eq('id', orderId);
+
+    const revertStatus = () => {
+      if (!previousStatus) return;
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, status: previousStatus } : o))
+      );
+    };
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      revertStatus();
+      setStatusError('Sign in as the shop owner to update orders.');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/vendor/orders/status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ order_id: orderId, status: nextStatus }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        revertStatus();
+        setStatusError(json.error || 'Could not update this order.');
+        return;
+      }
+    } catch {
+      revertStatus();
+      setStatusError('Could not update this order right now.');
+      return;
+    }
 
     if (['paid', 'dispatched', 'delivered'].includes(nextStatus)) {
       const order = orders.find((o) => o.id === orderId);
       if (order?.order_ref) {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const token = sessionData.session?.access_token;
-        if (token) {
-          void fetch('/api/orders/notify-status', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ orderRef: order.order_ref, event: nextStatus }),
-          }).catch(() => {});
-        }
+        void fetch('/api/orders/notify-status', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ orderRef: order.order_ref, event: nextStatus }),
+        }).catch(() => {});
       }
     }
+  }
+
+  function paymentMethodLabel(method: string | null | undefined): string {
+    if (!method) return 'demo_mpesa';
+    if (method === 'shop_own') return 'shop payment (buyer pays shop directly)';
+    if (method === 'whatsapp') return 'WhatsApp order';
+    return method;
   }
 
   const toggleBreakdown = (orderId: string) => {
@@ -356,6 +397,21 @@ export default function ShopCounterOrdersPage() {
         )}
 
         {/* Orders List */}
+        {statusError && (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 14,
+              fontSize: 13.5,
+              fontWeight: 600,
+              background: '#fef2f2',
+              color: '#b91c1c',
+              border: '1px solid #fecaca',
+            }}
+          >
+            {statusError}
+          </div>
+        )}
         {loading ? (
           <div
             style={{
@@ -405,14 +461,17 @@ export default function ShopCounterOrdersPage() {
                   ? Number(order.delivery_fee_kes)
                   : Math.max(0, totalCollected - itemsSubtotal);
 
-              const platformFee =
-                order.platform_fee_kes !== null && order.platform_fee_kes !== undefined
+              const paidDirectToShop = order.payment_method === 'shop_own';
+              const platformFee = paidDirectToShop
+                ? 0
+                : order.platform_fee_kes !== null && order.platform_fee_kes !== undefined
                   ? Number(order.platform_fee_kes)
                   : Math.round((itemsSubtotal * commissionPct) / 100);
 
-              const netPayout =
-                order.merchant_payout_kes !== null &&
-                order.merchant_payout_kes !== undefined
+              const netPayout = paidDirectToShop
+                ? totalCollected
+                : order.merchant_payout_kes !== null &&
+                    order.merchant_payout_kes !== undefined
                   ? Number(order.merchant_payout_kes)
                   : Math.max(0, totalCollected - platformFee);
 
@@ -450,7 +509,7 @@ export default function ShopCounterOrdersPage() {
                     </div>
                     <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 2 }}>
                       {new Date(order.created_at).toLocaleString()} ·{' '}
-                      {order.payment_method || 'demo_mpesa'}
+                      {paymentMethodLabel(order.payment_method)}
                     </div>
                   </div>
 
@@ -661,7 +720,11 @@ export default function ShopCounterOrdersPage() {
                             color: '#b45309',
                           }}
                         >
-                          <span>SokoLite Fee ({commissionPct}%)</span>
+                          <span>
+                            {paidDirectToShop
+                              ? 'SokoLite Fee (paid directly to shop)'
+                              : `SokoLite Fee (${commissionPct}%)`}
+                          </span>
                           <span>− KES {platformFee.toLocaleString()}</span>
                         </div>
                         <div

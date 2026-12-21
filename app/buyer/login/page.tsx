@@ -258,7 +258,7 @@ export default function BuyerLoginPage() {
         const { data: ownedShop } = await supabase
           .from('shops')
           .select('id')
-          .eq('owner_id', data.user.id)
+          .or(`owner_id.eq.${data.user.id},owner_user_id.eq.${data.user.id}`)
           .limit(1)
           .maybeSingle();
 

@@ -6,6 +6,8 @@ const ALLOWED_UPDATE_FIELDS = [
   'phone',
   'pickup_location',
   'mpesa_settlement',
+  'payment_mode',
+  'payment_instructions',
   'commission_percent',
   'admin_notes',
   'verification_status',

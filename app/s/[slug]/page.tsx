@@ -13,7 +13,7 @@ export default async function ShopStorefrontPage({
   const { data: shop, error: shopError } = await supabase
     .from('shops')
     .select(
-      'id, slug, name, phone, pickup_location, commission_percent, is_active, is_verified, verification_status'
+      'id, slug, name, phone, pickup_location, commission_percent, is_active, is_verified, verification_status, payment_mode, mpesa_settlement, payment_instructions'
     )
     .eq('slug', slug)
     .eq('is_active', true)
