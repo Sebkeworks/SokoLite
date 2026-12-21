@@ -41,6 +41,23 @@ function supabaseConfig() {
   };
 }
 
+export const dynamic = 'force-dynamic';
+
+// Owner lookups return sensitive shop fields, so no browser or shared cache
+// may store this response or reuse it for another user.
+const NO_STORE_HEADERS: Record<string, string> = {
+  'Cache-Control': 'private, no-store, max-age=0, must-revalidate',
+  Vary: 'Authorization',
+};
+
+function jsonResponse(body: unknown, init?: ResponseInit) {
+  const headers = new Headers(init?.headers);
+  for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
+    headers.set(key, value);
+  }
+  return NextResponse.json(body, { ...init, headers });
+}
+
 function normalizePhoneDigits(raw: string): string {
   const digits = raw.replace(/\D/g, '');
   if (digits.startsWith('254') && digits.length === 12) return digits;
@@ -71,7 +88,7 @@ function toPublicShop(row: Record<string, unknown>): Record<string, unknown> {
 export async function GET(req: NextRequest) {
   const { base, key } = supabaseConfig();
   if (!base || !key) {
-    return NextResponse.json(
+    return jsonResponse(
       { error: 'Supabase server configuration missing' },
       { status: 500 }
     );
@@ -82,7 +99,7 @@ export async function GET(req: NextRequest) {
   const phone = (req.nextUrl.searchParams.get('phone') || '').trim();
 
   if (!slug && !email && !phone) {
-    return NextResponse.json(
+    return jsonResponse(
       { error: 'slug, email, or phone required' },
       { status: 400 }
     );
@@ -139,7 +156,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (!shop) {
-      return NextResponse.json({ shop: null, is_owner: false });
+      return jsonResponse({ shop: null, is_owner: false });
     }
 
     const isOwner = Boolean(
@@ -148,15 +165,15 @@ export async function GET(req: NextRequest) {
 
     if (!isOwner) {
       // Public lookup: only non-sensitive status fields leave the server.
-      return NextResponse.json({ shop: toPublicShop(shop), is_owner: false });
+      return jsonResponse({ shop: toPublicShop(shop), is_owner: false });
     }
 
     const ownerShop: Record<string, unknown> = { ...shop };
     delete ownerShop.owner_id;
     delete ownerShop.owner_user_id;
-    return NextResponse.json({ shop: ownerShop, is_owner: true });
+    return jsonResponse({ shop: ownerShop, is_owner: true });
   } catch {
-    return NextResponse.json({ error: 'Server error' }, { status: 500 });
+    return jsonResponse({ error: 'Server error' }, { status: 500 });
   }
 }
 
@@ -168,7 +185,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const { base, key } = supabaseConfig();
     if (!base || !key) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: 'Supabase server configuration missing' },
         { status: 500 }
       );
@@ -176,7 +193,7 @@ export async function PATCH(req: NextRequest) {
 
     const token = getBearerToken(req);
     if (!token) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: 'Sign in as the shop owner to submit verification details.' },
         { status: 401 }
       );
@@ -188,7 +205,7 @@ export async function PATCH(req: NextRequest) {
 
     const { data: userData, error: userError } = await sb.auth.getUser(token);
     if (userError || !userData?.user?.id) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: 'Your sign-in expired. Sign in again as the shop owner.' },
         { status: 401 }
       );
@@ -202,7 +219,7 @@ export async function PATCH(req: NextRequest) {
         shopId
       )
     ) {
-      return NextResponse.json({ error: 'Invalid shop.' }, { status: 400 });
+      return jsonResponse({ error: 'Invalid shop.' }, { status: 400 });
     }
 
     const { data: current, error: loadError } = await sb
@@ -214,16 +231,16 @@ export async function PATCH(req: NextRequest) {
       .maybeSingle();
 
     if (loadError) {
-      return NextResponse.json({ error: loadError.message }, { status: 500 });
+      return jsonResponse({ error: loadError.message }, { status: 500 });
     }
     if (!current) {
-      return NextResponse.json({ error: 'Shop not found.' }, { status: 404 });
+      return jsonResponse({ error: 'Shop not found.' }, { status: 404 });
     }
 
     const isOwner =
       current.owner_id === userId || current.owner_user_id === userId;
     if (!isOwner) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: 'Only the signed-in shop owner can update verification details.' },
         { status: 403 }
       );
@@ -239,7 +256,7 @@ export async function PATCH(req: NextRequest) {
     const ownerIdUrl = cleanText(body?.owner_id_url, 600);
 
     if (!name || !isValidEmail(email) || phone.length < 9 || !pickupLocation) {
-      return NextResponse.json(
+      return jsonResponse(
         {
           error:
             'Shop name, valid email, valid phone number, and physical pickup location are required.',
@@ -248,13 +265,13 @@ export async function PATCH(req: NextRequest) {
       );
     }
     if (shopPhotoUrl && !isHttpUrl(shopPhotoUrl)) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: 'Shop photo link is not valid. Upload the photo again.' },
         { status: 400 }
       );
     }
     if (ownerIdUrl && !isHttpUrl(ownerIdUrl)) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: 'Owner ID link is not valid. Upload the document again.' },
         { status: 400 }
       );
@@ -291,20 +308,20 @@ export async function PATCH(req: NextRequest) {
 
     if (updateError) {
       if (/duplicate key|unique/i.test(updateError.message)) {
-        return NextResponse.json(
+        return jsonResponse(
           { error: 'That email or phone number is already used by another shop.' },
           { status: 409 }
         );
       }
-      return NextResponse.json(
+      return jsonResponse(
         { error: updateError.message },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ ok: true, shop: saved, is_owner: true });
+    return jsonResponse({ ok: true, shop: saved, is_owner: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Server error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return jsonResponse({ error: message }, { status: 500 });
   }
 }
