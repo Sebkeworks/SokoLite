@@ -1148,7 +1148,7 @@ export default function ShopCatalogClient({
       {totalItems > 0 && activeTab === 'products' && (
         <div
           className={ui.cartBar}
-          style={{ bottom: bottomTabsVisible ? 78 : 0 }}
+          style={{ bottom: bottomTabsVisible ? 74 : 0 }}
         >
           <div className={ui.cartBarInner}>
             <div>
@@ -1174,14 +1174,18 @@ export default function ShopCatalogClient({
       {activeTab === 'products' && (
         <nav
           aria-label="Storefront sections"
-          className={ui.storeBottomNav}
+          className={ui.tabDock}
           style={{
             transform: bottomTabsVisible ? 'translateY(0)' : 'translateY(115%)',
             opacity: bottomTabsVisible ? 1 : 0,
             pointerEvents: bottomTabsVisible ? 'auto' : 'none',
           }}
         >
-          <div role="tablist" className={ui.storeTabList}>
+          <div
+            role="tablist"
+            aria-label="Products and reels"
+            className={ui.tabDockList}
+          >
             <button
               type="button"
               role="tab"
@@ -1191,7 +1195,7 @@ export default function ShopCatalogClient({
                 setActiveTab('products');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`${ui.storeTab} ${ui.storeTabActive}`}
+              className={`${ui.tabDockBtn} ${ui.tabDockBtnActive}`}
             >
               <ProductsGridIcon size={18} />
               <span>Products</span>
@@ -1203,7 +1207,7 @@ export default function ShopCatalogClient({
               aria-label="Reels"
               aria-selected={false}
               onClick={() => setActiveTab('reels')}
-              className={ui.storeTab}
+              className={ui.tabDockBtn}
             >
               <ReelsPlayIcon size={18} />
               <span>Reels</span>

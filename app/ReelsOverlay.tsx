@@ -6,12 +6,11 @@ import {
   AMBER,
   BlueVerifiedTick,
   HEAD,
-  INK,
-  PAPER,
   SHADOW,
   SIGNAL,
   SURFACE,
 } from './marketplace/marketplaceConfig';
+import ui from './marketplace/ui.module.css';
 
 
 interface MarketplaceReel {
@@ -142,41 +141,19 @@ export function MarketplaceBottomTabs({
   return (
     <nav
       aria-label="Marketplace sections"
+      className={ui.tabDock}
       style={{
-        position: 'fixed',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        background: activeTab === 'reels' ? 'rgba(15, 27, 45, 0.92)' : SURFACE,
-        borderTop:
-          activeTab === 'reels'
-            ? '1px solid rgba(255,255,255,0.14)'
-            : '1px solid #e4dfd2',
-        padding: '8px 14px calc(8px + env(safe-area-inset-bottom, 0px))',
-        zIndex: 50,
-        backdropFilter: activeTab === 'reels' ? 'blur(10px)' : undefined,
-        transform: isShown ? 'translateY(0)' : 'translateY(115%)',
+        transform: isShown ? 'translateY(0)' : 'translateY(140%)',
         opacity: isShown ? 1 : 0,
         pointerEvents: isShown ? 'auto' : 'none',
-        transition: 'transform 220ms ease, opacity 180ms ease',
+        transition:
+          'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
       }}
     >
       <div
         role="tablist"
-        style={{
-          maxWidth: 640,
-          margin: '0 auto',
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 8,
-          background: activeTab === 'reels' ? 'rgba(255,255,255,0.08)' : PAPER,
-          padding: 4,
-          borderRadius: 999,
-          border:
-            activeTab === 'reels'
-              ? '1px solid rgba(255,255,255,0.14)'
-              : '1px solid #e4dfd2',
-        }}
+        aria-label="Products and reels"
+        className={ui.tabDockList}
       >
         <button
           type="button"
@@ -184,19 +161,12 @@ export function MarketplaceBottomTabs({
           aria-label="Products"
           aria-selected={activeTab === 'products'}
           onClick={() => onChangeTab('products')}
-          style={{
-            height: 40,
-            borderRadius: 999,
-            border: 'none',
-            background: activeTab === 'products' ? INK : 'transparent',
-            color: activeTab === 'products' ? SURFACE : '#cbd5e1',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          className={`${ui.tabDockBtn} ${
+            activeTab === 'products' ? ui.tabDockBtnActive : ''
+          }`}
         >
-          <ProductsGridIcon size={20} />
+          <ProductsGridIcon size={18} />
+          <span>Products</span>
         </button>
 
         <button
@@ -205,19 +175,12 @@ export function MarketplaceBottomTabs({
           aria-label="Reels"
           aria-selected={activeTab === 'reels'}
           onClick={() => onChangeTab('reels')}
-          style={{
-            height: 40,
-            borderRadius: 999,
-            border: 'none',
-            background: activeTab === 'reels' ? SIGNAL : 'transparent',
-            color: activeTab === 'reels' ? SURFACE : INK,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          className={`${ui.tabDockBtn} ${
+            activeTab === 'reels' ? ui.tabDockBtnActive : ''
+          }`}
         >
-          <ReelsPlayIcon size={20} />
+          <ReelsPlayIcon size={18} />
+          <span>Reels</span>
         </button>
       </div>
     </nav>

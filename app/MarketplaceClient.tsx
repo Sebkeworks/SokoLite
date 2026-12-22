@@ -2203,7 +2203,6 @@ export default function MarketplaceClient({
             {!activeShopFilter && !searchQuery.trim() && (
               <section className={ui.hero} aria-label="SokoLite overview">
                 <div className={ui.heroCopy}>
-                  <p className={ui.heroEyebrow}>Curated local marketplace</p>
                   <h1 className={ui.heroTitle}>
                     Find it local. <em>Buy it better.</em>
                   </h1>
@@ -2223,20 +2222,6 @@ export default function MarketplaceClient({
                     >
                       Explore shops →
                     </button>
-                  </div>
-                  <div className={ui.heroStats}>
-                    <div className={ui.heroStat}>
-                      <strong>{shops.length}</strong>
-                      <span>Local shops</span>
-                    </div>
-                    <div className={ui.heroStat}>
-                      <strong>{products.length}</strong>
-                      <span>Products ready</span>
-                    </div>
-                    <div className={ui.heroStat}>
-                      <strong>M-Pesa</strong>
-                      <span>Card &amp; mobile pay</span>
-                    </div>
                   </div>
                 </div>
                 <div className={ui.heroStage}>
@@ -2630,7 +2615,7 @@ export default function MarketplaceClient({
       {totalItems > 0 && activeTab === 'products' && (
         <div
           className={ui.cartBar}
-          style={{ bottom: bottomTabsVisible ? 66 : 0 }}
+          style={{ bottom: bottomTabsVisible ? 74 : 0 }}
         >
           <div className={ui.cartBarInner}>
             <div>
