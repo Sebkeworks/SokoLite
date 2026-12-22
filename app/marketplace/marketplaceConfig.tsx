@@ -1,4 +1,3 @@
-import React from 'react';
 
 export const CART_STORAGE_KEY = 'sokolite_marketplace_cart_v1';
 
@@ -8,17 +7,17 @@ export function cartStorageKey(userId?: string | null): string {
 export const WHATSAPP_NUMBER = '254712743498';
 export const PAGE_SIZE = 12;
 
-export const SIGNAL = '#0b7a4b';
+export const SIGNAL = '#0f7a53';
 export const WHATSAPP_GREEN = '#25d366';
 export const META_BLUE = '#1877f2';
-export const AMBER = '#ffb020';
-export const PAPER = '#faf7f0';
-export const SURFACE = '#ffffff';
-export const INK = '#0f1b2d';
-export const INK_MUTED = '#55607a';
-export const HAIRLINE = '#e4dfd2';
-export const SHADOW = '0 1px 2px rgba(15,27,45,0.06), 0 8px 24px rgba(15,27,45,0.06)';
-export const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
+export const AMBER = '#f6b73c';
+export const PAPER = '#f4f0e6';
+export const SURFACE = '#fffdf9';
+export const INK = '#0f2a22';
+export const INK_MUTED = '#5b6b64';
+export const HAIRLINE = '#e3dccf';
+export const SHADOW = '0 1px 2px rgba(15,42,34,0.04), 0 18px 42px rgba(15,42,34,0.08)';
+export const HEAD = "'Manrope', 'Space Grotesk', system-ui, sans-serif";
 
 export type BottomTab = 'browse' | 'shops' | 'orders' | 'sell';
 

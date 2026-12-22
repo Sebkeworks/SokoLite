@@ -9,9 +9,7 @@ import {
   MarketplaceReelsOverlay,
 } from './ReelsOverlay';
 import {
-  AMBER,
   BlueVerifiedTick,
-  CART_STORAGE_KEY,
   cartStorageKey,
   CartItem,
   HAIRLINE,
@@ -33,6 +31,7 @@ import {
 import { PromoCarousel, ShopsDirectoryView } from './marketplace/PromoAndShops';
 import { ProductDetailView } from './marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from './marketplace/BagCheckoutDrawer';
+import ui from './marketplace/ui.module.css';
 
 type MarketplaceShop = Shop & {
   is_verified?: boolean | null;
@@ -1227,37 +1226,12 @@ export default function MarketplaceClient({
 
   return (
     <div
-      style={{
-        minHeight: '100vh',
-        background: PAPER,
-        color: INK,
-        padding: totalItems > 0 ? '12px 12px 148px' : '12px 12px 88px',
-        width: '100%',
-        maxWidth: '100%',
-        minWidth: 0,
-        overflowX: 'clip',
-        boxSizing: 'border-box',
-      }}
+      className={ui.marketPage}
+      style={{ paddingBottom: totalItems > 0 ? 148 : 88 }}
     >
-      <div
-        style={{
-          maxWidth: 960,
-          margin: '0 auto',
-          display: 'grid',
-          gap: 12,
-          minWidth: 0,
-        }}
-      >
-        <header
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 6,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+      <div className={ui.marketShell}>
+        <header className={ui.header}>
+          <div className={ui.headerLeft}>
             <button
               type="button"
               aria-label={isNavMenuOpen ? 'Close menu' : 'Open menu'}
@@ -1266,20 +1240,9 @@ export default function MarketplaceClient({
                 setIsUserMenuOpen(false);
                 setIsNavMenuOpen((prev) => !prev);
               }}
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 10,
-                background: isNavMenuOpen ? INK : SURFACE,
-                color: isNavMenuOpen ? SURFACE : INK,
-                border: `1px solid ${HAIRLINE}`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                boxShadow: SHADOW,
-                flexShrink: 0,
-              }}
+              className={`${ui.menuButton} ${
+                isNavMenuOpen ? ui.menuButtonOpen : ''
+              }`}
             >
               <HamburgerIcon open={isNavMenuOpen} />
             </button>
@@ -1294,13 +1257,40 @@ export default function MarketplaceClient({
                   handleReturnHome();
                 }
               }}
-              style={{ cursor: 'pointer', minWidth: 0 }}
+              className={ui.logoWrap}
             >
               <SokoLiteLogo subtitle="" />
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+          <nav className={ui.desktopNav} aria-label="Main navigation">
+            <button
+              type="button"
+              className={ui.navLink}
+              onClick={() => handleDrawerAction('shop')}
+            >
+              Shop
+            </button>
+            <button
+              type="button"
+              className={ui.navLink}
+              onClick={() => handleDrawerAction('vendors')}
+            >
+              Shops
+            </button>
+            <button
+              type="button"
+              className={ui.navLink}
+              onClick={() => openOrdersForCurrentRole()}
+            >
+              Track order
+            </button>
+            <a href="/vendor/signup" className={ui.navCta}>
+              Open a shop ↗
+            </a>
+          </nav>
+
+          <div className={ui.headerActions}>
             <button
               type="button"
               aria-label={isSellerLoggedIn ? 'Shop orders' : 'Track orders'}
@@ -1317,22 +1307,9 @@ export default function MarketplaceClient({
                   void loadBuyerOrders(buyerUser.phone);
                 }
               }}
-              style={{
-                height: 34,
-                padding: '0 9px',
-                borderRadius: 999,
-                background: isTrackOpen ? '#ecfdf5' : SURFACE,
-                color: isTrackOpen ? SIGNAL : INK,
-                border: isTrackOpen ? `1.5px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                cursor: 'pointer',
-                boxShadow: SHADOW,
-                fontSize: 11.5,
-                fontWeight: 700,
-                whiteSpace: 'nowrap',
-              }}
+              className={`${ui.iconBtn} ${ui.trackBtn} ${
+                isTrackOpen ? ui.trackBtnOpen : ''
+              }`}
             >
               <OrdersTrackIcon />
               <span>{isSellerLoggedIn ? 'Shop' : 'Track'}</span>
@@ -1352,19 +1329,9 @@ export default function MarketplaceClient({
                   return next;
                 });
               }}
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                background: isSearchOpen ? INK : SURFACE,
-                color: isSearchOpen ? SURFACE : INK,
-                border: `1px solid ${HAIRLINE}`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                boxShadow: SHADOW,
-              }}
+              className={`${ui.iconBtn} ${
+                isSearchOpen ? ui.iconBtnActive : ''
+              }`}
             >
               <SearchHeaderIcon />
             </button>
@@ -1379,25 +1346,10 @@ export default function MarketplaceClient({
                   setShowingVendors(false);
                 }
               }}
-              style={{
-                position: 'relative',
-                height: 34,
-                padding: totalItems > 0 ? '0 9px' : '0',
-                width: totalItems > 0 ? 'auto' : 34,
-                borderRadius: 999,
-                background: totalItems > 0 ? INK : SURFACE,
-                color: totalItems > 0 ? SURFACE : INK,
-                border: `1px solid ${totalItems > 0 ? INK : HAIRLINE}`,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                cursor: 'pointer',
-                boxShadow: SHADOW,
-                fontFamily: HEAD,
-                fontSize: 12,
-                fontWeight: 700,
-              }}
+              className={`${ui.iconBtn} ${ui.bagBtn} ${
+                totalItems > 0 ? ui.bagBtnFilled : ''
+              }`}
+              style={{ position: 'relative' }}
             >
               <CartHeaderIcon />
               {totalItems > 0 && <span>{totalItems}</span>}
@@ -1412,22 +1364,9 @@ export default function MarketplaceClient({
                   setIsNavMenuOpen(false);
                   setIsUserMenuOpen((prev) => !prev);
                 }}
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 999,
-                  background: buyerUser || isSellerLoggedIn ? '#ecfdf5' : SURFACE,
-                  color: buyerUser || isSellerLoggedIn ? SIGNAL : INK,
-                  border:
-                    buyerUser || isSellerLoggedIn
-                      ? `1.5px solid ${SIGNAL}`
-                      : `1px solid ${HAIRLINE}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  boxShadow: SHADOW,
-                }}
+                className={`${ui.iconBtn} ${
+                  buyerUser || isSellerLoggedIn ? ui.accountBtnActive : ''
+                }`}
               >
                 <UserProfileIcon />
               </button>
@@ -1822,24 +1761,7 @@ export default function MarketplaceClient({
           </div>
 
           {isNavMenuOpen && (
-            <div
-              role="menu"
-              style={{
-                position: 'fixed',
-                top: 56,
-                left: 10,
-                right: 10,
-                maxWidth: 960,
-                margin: '0 auto',
-                background: INK,
-                color: SURFACE,
-                borderRadius: 20,
-                boxShadow: '0 16px 36px rgba(15, 27, 45, 0.24)',
-                padding: '10px 14px',
-                zIndex: 50,
-                display: 'grid',
-              }}
-            >
+            <div role="menu" className={ui.mobileMenu}>
               {(
                 [
                   { id: 'shop', label: 'Shop' },
@@ -1858,34 +1780,16 @@ export default function MarketplaceClient({
                   },
                   { id: 'support', label: 'Support' },
                 ] as const
-              ).map((entry, idx, arr) => (
+              ).map((entry) => (
                 <button
                   key={entry.id}
                   type="button"
                   role="menuitem"
                   onClick={() => handleDrawerAction(entry.id)}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    background: 'transparent',
-                    border: 'none',
-                    borderBottom:
-                      idx < arr.length - 1
-                        ? '1px solid rgba(255, 255, 255, 0.1)'
-                        : 'none',
-                    color: SURFACE,
-                    padding: '14px 4px',
-                    fontFamily: HEAD,
-                    fontSize: 16,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
+                  className={ui.mobileMenuButton}
                 >
                   <span>{entry.label}</span>
-                  <span style={{ color: '#94a3b8', fontSize: 14 }}>›</span>
+                  <span className={ui.mobileChevron}>›</span>
                 </button>
               ))}
             </div>
@@ -1893,22 +1797,15 @@ export default function MarketplaceClient({
         </header>
 
         {(isSearchOpen || searchQuery.trim().length > 0) && (
-          <div style={{ display: 'grid', gap: 8 }}>
-            <div
-              style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                background: SURFACE,
-                border: `1px solid ${HAIRLINE}`,
-                borderRadius: 999,
-                boxShadow: SHADOW,
-                padding: '0 14px',
-              }}
-            >
+          <div className={ui.searchWrap}>
+            <div className={ui.searchBar}>
+              <span className={ui.searchIcon} aria-hidden="true">
+                <SearchHeaderIcon />
+              </span>
               <input
                 ref={searchInputRef}
                 type="search"
+                className={ui.searchInput}
                 placeholder={
                   activeShopFilter
                     ? `Search ${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}...`
@@ -1916,30 +1813,14 @@ export default function MarketplaceClient({
                 }
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: 40,
-                  border: 'none',
-                  background: 'transparent',
-                  color: INK,
-                  fontSize: 13.5,
-                  outline: 'none',
-                }}
               />
               <button
                 type="button"
+                className={ui.searchClear}
                 aria-label="Clear search"
                 onClick={() => {
                   setSearchQuery('');
                   setIsSearchOpen(false);
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: INK_MUTED,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  paddingLeft: 6,
                 }}
               >
                 ✕
@@ -1948,65 +1829,22 @@ export default function MarketplaceClient({
 
             {searchQuery.trim().length > 0 &&
               (visibleProducts.length > 0 || matchingReels.length > 0) && (
-                <div
-                  style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 18,
-                    boxShadow: SHADOW,
-                    padding: 10,
-                    display: 'grid',
-                    gap: 10,
-                  }}
-                >
+                <div className={ui.searchDropdown}>
                   {visibleProducts.length > 0 && (
-                    <div style={{ display: 'grid', gap: 4 }}>
-                      <div
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 800,
-                          color: INK_MUTED,
-                          padding: '0 6px',
-                          letterSpacing: '0.04em',
-                        }}
-                      >
-                        PRODUCTS
-                      </div>
+                    <div className={ui.searchGroup}>
+                      <div className={ui.searchGroupLabel}>PRODUCTS</div>
                       {visibleProducts.slice(0, 4).map((p) => (
                         <button
                           key={p.id}
                           type="button"
+                          className={ui.searchResult}
                           onClick={() => {
                             setActiveProductId(p.id);
                             setIsSearchOpen(false);
                           }}
-                          style={{
-                            width: '100%',
-                            textAlign: 'left',
-                            background: PAPER,
-                            border: `1px solid ${HAIRLINE}`,
-                            borderRadius: 12,
-                            padding: '8px 10px',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 8,
-                            cursor: 'pointer',
-                            color: INK,
-                            fontSize: 13,
-                            fontWeight: 600,
-                          }}
                         >
-                          <span
-                            style={{
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {p.name}
-                          </span>
-                          <span style={{ fontWeight: 800, color: SIGNAL, flexShrink: 0 }}>
+                          <span className={ui.searchResultText}>{p.name}</span>
+                          <span className={ui.searchResultPrice}>
                             KES {Number(p.price_kes).toLocaleString()}
                           </span>
                         </button>
@@ -2015,54 +1853,23 @@ export default function MarketplaceClient({
                   )}
 
                   {matchingReels.length > 0 && (
-                    <div style={{ display: 'grid', gap: 4 }}>
-                      <div
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 800,
-                          color: INK_MUTED,
-                          padding: '0 6px',
-                          letterSpacing: '0.04em',
-                        }}
-                      >
-                        REELS
-                      </div>
+                    <div className={ui.searchGroup}>
+                      <div className={ui.searchGroupLabel}>REELS</div>
                       {matchingReels.slice(0, 4).map((r) => (
                         <button
                           key={r.id}
                           type="button"
+                          className={`${ui.searchResult} ${ui.searchResultReel}`}
                           onClick={() => {
                             setActiveReelId(r.id);
                             setActiveTab('reels');
                             setIsSearchOpen(false);
                           }}
-                          style={{
-                            width: '100%',
-                            textAlign: 'left',
-                            background: '#0f1b2d',
-                            color: SURFACE,
-                            border: 'none',
-                            borderRadius: 12,
-                            padding: '8px 10px',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 8,
-                            cursor: 'pointer',
-                            fontSize: 12.5,
-                            fontWeight: 700,
-                          }}
                         >
-                          <span
-                            style={{
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
+                          <span className={ui.searchResultText}>
                             ▶ {r.caption || r.productName || r.shopName || 'Product Reel'}
                           </span>
-                          <span style={{ color: AMBER, flexShrink: 0 }}>Watch →</span>
+                          <span className={ui.searchResultReelCta}>Watch →</span>
                         </button>
                       ))}
                     </div>
@@ -2393,83 +2200,93 @@ export default function MarketplaceClient({
               </div>
             )}
 
-            {!activeShopFilter && (
-              <PromoCarousel
-                slides={promoSlides}
-                onSelectProduct={(id) => setActiveProductId(id)}
-              />
+            {!activeShopFilter && !searchQuery.trim() && (
+              <section className={ui.hero} aria-label="SokoLite overview">
+                <div className={ui.heroCopy}>
+                  <p className={ui.heroEyebrow}>Curated local marketplace</p>
+                  <h1 className={ui.heroTitle}>
+                    Find it local. <em>Buy it better.</em>
+                  </h1>
+                  <p className={ui.heroText}>
+                    Shop trusted electrical, solar and smart-home gear from
+                    local sellers. Pay by M-Pesa or card, then choose delivery
+                    or store pickup.
+                  </p>
+                  <div className={ui.heroActions}>
+                    <a href="#products" className={ui.ctaPrimary}>
+                      Browse products ↓
+                    </a>
+                    <button
+                      type="button"
+                      className={ui.ctaSecondary}
+                      onClick={() => handleDrawerAction('vendors')}
+                    >
+                      Explore shops →
+                    </button>
+                  </div>
+                  <div className={ui.heroStats}>
+                    <div className={ui.heroStat}>
+                      <strong>{shops.length}</strong>
+                      <span>Local shops</span>
+                    </div>
+                    <div className={ui.heroStat}>
+                      <strong>{products.length}</strong>
+                      <span>Products ready</span>
+                    </div>
+                    <div className={ui.heroStat}>
+                      <strong>M-Pesa</strong>
+                      <span>Card &amp; mobile pay</span>
+                    </div>
+                  </div>
+                </div>
+                <div className={ui.heroStage}>
+                  <PromoCarousel
+                    slides={promoSlides}
+                    onSelectProduct={(id) => setActiveProductId(id)}
+                  />
+                </div>
+              </section>
             )}
 
-            <div
-              style={{
-                display: 'flex',
-                gap: 8,
-                overflowX: 'auto',
-                paddingBottom: 2,
-              }}
-            >
-              {categories.map((cat) => {
-                const active = selectedCategory === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory(cat);
-                      setShowingVendors(false);
-                      if (cat === 'All') setSearchQuery('');
-                    }}
-                    style={{
-                      flexShrink: 0,
-                      padding: '8px 16px',
-                      borderRadius: 999,
-                      border: active ? `1px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
-                      background: active ? SIGNAL : SURFACE,
-                      color: active ? SURFACE : INK,
-                      fontSize: 13.5,
-                      fontWeight: 600,
-                      whiteSpace: 'nowrap',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
+            <div id="products" className={ui.browseBar}>
+              <div className={ui.chipRow}>
+                {categories.map((cat) => {
+                  const active = selectedCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(cat);
+                        setShowingVendors(false);
+                        if (cat === 'All') setSearchQuery('');
+                      }}
+                      className={`${ui.chip} ${
+                        active ? ui.chipActive : ''
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className={ui.sortWrap}>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className={ui.sortSelect}
+                  aria-label="Sort products"
+                >
+                  <option value="default">Sort: Featured</option>
+                  <option value="price_asc">Price: Low to high</option>
+                  <option value="price_desc">Price: High to low</option>
+                  <option value="name">Name: A to Z</option>
+                </select>
+              </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: 999,
-                  border: `1px solid ${HAIRLINE}`,
-                  background: SURFACE,
-                  color: INK,
-                  fontSize: 13,
-                  fontWeight: 600,
-                }}
-                aria-label="Sort products"
-              >
-                <option value="default">Sort: Featured</option>
-                <option value="price_asc">Price: Low to high</option>
-                <option value="price_desc">Price: High to low</option>
-                <option value="name">Name: A to Z</option>
-              </select>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                fontSize: 13,
-                color: INK_MUTED,
-                paddingTop: 2,
-              }}
-            >
+            <div className={ui.resultBar}>
               <span>
                 {visibleProducts.length}{' '}
                 {visibleProducts.length === 1 ? 'item' : 'items'} ·{' '}
@@ -2484,12 +2301,7 @@ export default function MarketplaceClient({
               {activeShopFilter && (
                 <a
                   href={`/s/${activeShopFilter.slug}`}
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    color: SIGNAL,
-                    textDecoration: 'none',
-                  }}
+                  className={ui.resultLink}
                 >
                   Visit storefront ↗
                 </a>
@@ -2497,66 +2309,17 @@ export default function MarketplaceClient({
             </div>
 
             {visibleProducts.length === 0 ? (
-              <div
-                style={{
-                  background: SURFACE,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 20,
-                  padding: 24,
-                  textAlign: 'center',
-                  color: INK_MUTED,
-                  fontSize: 13.5,
-                }}
-              >
+              <div className={ui.emptyState}>
                 No matching electrical products found.
               </div>
             ) : showCategoryShelves ? (
-              <div style={{ display: 'grid', gap: 16 }}>
+              <div className={ui.shelfList}>
                 {categorizedShelves.map(({ category, items }) => (
-                  <section
-                    key={category}
-                    style={{
-                      background: '#FFFFFF',
-                      border: `1px solid ${HAIRLINE}`,
-                      borderRadius: 24,
-                      padding: '14px 12px 16px',
-                      boxShadow: SHADOW,
-                      minWidth: 0,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                        padding: '0 4px 12px',
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <h2
-                          style={{
-                            fontFamily: HEAD,
-                            fontSize: 19,
-                            fontWeight: 800,
-                            color: INK,
-                            margin: 0,
-                            lineHeight: 1.2,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {category}
-                        </h2>
-                        <div
-                          style={{
-                            fontSize: 11.5,
-                            color: INK_MUTED,
-                            fontWeight: 600,
-                            marginTop: 2,
-                          }}
-                        >
+                  <section key={category} className={ui.shelf}>
+                    <div className={ui.shelfHead}>
+                      <div className={ui.shelfTitleWrap}>
+                        <h2 className={ui.shelfTitle}>{category}</h2>
+                        <div className={ui.shelfCount}>
                           {items.length} {items.length === 1 ? 'item' : 'items'}
                         </div>
                       </div>
@@ -2564,36 +2327,17 @@ export default function MarketplaceClient({
                       <button
                         type="button"
                         aria-label={`View all ${category}`}
+                        className={ui.shelfMore}
                         onClick={() => {
                           setSelectedCategory(category);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        style={{
-                          background: PAPER,
-                          color: SIGNAL,
-                          border: `1px solid ${HAIRLINE}`,
-                          borderRadius: 999,
-                          padding: '7px 16px',
-                          fontSize: 16,
-                          fontWeight: 800,
-                          lineHeight: 1,
-                          cursor: 'pointer',
-                          flexShrink: 0,
                         }}
                       >
                         →
                       </button>
                     </div>
 
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: 10,
-                        overflowX: 'auto',
-                        paddingBottom: 2,
-                        scrollSnapType: 'x mandatory',
-                      }}
-                    >
+                    <div className={ui.shelfRail}>
                       {items.map((product) => {
                         const productShop = product.shop_id
                           ? shopMap.get(product.shop_id)
@@ -2617,32 +2361,11 @@ export default function MarketplaceClient({
                                 setActiveProductId(product.id);
                               }
                             }}
-                            style={{
-                              width: 156,
-                              flexShrink: 0,
-                              scrollSnapAlign: 'start',
-                              background: PAPER,
-                              border: `1px solid ${HAIRLINE}`,
-                              borderRadius: 18,
-                              padding: 9,
-                              display: 'flex',
-                              flexDirection: 'column',
-                              justifyContent: 'space-between',
-                              gap: 8,
-                              cursor: 'pointer',
-                              opacity: isAvailable ? 1 : 0.72,
-                            }}
+                            className={`${ui.shelfCard} ${
+                              isAvailable ? '' : ui.productCardUnavailable
+                            }`}
                           >
-                            <div
-                              style={{
-                                position: 'relative',
-                                width: '100%',
-                                height: 126,
-                                borderRadius: 13,
-                                overflow: 'hidden',
-                                background: '#FFFFFF',
-                              }}
-                            >
+                            <div className={ui.shelfMedia}>
                               <ProductImage
                                 id={product.id}
                                 name={product.name}
@@ -2664,104 +2387,38 @@ export default function MarketplaceClient({
                                   e.stopPropagation();
                                   toggleWishlist(product.id);
                                 }}
-                                style={{
-                                  position: 'absolute',
-                                  top: 7,
-                                  left: 7,
-                                  width: 28,
-                                  height: 28,
-                                  borderRadius: 999,
-                                  border: 'none',
-                                  background: 'rgba(255,255,255,0.9)',
-                                  color: isSaved ? '#dc2626' : INK,
-                                  fontSize: 13,
-                                  fontWeight: 800,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  cursor: 'pointer',
-                                }}
+                                className={`${ui.wishBtn} ${
+                                  isSaved ? ui.wishBtnActive : ''
+                                }`}
                               >
                                 {isSaved ? '♥' : '♡'}
                               </button>
 
                               {!isAvailable ? (
-                                <span
-                                  style={{
-                                    position: 'absolute',
-                                    bottom: 7,
-                                    left: 7,
-                                    background: 'rgba(15,27,45,0.82)',
-                                    color: SURFACE,
-                                    fontSize: 10,
-                                    fontWeight: 700,
-                                    padding: '3px 8px',
-                                    borderRadius: 999,
-                                  }}
-                                >
+                                <span className={ui.stockBadgeDark}>
                                   Out of stock
                                 </span>
                               ) : cartItem ? (
                                 <div
                                   onClick={(e) => e.stopPropagation()}
-                                  style={{
-                                    position: 'absolute',
-                                    top: 7,
-                                    right: 7,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    background: 'rgba(26, 26, 26, 0.9)',
-                                    color: SURFACE,
-                                    borderRadius: 999,
-                                    padding: '3px 6px',
-                                  }}
+                                  className={ui.qtyPill}
                                 >
                                   <button
                                     type="button"
                                     aria-label="Decrease quantity"
                                     onClick={() => updateQuantity(product.id, -1)}
-                                    style={{
-                                      width: 22,
-                                      height: 22,
-                                      borderRadius: 999,
-                                      border: 'none',
-                                      background: 'rgba(255,255,255,0.18)',
-                                      color: SURFACE,
-                                      fontSize: 13,
-                                      fontWeight: 700,
-                                      cursor: 'pointer',
-                                      lineHeight: 1,
-                                    }}
+                                    className={ui.qtyBtn}
                                   >
                                     −
                                   </button>
-                                  <span
-                                    style={{
-                                      fontSize: 12,
-                                      fontWeight: 800,
-                                      minWidth: 14,
-                                      textAlign: 'center',
-                                    }}
-                                  >
+                                  <span className={ui.qtyCount}>
                                     {cartItem.quantity}
                                   </span>
                                   <button
                                     type="button"
                                     aria-label="Increase quantity"
                                     onClick={() => updateQuantity(product.id, 1)}
-                                    style={{
-                                      width: 22,
-                                      height: 22,
-                                      borderRadius: 999,
-                                      border: 'none',
-                                      background: SIGNAL,
-                                      color: SURFACE,
-                                      fontSize: 13,
-                                      fontWeight: 700,
-                                      cursor: 'pointer',
-                                      lineHeight: 1,
-                                    }}
+                                    className={`${ui.qtyBtn} ${ui.qtyBtnPlus}`}
                                   >
                                     +
                                   </button>
@@ -2774,66 +2431,19 @@ export default function MarketplaceClient({
                                     e.stopPropagation();
                                     addToCart(product);
                                   }}
-                                  style={{
-                                    position: 'absolute',
-                                    top: 7,
-                                    right: 7,
-                                    width: 34,
-                                    height: 34,
-                                    borderRadius: 999,
-                                    border: 'none',
-                                    background: 'rgba(28, 28, 30, 0.85)',
-                                    color: SURFACE,
-                                    fontSize: 20,
-                                    fontWeight: 500,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    cursor: 'pointer',
-                                    boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
-                                  }}
+                                  className={ui.addBtn}
                                 >
                                   +
                                 </button>
                               )}
                             </div>
 
-                            <div style={{ display: 'grid', gap: 4 }}>
-                              <div
-                                style={{
-                                  fontFamily: HEAD,
-                                  fontSize: 13,
-                                  fontWeight: 600,
-                                  color: INK,
-                                  lineHeight: 1.25,
-                                  display: '-webkit-box',
-                                  WebkitLineClamp: 2,
-                                  WebkitBoxOrient: 'vertical',
-                                  overflow: 'hidden',
-                                  minHeight: '2.5em',
-                                }}
-                              >
-                                {product.name}
-                              </div>
+                            <div className={ui.shelfBody}>
+                              <div className={ui.shelfName}>{product.name}</div>
 
                               {!activeShopFilter && cleanShopName && (
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 3,
-                                    fontSize: 11,
-                                    fontWeight: 600,
-                                    color: SIGNAL,
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      whiteSpace: 'nowrap',
-                                    }}
-                                  >
+                                <div className={ui.shelfShop}>
+                                  <span className={ui.productShopName}>
                                     {cleanShopName}
                                   </span>
                                   {hasShopBlueTick(productShop) && (
@@ -2843,13 +2453,9 @@ export default function MarketplaceClient({
                               )}
 
                               <div
-                                style={{
-                                  fontFamily: HEAD,
-                                  fontSize: 15,
-                                  fontWeight: 800,
-                                  color: isAvailable ? INK : INK_MUTED,
-                                  marginTop: 2,
-                                }}
+                                className={`${ui.shelfPrice} ${
+                                  isAvailable ? '' : ui.priceMuted
+                                }`}
                               >
                                 KES {Number(product.price_kes).toLocaleString()}
                               </div>
@@ -2862,7 +2468,7 @@ export default function MarketplaceClient({
                 ))}
               </div>
             ) : (
-              <div style={{ display: 'grid', gap: 14 }}>
+              <div className={ui.productGrid}>
                 {paginatedProducts.map((product) => {
                   const productShop = product.shop_id
                     ? shopMap.get(product.shop_id)
@@ -2886,176 +2492,70 @@ export default function MarketplaceClient({
                           setActiveProductId(product.id);
                         }
                       }}
-                      style={{
-                        background: SURFACE,
-                        border: `1px solid ${HAIRLINE}`,
-                        borderRadius: 24,
-                        boxShadow: SHADOW,
-                        padding: 14,
-                        display: 'flex',
-                        alignItems: 'stretch',
-                        gap: 14,
-                        cursor: 'pointer',
-                        opacity: isAvailable ? 1 : 0.68,
-                      }}
+                      className={`${ui.productCard} ${
+                        isAvailable ? '' : ui.productCardUnavailable
+                      }`}
                     >
-                      <div
-                        style={{
-                          width: 108,
-                          minHeight: 116,
-                          borderRadius: 18,
-                          overflow: 'hidden',
-                          background: '#ebe6d8',
-                          flexShrink: 0,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
+                      <div className={ui.productCardMedia}>
                         <ProductImage
                           id={product.id}
                           name={product.name}
                           imageUrl={product.image_url}
                           fullWidth
-                          height={116}
+                          height={170}
                           fit="cover"
-                          rounded={18}
+                          rounded={0}
                         />
+
+                        <button
+                          type="button"
+                          aria-label={
+                            isSaved
+                              ? `Remove ${product.name} from wishlist`
+                              : `Save ${product.name} to wishlist`
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleWishlist(product.id);
+                          }}
+                          className={`${ui.wishBtn} ${
+                            isSaved ? ui.wishBtnActive : ''
+                          }`}
+                        >
+                          {isSaved ? '♥' : '♡'}
+                        </button>
+
+                        <span
+                          className={`${ui.stockPill} ${
+                            isAvailable ? '' : ui.stockPillOff
+                          }`}
+                        >
+                          {isAvailable ? 'In stock' : 'Out of stock'}
+                        </span>
                       </div>
 
-                      <div
-                        style={{
-                          minWidth: 0,
-                          flex: 1,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          gap: 6,
-                        }}
-                      >
-                        <div>
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 8,
-                              marginBottom: 4,
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: 12,
-                                fontWeight: 600,
-                                color: INK_MUTED,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {product.category || 'Power protection'}
-                            </span>
-
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <button
-                                type="button"
-                                aria-label={
-                                  isSaved
-                                    ? `Remove ${product.name} from wishlist`
-                                    : `Save ${product.name} to wishlist`
-                                }
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleWishlist(product.id);
-                                }}
-                                style={{
-                                  background: PAPER,
-                                  border: `1px solid ${HAIRLINE}`,
-                                  borderRadius: 999,
-                                  padding: '3px 8px',
-                                  fontSize: 11.5,
-                                  fontWeight: 700,
-                                  color: isSaved ? '#dc2626' : INK_MUTED,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                {isSaved ? '♥ Saved' : '♡ Save'}
-                              </button>
-
-                              <span
-                                style={{
-                                  flexShrink: 0,
-                                  fontSize: 11.5,
-                                  fontWeight: 700,
-                                  padding: '3px 10px',
-                                  borderRadius: 999,
-                                  background: isAvailable ? '#e6f4ea' : '#f1f5f9',
-                                  color: isAvailable ? SIGNAL : INK_MUTED,
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {isAvailable ? 'In stock' : 'Out of stock'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div
-                            style={{
-                              fontFamily: HEAD,
-                              fontSize: 16.5,
-                              fontWeight: 700,
-                              color: INK,
-                              lineHeight: 1.25,
-                              marginBottom: 4,
-                            }}
-                          >
-                            {product.name}
-                          </div>
-
-                          {!activeShopFilter && cleanShopName && (
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                fontSize: 11.5,
-                                fontWeight: 500,
-                                color: SIGNAL,
-                                lineHeight: 1.3,
-                              }}
-                            >
-                              <span
-                                style={{
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {cleanShopName}
-                              </span>
-                              {hasShopBlueTick(productShop) && (
-                                <BlueVerifiedTick size={13} />
-                              )}
-                            </div>
-                          )}
+                      <div className={ui.productCardBody}>
+                        <div className={ui.productCategory}>
+                          {product.category || 'Power protection'}
                         </div>
+                        <div className={ui.productCardTitle}>{product.name}</div>
 
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 8,
-                            marginTop: 6,
-                          }}
-                        >
+                        {!activeShopFilter && cleanShopName && (
+                          <div className={ui.productShop}>
+                            <span className={ui.productShopName}>
+                              {cleanShopName}
+                            </span>
+                            {hasShopBlueTick(productShop) && (
+                              <BlueVerifiedTick size={13} />
+                            )}
+                          </div>
+                        )}
+
+                        <div className={ui.productCardFoot}>
                           <div
-                            style={{
-                              fontFamily: HEAD,
-                              fontSize: 16,
-                              fontWeight: 800,
-                              color: isAvailable ? INK : INK_MUTED,
-                            }}
+                            className={`${ui.productPrice} ${
+                              isAvailable ? '' : ui.priceMuted
+                            }`}
                           >
                             KES {Number(product.price_kes).toLocaleString()}
                           </div>
@@ -3065,75 +2565,31 @@ export default function MarketplaceClient({
                               type="button"
                               disabled
                               onClick={(e) => e.stopPropagation()}
-                              style={{
-                                background: '#e2e8f0',
-                                color: INK_MUTED,
-                                border: 'none',
-                                borderRadius: 999,
-                                padding: '8px 14px',
-                                fontSize: 12.5,
-                                fontWeight: 700,
-                                cursor: 'not-allowed',
-                                whiteSpace: 'nowrap',
-                              }}
+                              className={`${ui.addBtn} ${ui.addBtnDisabled}`}
                             >
                               Out of stock
                             </button>
                           ) : cartItem ? (
                             <div
                               onClick={(e) => e.stopPropagation()}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                background: PAPER,
-                                border: `1px solid ${HAIRLINE}`,
-                                borderRadius: 999,
-                                padding: '3px 6px',
-                              }}
+                              className={ui.qtyPill}
                             >
                               <button
                                 type="button"
                                 aria-label="Decrease quantity"
                                 onClick={() => updateQuantity(product.id, -1)}
-                                style={{
-                                  width: 28,
-                                  height: 28,
-                                  borderRadius: 999,
-                                  border: `1px solid ${HAIRLINE}`,
-                                  background: SURFACE,
-                                  color: INK,
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                }}
+                                className={ui.qtyBtn}
                               >
                                 −
                               </button>
-                              <span
-                                style={{
-                                  fontSize: 13.5,
-                                  fontWeight: 700,
-                                  minWidth: 16,
-                                  textAlign: 'center',
-                                  color: INK,
-                                }}
-                              >
+                              <span className={ui.qtyCount}>
                                 {cartItem.quantity}
                               </span>
                               <button
                                 type="button"
                                 aria-label="Increase quantity"
                                 onClick={() => updateQuantity(product.id, 1)}
-                                style={{
-                                  width: 28,
-                                  height: 28,
-                                  borderRadius: 999,
-                                  border: 'none',
-                                  background: SIGNAL,
-                                  color: SURFACE,
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                }}
+                                className={`${ui.qtyBtn} ${ui.qtyBtnPlus}`}
                               >
                                 +
                               </button>
@@ -3145,17 +2601,7 @@ export default function MarketplaceClient({
                                 e.stopPropagation();
                                 addToCart(product);
                               }}
-                              style={{
-                                background: SIGNAL,
-                                color: SURFACE,
-                                border: 'none',
-                                borderRadius: 999,
-                                padding: '9px 18px',
-                                fontSize: 13.5,
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                whiteSpace: 'nowrap',
-                              }}
+                              className={ui.addBtn}
                             >
                               + Add
                             </button>
@@ -3170,19 +2616,7 @@ export default function MarketplaceClient({
                   <button
                     type="button"
                     onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
-                    style={{
-                      width: '100%',
-                      background: SURFACE,
-                      color: INK,
-                      border: `1.5px solid ${HAIRLINE}`,
-                      borderRadius: 999,
-                      padding: '13px 18px',
-                      fontFamily: HEAD,
-                      fontSize: 14,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      marginTop: 4,
-                    }}
+                    className={ui.loadMore}
                   >
                     Load more items ({remainingProductsCount} remaining)
                   </button>
@@ -3195,41 +2629,15 @@ export default function MarketplaceClient({
 
       {totalItems > 0 && activeTab === 'products' && (
         <div
-          style={{
-            position: 'fixed',
-            bottom: bottomTabsVisible ? 66 : 0,
-            left: 0,
-            right: 0,
-            background: INK,
-            color: SURFACE,
-            padding: '12px 14px',
-            zIndex: 35,
-            transition: 'bottom 220ms ease',
-          }}
+          className={ui.cartBar}
+          style={{ bottom: bottomTabsVisible ? 66 : 0 }}
         >
-          <div
-            style={{
-              maxWidth: 960,
-              margin: '0 auto',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
+          <div className={ui.cartBarInner}>
             <div>
-              <div
-                style={{
-                  fontSize: 10.5,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  color: '#94a3b8',
-                  fontWeight: 700,
-                }}
-              >
+              <div className={ui.cartEyebrow}>
                 {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} IN BAG
               </div>
-              <div style={{ fontSize: 16, fontWeight: 800 }}>
+              <div className={ui.cartTotal}>
                 KES {subtotalKes.toLocaleString()}
               </div>
             </div>
@@ -3237,16 +2645,7 @@ export default function MarketplaceClient({
             <button
               type="button"
               onClick={() => setIsCheckoutOpen(true)}
-              style={{
-                background: AMBER,
-                color: INK,
-                border: 'none',
-                borderRadius: 999,
-                padding: '10px 20px',
-                fontSize: 13.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
+              className={ui.cartBtn}
             >
               View bag →
             </button>

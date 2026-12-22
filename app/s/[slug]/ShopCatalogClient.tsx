@@ -7,14 +7,11 @@ import { SokoLiteLogo } from '../../SokoLiteLogo';
 import {
   AMBER,
   BlueVerifiedTick,
-  CART_STORAGE_KEY,
   cartStorageKey,
   CartItem,
-  HAIRLINE,
   HEAD,
   INK,
   INK_MUTED,
-  PAPER,
   Product,
   SHADOW,
   SIGNAL,
@@ -25,6 +22,7 @@ import {
 } from '../../marketplace/marketplaceConfig';
 import { ProductDetailView } from '../../marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from '../../marketplace/BagCheckoutDrawer';
+import ui from '../../marketplace/ui.module.css';
 
 
 type StorefrontShop = Shop & {
@@ -701,148 +699,84 @@ export default function ShopCatalogClient({
 
   return (
     <div
-      style={{
-        minHeight: '100vh',
-        background: PAPER,
-        color: INK,
-        padding: totalItems > 0 ? '16px 18px 156px' : '16px 18px 96px',
-        boxSizing: 'border-box',
-      }}
+      className={ui.storefrontPage}
+      style={{ paddingBottom: totalItems > 0 ? 156 : 96 }}
     >
-      <div
-        style={{
-          maxWidth: 640,
-          margin: '0 auto',
-          display: 'grid',
-          gap: 14,
-        }}
-      >
-        <header
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <a
-            href="/"
-            style={{
-              textDecoration: 'none',
-              display: 'inline-flex',
-              alignItems: 'center',
-            }}
-          >
+      <div className={ui.storefrontShell}>
+        <header className={ui.storeTopbar}>
+          <a href="/" className={ui.logoWrap} aria-label="SokoLite home">
             <SokoLiteLogo subtitle="" />
           </a>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (totalItems > 0) setIsCheckoutOpen(true);
-            }}
-            style={{
-              background: totalItems > 0 ? INK : SURFACE,
-              color: totalItems > 0 ? SURFACE : INK,
-              border: `1.5px solid ${INK}`,
-              borderRadius: 999,
-              padding: '9px 18px',
-              fontFamily: HEAD,
-              fontSize: 13.5,
-              fontWeight: 700,
-              cursor: totalItems > 0 ? 'pointer' : 'default',
-            }}
-          >
-            Bag · {totalItems}
-          </button>
+          <div className={ui.storeTopActions}>
+            <a href="/" className={ui.marketLink}>
+              ← Marketplace
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                if (totalItems > 0) setIsCheckoutOpen(true);
+              }}
+              className={`${ui.storeBagBtn} ${
+                totalItems === 0 ? ui.storeBagBtnEmpty : ''
+              }`}
+            >
+              Bag · {totalItems}
+            </button>
+          </div>
         </header>
 
-        <div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              flexWrap: 'wrap',
-            }}
-          >
-            <h1
-              style={{
-                fontFamily: HEAD,
-                fontSize: 26,
-                fontWeight: 800,
-                letterSpacing: '-0.02em',
-                margin: 0,
-                color: INK,
-                lineHeight: 1.15,
-              }}
-            >
-              {cleanShopName}
-            </h1>
-            {isShopVerified ? (
-              <BlueVerifiedTick size={20} />
-            ) : (
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: INK_MUTED,
-                  background: SURFACE,
-                  border: `1px solid ${HAIRLINE}`,
-                  borderRadius: 999,
-                  padding: '3px 9px',
-                }}
-              >
-                Unverified
-              </span>
-            )}
+        <section className={ui.storeHero}>
+          <div className={ui.storeHeroTop}>
+            <div className={ui.storeMonogram} aria-hidden="true">
+              {cleanShopName.charAt(0).toUpperCase() || 'S'}
+            </div>
+            <div className={ui.storeHeroBadges}>
+              {isShopVerified ? (
+                <span className={ui.storeVerifiedPill}>
+                  <BlueVerifiedTick size={15} /> Verified shop
+                </span>
+              ) : (
+                <span className={ui.storeUnverifiedPill}>Unverified</span>
+              )}
+            </div>
           </div>
 
-          <div
-            style={{
-              fontSize: 13.5,
-              color: INK_MUTED,
-              marginTop: 4,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              flexWrap: 'wrap',
-            }}
-          >
-            <span>{shop.pickup_location}</span>
-            <span>·</span>
-            <span>
+          <p className={ui.storeKicker}>SokoLite storefront</p>
+          <h1 className={ui.storeTitle}>{cleanShopName}</h1>
+
+          <div className={ui.storeMeta}>
+            <span className={ui.storeMetaItem}>{shop.pickup_location}</span>
+            <span className={ui.storeMetaItem}>
               {products.length} {products.length === 1 ? 'item' : 'items'}
             </span>
           </div>
-        </div>
 
-        <a
-          href={`https://wa.me/${waShopPhone}?text=${encodeURIComponent(
-            `Hello ${cleanShopName}, I'm browsing your SokoLite storefront.`
-          )}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            width: '100%',
-            background: SIGNAL,
-            color: SURFACE,
-            borderRadius: 999,
-            height: 48,
-            fontFamily: HEAD,
-            fontSize: 15,
-            fontWeight: 700,
-            textDecoration: 'none',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            boxShadow: SHADOW,
-          }}
-        >
-          <WhatsAppIcon size={18} />
-          <span>Chat on WhatsApp</span>
-        </a>
+          <div className={ui.storeHeroActions}>
+            <a
+              href={`https://wa.me/${waShopPhone}?text=${encodeURIComponent(
+                `Hello ${cleanShopName}, I'm browsing your SokoLite storefront.`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={ui.storeWaBtn}
+            >
+              <WhatsAppIcon size={18} />
+              <span>Chat on WhatsApp</span>
+            </a>
+            <button
+              type="button"
+              className={ui.storeBrowseBtn}
+              onClick={() =>
+                document
+                  .getElementById('shop-catalog')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            >
+              Browse items ↓
+            </button>
+          </div>
+        </section>
 
         {confirmedOrder && (
           <div
@@ -908,132 +842,113 @@ export default function ShopCatalogClient({
           </div>
         )}
 
-        <div
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            background: SURFACE,
-            border: `1px solid ${HAIRLINE}`,
-            borderRadius: 999,
-            boxShadow: SHADOW,
-            padding: '0 18px',
-          }}
-        >
-          <input
-            type="search"
-            placeholder="Search this shop..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{
-              width: '100%',
-              height: 46,
-              border: 'none',
-              background: 'transparent',
-              color: INK,
-              fontSize: 14.5,
-              outline: 'none',
-            }}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: INK_MUTED,
-                fontSize: 13,
-                cursor: 'pointer',
-                paddingLeft: 8,
-              }}
-            >
-              ✕
-            </button>
-          )}
-        </div>
+        <div id="shop-catalog" className={ui.catalogPanel}>
+          <div className={ui.catalogTop}>
+            <div className={ui.searchBar}>
+              <span className={ui.searchIcon} aria-hidden="true">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="11" cy="11" r="7.5" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+              </span>
+              <input
+                type="search"
+                placeholder="Search this shop..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className={ui.searchInput}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                  className={ui.searchClear}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
 
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            overflowX: 'auto',
-            paddingBottom: 2,
-          }}
-        >
-          {categories.map((cat) => {
-            const active = selectedCategory === cat;
-            return (
+            <div className={ui.catalogControls}>
+              <div className={ui.storeChips}>
+                {categories.map((cat) => {
+                  const active = selectedCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(cat);
+                        if (cat === 'All') setSearchQuery('');
+                      }}
+                      className={`${ui.chip} ${
+                        active ? ui.chipActive : ''
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className={ui.sortWrap}>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className={ui.sortSelect}
+                  aria-label="Sort products"
+                >
+                  <option value="default">Sort: Featured</option>
+                  <option value="price_asc">Price: Low to high</option>
+                  <option value="price_desc">Price: High to low</option>
+                  <option value="name">Name: A to Z</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className={ui.catalogMeta}>
+            <span>
+              {filteredProducts.length}{' '}
+              {filteredProducts.length === 1 ? 'item' : 'items'}
+              {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ' available'}
+            </span>
+            {(selectedCategory !== 'All' || searchQuery.trim()) && (
               <button
-                key={cat}
                 type="button"
                 onClick={() => {
-                  setSelectedCategory(cat);
-                  if (cat === 'All') setSearchQuery('');
+                  setSelectedCategory('All');
+                  setSearchQuery('');
                 }}
+                className={ui.resultLink}
                 style={{
-                  flexShrink: 0,
-                  padding: '8px 16px',
-                  borderRadius: 999,
-                  border: active ? `1px solid ${SIGNAL}` : `1px solid ${HAIRLINE}`,
-                  background: active ? SIGNAL : SURFACE,
-                  color: active ? SURFACE : INK,
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
+                  background: 'none',
+                  border: 'none',
                   cursor: 'pointer',
+                  fontFamily: 'inherit',
                 }}
               >
-                {cat}
+                Reset filters
               </button>
-            );
-          })}
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            style={{
-              padding: '8px 12px',
-              borderRadius: 999,
-              border: `1px solid ${HAIRLINE}`,
-              background: SURFACE,
-              color: INK,
-              fontSize: 13,
-              fontWeight: 600,
-            }}
-            aria-label="Sort products"
-          >
-            <option value="default">Sort: Featured</option>
-            <option value="price_asc">Price: Low to high</option>
-            <option value="price_desc">Price: High to low</option>
-            <option value="name">Name: A to Z</option>
-          </select>
-        </div>
-
-        {filteredProducts.length === 0 ? (
-          <div
-            style={{
-              background: SURFACE,
-              border: `1px solid ${HAIRLINE}`,
-              borderRadius: 20,
-              padding: 28,
-              textAlign: 'center',
-              color: INK_MUTED,
-              fontSize: 14,
-            }}
-          >
-            No matching items found in {cleanShopName}.
+            )}
           </div>
-        ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: 12,
-            }}
-          >
+
+          {filteredProducts.length === 0 ? (
+            <div className={ui.emptyState}>
+              No matching items found in {cleanShopName}.
+            </div>
+          ) : (
+            <div className={ui.storeGrid}>
             {filteredProducts.map((product) => {
               const cartItem = cart.find((c) => c.product.id === product.id);
               const isAvailable = Boolean(product.in_stock);
@@ -1050,162 +965,68 @@ export default function ShopCatalogClient({
                       setActiveProductId(product.id);
                     }
                   }}
-                  style={{
-                    background: SURFACE,
-                    border: `1px solid ${HAIRLINE}`,
-                    borderRadius: 20,
-                    boxShadow: SHADOW,
-                    overflow: 'hidden',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer',
-                    opacity: isAvailable ? 1 : 0.72,
-                  }}
+                  className={`${ui.storeCard} ${
+                    isAvailable ? '' : ui.storeCardUnavailable
+                  }`}
                 >
-                  <div
-                    style={{
-                      position: 'relative',
-                      width: '100%',
-                      height: 132,
-                      background: '#ebe6d8',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      overflow: 'hidden',
-                    }}
-                  >
+                  <div className={ui.storeCardMedia}>
                     <ProductImage
                       id={product.id}
                       name={product.name}
                       imageUrl={product.image_url}
                       fullWidth
-                      height={132}
+                      height={152}
                       fit="cover"
                       rounded={0}
                     />
 
                     {!isAvailable && (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          top: 8,
-                          right: 8,
-                          background: '#fef2f2',
-                          color: '#b91c1c',
-                          fontSize: 10.5,
-                          fontWeight: 700,
-                          padding: '3px 8px',
-                          borderRadius: 999,
-                        }}
-                      >
-                        Out of stock
-                      </span>
+                      <span className={ui.storeStockPill}>Out of stock</span>
                     )}
                   </div>
 
-                  <div
-                    style={{
-                      padding: '12px 12px 14px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                      flex: 1,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontFamily: HEAD,
-                        fontSize: 14.5,
-                        fontWeight: 700,
-                        color: INK,
-                        lineHeight: 1.25,
-                      }}
-                    >
-                      {product.name}
+                  <div className={ui.storeCardBody}>
+                    <div>
+                      <div className={ui.storeCardCategory}>
+                        {product.category || 'SokoLite item'}
+                      </div>
+                      <div className={ui.storeCardTitle}>{product.name}</div>
                     </div>
 
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 6,
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontFamily: HEAD,
-                          fontSize: 14,
-                          fontWeight: 800,
-                          color: INK,
-                        }}
-                      >
+                    <div className={ui.storeCardFoot}>
+                      <div className={ui.storePrice}>
                         KES {Number(product.price_kes).toLocaleString()}
                       </div>
-                      {product.stock_qty !== null && product.stock_qty !== undefined && product.stock_qty > 0 && product.stock_qty <= 5 && (
-                        <div style={{ fontSize: 11, color: '#b91c1c', fontWeight: 700, marginTop: 2 }}>
-                          Only {product.stock_qty} left
-                        </div>
-                      )}
+                      {product.stock_qty !== null &&
+                        product.stock_qty !== undefined &&
+                        product.stock_qty > 0 &&
+                        product.stock_qty <= 5 && (
+                          <div className={ui.storeLowStock}>
+                            Only {product.stock_qty} left
+                          </div>
+                        )}
 
                       {!isAvailable ? null : cartItem ? (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            background: PAPER,
-                            border: `1px solid ${HAIRLINE}`,
-                            borderRadius: 999,
-                            padding: '2px 5px',
-                          }}
+                          className={ui.qtyPill}
                         >
                           <button
                             type="button"
                             aria-label="Decrease quantity"
                             onClick={() => updateQuantity(product.id, -1)}
-                            style={{
-                              width: 24,
-                              height: 24,
-                              borderRadius: 999,
-                              border: `1px solid ${HAIRLINE}`,
-                              background: SURFACE,
-                              color: INK,
-                              fontWeight: 700,
-                              fontSize: 13,
-                              cursor: 'pointer',
-                            }}
+                            className={ui.qtyBtn}
                           >
                             −
                           </button>
-                          <span
-                            style={{
-                              fontSize: 12.5,
-                              fontWeight: 700,
-                              minWidth: 14,
-                              textAlign: 'center',
-                            }}
-                          >
+                          <span className={ui.qtyCount}>
                             {cartItem.quantity}
                           </span>
                           <button
                             type="button"
                             aria-label="Increase quantity"
                             onClick={() => updateQuantity(product.id, 1)}
-                            style={{
-                              width: 24,
-                              height: 24,
-                              borderRadius: 999,
-                              border: 'none',
-                              background: SIGNAL,
-                              color: SURFACE,
-                              fontWeight: 700,
-                              fontSize: 13,
-                              cursor: 'pointer',
-                            }}
+                            className={`${ui.qtyBtn} ${ui.qtyBtnPlus}`}
                           >
                             +
                           </button>
@@ -1218,21 +1039,7 @@ export default function ShopCatalogClient({
                             e.stopPropagation();
                             addToCart(product);
                           }}
-                          style={{
-                            width: 36,
-                            height: 36,
-                            borderRadius: 999,
-                            border: 'none',
-                            background: SIGNAL,
-                            color: SURFACE,
-                            fontSize: 19,
-                            fontWeight: 700,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer',
-                            flexShrink: 0,
-                          }}
+                          className={ui.storeAddBtn}
                         >
                           +
                         </button>
@@ -1244,6 +1051,7 @@ export default function ShopCatalogClient({
             })}
           </div>
         )}
+        </div>
       </div>
 
       {activeTab === 'reels' && (
@@ -1339,42 +1147,15 @@ export default function ShopCatalogClient({
 
       {totalItems > 0 && activeTab === 'products' && (
         <div
-          style={{
-            position: 'fixed',
-            bottom: bottomTabsVisible ? 66 : 0,
-            left: 0,
-            right: 0,
-            background: INK,
-            color: SURFACE,
-            padding: '10px 18px',
-            borderTop: '1px solid rgba(255,255,255,0.12)',
-            zIndex: 35,
-            transition: 'bottom 220ms ease',
-          }}
+          className={ui.cartBar}
+          style={{ bottom: bottomTabsVisible ? 78 : 0 }}
         >
-          <div
-            style={{
-              maxWidth: 640,
-              margin: '0 auto',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
+          <div className={ui.cartBarInner}>
             <div>
-              <div
-                style={{
-                  fontSize: 10.5,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  color: '#94a3b8',
-                  fontWeight: 700,
-                }}
-              >
+              <div className={ui.cartEyebrow}>
                 {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'} IN BAG
               </div>
-              <div style={{ fontSize: 15.5, fontWeight: 800 }}>
+              <div className={ui.cartTotal}>
                 KES {subtotalKes.toLocaleString()}
               </div>
             </div>
@@ -1382,16 +1163,7 @@ export default function ShopCatalogClient({
             <button
               type="button"
               onClick={() => setIsCheckoutOpen(true)}
-              style={{
-                background: AMBER,
-                color: INK,
-                border: 'none',
-                borderRadius: 999,
-                padding: '9px 18px',
-                fontSize: 13.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
+              className={ui.cartBtn}
             >
               View bag →
             </button>
@@ -1402,35 +1174,14 @@ export default function ShopCatalogClient({
       {activeTab === 'products' && (
         <nav
           aria-label="Storefront sections"
+          className={ui.storeBottomNav}
           style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            background: SURFACE,
-            borderTop: `1px solid ${HAIRLINE}`,
-            padding: '8px 14px calc(8px + env(safe-area-inset-bottom, 0px))',
-            zIndex: 50,
             transform: bottomTabsVisible ? 'translateY(0)' : 'translateY(115%)',
             opacity: bottomTabsVisible ? 1 : 0,
             pointerEvents: bottomTabsVisible ? 'auto' : 'none',
-            transition: 'transform 220ms ease, opacity 180ms ease',
           }}
         >
-          <div
-            role="tablist"
-            style={{
-              maxWidth: 640,
-              margin: '0 auto',
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 8,
-              background: PAPER,
-              padding: 4,
-              borderRadius: 999,
-              border: `1px solid ${HAIRLINE}`,
-            }}
-          >
+          <div role="tablist" className={ui.storeTabList}>
             <button
               type="button"
               role="tab"
@@ -1440,19 +1191,10 @@ export default function ShopCatalogClient({
                 setActiveTab('products');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              style={{
-                height: 40,
-                borderRadius: 999,
-                border: 'none',
-                background: INK,
-                color: SURFACE,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              className={`${ui.storeTab} ${ui.storeTabActive}`}
             >
-              <ProductsGridIcon size={20} />
+              <ProductsGridIcon size={18} />
+              <span>Products</span>
             </button>
 
             <button
@@ -1461,19 +1203,10 @@ export default function ShopCatalogClient({
               aria-label="Reels"
               aria-selected={false}
               onClick={() => setActiveTab('reels')}
-              style={{
-                height: 40,
-                borderRadius: 999,
-                border: 'none',
-                background: 'transparent',
-                color: INK,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              className={ui.storeTab}
             >
-              <ReelsPlayIcon size={20} />
+              <ReelsPlayIcon size={18} />
+              <span>Reels</span>
             </button>
           </div>
         </nav>

@@ -26,9 +26,9 @@ export default async function HomePage() {
         minHeight: '100vh',
         width: '100%',
         overflowX: 'clip',
-        backgroundColor: '#faf7f0',
-        color: '#0f1b2d',
-        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        backgroundColor: '#f4f0e6',
+        color: '#0f2a22',
+        fontFamily: "'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
     >
       <MarketplaceClient shops={shops || []} products={products || []} />
