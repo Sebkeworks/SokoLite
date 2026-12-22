@@ -1,21 +1,12 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { supabase } from '@/lib/supabase';
-
+import { supabase } from "@/lib/supabase";
+import styles from "./signup.module.css";
 
 const VERIFICATION_BUCKET = "shop-verification";
 
 type SignupMode = "standard_vetting" | "live_without_tick";
-
-function slugifyShopName(raw: string): string {
-  const base = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  const suffix = Math.random().toString(36).slice(2, 6);
-  return base ? `${base}-${suffix}` : `shop-${suffix}`;
-}
 
 function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
@@ -248,9 +239,9 @@ export default function VendorSignupPage() {
 
     setSubmitting(true);
     try {
-      const dupRes = await fetch('/api/shops/check-duplicate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const dupRes = await fetch("/api/shops/check-duplicate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanEmail }),
       });
       const dupJson = await dupRes.json();
@@ -263,9 +254,9 @@ export default function VendorSignupPage() {
         return;
       }
 
-      const dupRes2 = await fetch('/api/shops/check-duplicate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const dupRes2 = await fetch("/api/shops/check-duplicate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone: cleanPhoneDigits }),
       });
       const dupJson2 = await dupRes2.json();
@@ -332,626 +323,829 @@ export default function VendorSignupPage() {
     }
   }
 
+  const detailFields = [name, phone, pickupLocation].filter((value) =>
+    value.trim()
+  ).length;
+  const progressPct = Math.min(
+    100,
+    20 + Math.round((detailFields / 3) * 45) + (emailVerified ? 35 : 0)
+  );
+  const shopDetailsDone = detailFields === 3;
+
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        backgroundColor: "#faf8f5",
-        color: "#0f172a",
-        fontFamily:
-          "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-        padding: "24px 16px",
-      }}
-    >
-      <div
-        style={{ maxWidth: 540, margin: "0 auto", display: "grid", gap: 16 }}
-      >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 8,
-          }}
-        >
-          <a
-            href="/"
-            style={{
-              fontSize: 12.5,
-              fontWeight: 700,
-              color: "#059669",
-              textDecoration: "none",
-            }}
-          >
-            ← Back to Marketplace
-          </a>
-          <a
-            href="/vendor/status"
-            style={{
-              fontSize: 12,
-              fontWeight: 700,
-              color: "#0f172a",
-              backgroundColor: "#ffffff",
-              border: "1px solid #e7e5e4",
-              borderRadius: 999,
-              padding: "6px 12px",
-              textDecoration: "none",
-            }}
-          >
-            Track Application Status →
-          </a>
-        </div>
+    <main className={styles.page}>
+      <div className={styles.backdrop} aria-hidden="true">
+        <div className={styles.glowA} />
+        <div className={styles.glowB} />
+      </div>
+      <div className={styles.shell}>
+        <aside className={styles.left}>
+          <header className={styles.topbar}>
+            <a href="/" className={styles.brand} aria-label="SokoLite home">
+              <span className={styles.brandMark}>
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 8h14l-1.3 10.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8L5 8Z"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M9 8V6.5a3 3 0 0 1 6 0V8"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M9.5 14.5l5-5M10.5 9.5h4v4"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <span className={styles.brandText}>
+                SokoLite
+                <span className={styles.brandSub}>Seller studio</span>
+              </span>
+            </a>
+            <nav className={styles.nav} aria-label="Seller links">
+              <a href="/" className={styles.navLink}>
+                Marketplace
+              </a>
+              <a href="/vendor/status" className={styles.navCta}>
+                Track Application →
+              </a>
+            </nav>
+          </header>
 
-        <section
-          style={{
-            backgroundColor: "#ffffff",
-            border: "1px solid #e7e5e4",
-            borderRadius: 18,
-            padding: 22,
-          }}
-        >
-          <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 6px" }}>
-            Open a SokoLite Shop
-          </h1>
-          <p
-            style={{
-              fontSize: 13,
-              color: "#57534e",
-              margin: "0 0 18px",
-              lineHeight: 1.45,
-            }}
-          >
-            Verify your email to register. Shops without approved business
-            documents operate <strong>without the verified blue tick</strong>{" "}
-            until verified.
-          </p>
-
-          {submittedShop ? (
-            <div
-              style={{
-                backgroundColor: "#ecfdf5",
-                border: "1px solid #059669",
-                borderRadius: 14,
-                padding: 16,
-                display: "grid",
-                gap: 10,
-              }}
-            >
-              <strong style={{ fontSize: 15, color: "#065f46" }}>
-                {submittedShop.liveWithoutTick
-                  ? `${submittedShop.name} Is Live Without Blue Tick`
-                  : `Application Received for ${submittedShop.name}`}
-              </strong>
-              <p
-                style={{
-                  fontSize: 13,
-                  color: "#065f46",
-                  margin: 0,
-                  lineHeight: 1.45,
-                }}
-              >
-                {submittedShop.liveWithoutTick ? (
-                  <>
-                    Your storefront (<code>/s/{submittedShop.slug}</code>) is
-                    active without the verified blue tick. You can upload your
-                    business registration, KRA PIN, storefront photo, and ID
-                    anytime to earn the blue tick.
-                  </>
-                ) : (
-                  <>
-                    Your storefront (<code>/s/{submittedShop.slug}</code>) is
-                    currently <strong>Pending Review</strong>. Use your tracking
-                    link below to check progress or upload/fix details:
-                  </>
-                )}
-              </p>
-              <div
-                style={{
-                  backgroundColor: "#ffffff",
-                  border: "1px solid #a7f3d0",
-                  borderRadius: 10,
-                  padding: "8px 10px",
-                  fontSize: 12,
-                  fontFamily: "monospace",
-                  color: "#065f46",
-                  wordBreak: "break-all",
-                }}
-              >
-                /vendor/status?slug={submittedShop.slug}
+          <div className={styles.hero}>
+            <div className={styles.eyebrow}>
+              <span className={styles.eyebrowDot} />
+              Seller onboarding · Kenya
+            </div>
+            <h1 className={styles.heroTitle}>
+              Your shop,
+              <br />
+              <span className={styles.heroAccent}>unforgettable.</span>
+            </h1>
+            <p className={styles.heroCopy}>
+              Put your products in front of ready buyers. Keep your{" "}
+              <strong>own brand</strong>, your <strong>own prices</strong>, and
+              a storefront that feels like you.
+            </p>
+            <div className={styles.stats} aria-label="SokoLite seller facts">
+              <div className={styles.stat}>
+                <span className={styles.statValue}>5%</span>
+                <span className={styles.statLabel}>Flat commission</span>
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  flexWrap: "wrap",
-                  marginTop: 4,
-                }}
-              >
-                <a
-                  href={`/vendor/status?slug=${encodeURIComponent(
-                    submittedShop.slug
-                  )}`}
-                  style={{
-                    backgroundColor: "#059669",
-                    color: "#ffffff",
-                    textDecoration: "none",
-                    borderRadius: 999,
-                    padding: "9px 16px",
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                  }}
-                >
-                  Track &amp; Upload Documents →
-                </a>
-                {submittedShop.liveWithoutTick && (
-                  <a
-                    href={`/s/${encodeURIComponent(submittedShop.slug)}`}
-                    style={{
-                      backgroundColor: "#0f172a",
-                      color: "#ffffff",
-                      textDecoration: "none",
-                      borderRadius: 999,
-                      padding: "9px 16px",
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                    }}
-                  >
-                    View Live Storefront ↗
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSubmittedShop(null);
-                    setName("");
-                    setOwnerEmail("");
-                    setPhone("");
-                    setPickupLocation("");
-                    setBusinessRegNo("");
-                    setKraPin("");
-                    setEmailOtpSent(false);
-                    setEmailOtpCode("");
-                    setEmailVerified(false);
-                    setEmailOtpNotice(null);
-                    setShopPhotoFile(null);
-                    setOwnerIdFile(null);
-                  }}
-                  style={{
-                    backgroundColor: "#ffffff",
-                    color: "#065f46",
-                    border: "1px solid #059669",
-                    borderRadius: 999,
-                    padding: "9px 16px",
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
-                >
-                  Register Another Shop
-                </button>
+              <div className={styles.stat}>
+                <span className={styles.statValue}>M-Pesa</span>
+                <span className={styles.statLabel}>
+                  Mobile money and card ready
+                </span>
+              </div>
+              <div className={styles.stat}>
+                <span className={styles.statValue}>Minutes</span>
+                <span className={styles.statLabel}>
+                  To go live without the blue tick
+                </span>
               </div>
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14 }}>
-              <div style={pickerBoxStyle}>
-                <label style={labelStyle}>How do you want to start?</label>
-                <div style={{ display: "grid", gap: 8 }}>
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "flex-start",
-                      gap: 8,
-                      fontSize: 12.5,
-                      cursor: "pointer",
-                    }}
-                  >
-                    <input
-                      type="radio"
-                      name="signupMode"
-                      checked={signupMode === "standard_vetting"}
-                      onChange={() => setSignupMode("standard_vetting")}
-                      style={{ marginTop: 2 }}
-                    />
-                    <span>
-                      <strong>Apply for Full Verification (Pending Review)</strong>{" "}
-                      — Reviewed before going live, then eligible for the
-                      verified blue tick.
-                    </span>
-                  </label>
+          </div>
 
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "flex-start",
-                      gap: 8,
-                      fontSize: 12.5,
-                      cursor: "pointer",
-                    }}
-                  >
-                    <input
-                      type="radio"
-                      name="signupMode"
-                      checked={signupMode === "live_without_tick"}
-                      onChange={() => setSignupMode("live_without_tick")}
-                      style={{ marginTop: 2 }}
-                    />
-                    <span>
-                      <strong>
-                        Go Live Without Blue Tick (No Docs Yet / Upload Later)
-                      </strong>{" "}
-                      — Start operating right away without the blue tick, and
-                      upload verification documents anytime in your status
-                      portal.
-                    </span>
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label style={labelStyle}>Shop / Business Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Kamba Electricals & Solar"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  style={fieldStyle}
-                />
-              </div>
-
-              {/* Owner Email + Supabase OTP (via Resend SMTP) */}
-              <div style={pickerBoxStyle}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <label style={{ ...labelStyle, marginBottom: 0 }}>
-                    Owner / Login Email *
-                  </label>
-                  {emailVerified && (
-                    <span style={verifiedBadgeStyle}>✓ Verified</span>
-                  )}
-                </div>
-
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input
-                    type="email"
-                    required
-                    placeholder="owner@yourshop.co.ke"
-                    value={ownerEmail}
-                    onChange={(e) => {
-                      setOwnerEmail(e.target.value);
-                      setEmailVerified(false);
-                      setEmailOtpSent(false);
-                      setEmailOtpNotice(null);
-                    }}
-                    style={{ ...fieldStyle, flex: 1 }}
-                  />
-                  {!emailVerified && (
-                    <button
-                      type="button"
-                      disabled={emailOtpBusy}
-                      onClick={() => void handleSendEmailOtp()}
-                      style={actionBtnStyle}
-                    >
-                      {emailOtpBusy
-                        ? "Sending..."
-                        : emailOtpSent
-                          ? "Resend"
-                          : "Verify Email"}
-                    </button>
-                  )}
-                </div>
-
-                {emailOtpSent && !emailVerified && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="Enter email OTP code"
-                      value={emailOtpCode}
-                      onChange={(e) => setEmailOtpCode(e.target.value)}
-                      style={{ ...fieldStyle, flex: 1 }}
-                    />
-                    <button
-                      type="button"
-                      disabled={emailOtpBusy}
-                      onClick={() => void handleVerifyEmailOtp()}
-                      style={verifyConfirmBtnStyle}
-                    >
-                      Confirm Code
-                    </button>
+          <div className={styles.stage} aria-hidden="true">
+            <div className={styles.stageTop}>
+              <span className={styles.stageKicker}>
+                Your storefront, imagined
+              </span>
+              <span className={styles.stageLive}>Live preview</span>
+            </div>
+            <div className={styles.previewCard}>
+              <div className={styles.previewHead}>
+                <span className={styles.previewAvatar}>K</span>
+                <div>
+                  <div className={styles.previewName}>
+                    Kamba Electricals &amp; Solar
+                    <span className={styles.verifiedTick}>✓</span>
                   </div>
-                )}
-
-                {emailOtpNotice && (
-                  <div style={fileStatusStyle}>{emailOtpNotice}</div>
-                )}
-              </div>
-
-              <div>
-                <label style={labelStyle}>Phone / WhatsApp Number *</label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="0712345678"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  style={fieldStyle}
-                />
-              </div>
-
-              <div>
-                <label style={labelStyle}>
-                  Physical Shop / Pickup Location *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Luthuli Ave, Globe House 2nd Floor, Nairobi"
-                  value={pickupLocation}
-                  onChange={(e) => setPickupLocation(e.target.value)}
-                  style={fieldStyle}
-                />
-              </div>
-
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gap: 10,
-                }}
-              >
-                <div>
-                  <label style={labelStyle}>Business Reg / Permit No.</label>
-                  <input
-                    type="text"
-                    placeholder="Optional / upload later"
-                    value={businessRegNo}
-                    onChange={(e) => setBusinessRegNo(e.target.value)}
-                    style={fieldStyle}
-                  />
+                  <div className={styles.previewMeta}>
+                    Luthuli Avenue · Nairobi
+                  </div>
                 </div>
-                <div>
-                  <label style={labelStyle}>KRA PIN</label>
-                  <input
-                    type="text"
-                    placeholder="Optional / upload later"
-                    value={kraPin}
-                    onChange={(e) => setKraPin(e.target.value)}
-                    style={fieldStyle}
-                  />
+                <span className={styles.previewTag}>Blue tick</span>
+              </div>
+              <div className={styles.previewGrid}>
+                <div className={styles.previewItem}>
+                  <div className={styles.previewIcon}>☀</div>
+                  <div className={styles.previewItemName}>Solar lamp</div>
+                  <div className={styles.previewPrice}>KES 1,850</div>
+                </div>
+                <div className={styles.previewItem}>
+                  <div className={styles.previewIcon}>⚡</div>
+                  <div className={styles.previewItemName}>Power bank</div>
+                  <div className={styles.previewPrice}>KES 2,400</div>
+                </div>
+                <div className={styles.previewItem}>
+                  <div className={styles.previewIcon}>✹</div>
+                  <div className={styles.previewItemName}>Extension</div>
+                  <div className={styles.previewPrice}>KES 650</div>
                 </div>
               </div>
+              <div className={styles.previewFoot}>
+                <span className={styles.previewFootText}>
+                  M-Pesa · Card · Delivery
+                </span>
+                <span className={styles.previewPill}>Order on SokoLite</span>
+              </div>
+            </div>
+          </div>
 
-              <div style={pickerBoxStyle}>
-                <label style={labelStyle}>
-                  Storefront / Stock Photo (optional now or upload later)
-                </label>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    onClick={() => shopCameraRef.current?.click()}
-                    style={actionBtnStyle}
-                  >
-                    📷 Take Photo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => shopFileRef.current?.click()}
-                    style={actionBtnStyle}
-                  >
-                    📁 Choose File
-                  </button>
-                  {shopPhotoFile && (
-                    <button
-                      type="button"
-                      onClick={() => setShopPhotoFile(null)}
-                      style={clearBtnStyle}
-                    >
-                      Remove
-                    </button>
+          <div className={styles.ticker} aria-hidden="true">
+            <div className={styles.tickerTrack}>
+              <span className={styles.tickerItem}>M-Pesa ready</span>
+              <span className={styles.tickerItem}>Blue tick optional</span>
+              <span className={styles.tickerItem}>Own your aisle</span>
+              <span className={styles.tickerItem}>Nairobi to the coast</span>
+              <span className={styles.tickerItem}>M-Pesa ready</span>
+              <span className={styles.tickerItem}>Blue tick optional</span>
+              <span className={styles.tickerItem}>Own your aisle</span>
+              <span className={styles.tickerItem}>Nairobi to the coast</span>
+              <span className={styles.tickerItem}>M-Pesa ready</span>
+              <span className={styles.tickerItem}>Blue tick optional</span>
+              <span className={styles.tickerItem}>Own your aisle</span>
+              <span className={styles.tickerItem}>Nairobi to the coast</span>
+            </div>
+          </div>
+        </aside>
+
+        <section className={styles.rightWrap} id="apply">
+          <div className={styles.formPanel}>
+            {submittedShop ? (
+              <div className={styles.success} aria-live="polite">
+                <div className={styles.successIcon}>✓</div>
+                <p className={styles.successEyebrow}>
+                  {submittedShop.liveWithoutTick
+                    ? "Your shop is live"
+                    : "Application received"}
+                </p>
+                <h2 className={styles.successTitle}>
+                  {submittedShop.name}
+                </h2>
+                <p className={styles.successText}>
+                  {submittedShop.liveWithoutTick ? (
+                    <>
+                      Your storefront (
+                      <code>/s/{submittedShop.slug}</code>) is active without
+                      the verified blue tick. You can upload your business
+                      registration, KRA PIN, storefront photo, and ID anytime to
+                      earn the blue tick.
+                    </>
+                  ) : (
+                    <>
+                      Your storefront (
+                      <code>/s/{submittedShop.slug}</code>) is currently{" "}
+                      <strong>Pending Review</strong>. Use your tracking link
+                      below to check progress or upload/fix details.
+                    </>
                   )}
+                </p>
+                <div className={styles.slugBox}>
+                  <span className={styles.slugLabel}>Your tracking link</span>
+                  <code className={styles.slugValue}>
+                    /vendor/status?slug={submittedShop.slug}
+                  </code>
                 </div>
-                <input
-                  ref={shopCameraRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={(e) =>
-                    setShopPhotoFile(e.target.files?.[0] || null)
-                  }
-                  style={{ display: "none" }}
-                />
-                <input
-                  ref={shopFileRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) =>
-                    setShopPhotoFile(e.target.files?.[0] || null)
-                  }
-                  style={{ display: "none" }}
-                />
-                <div style={fileStatusStyle}>
-                  {shopPhotoFile
-                    ? `Selected: ${shopPhotoFile.name}`
-                    : "No storefront photo selected"}
-                </div>
-              </div>
-
-              <div style={pickerBoxStyle}>
-                <label style={labelStyle}>
-                  Owner ID Document (optional now or upload later)
-                </label>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    onClick={() => idCameraRef.current?.click()}
-                    style={actionBtnStyle}
+                <div className={styles.successActions}>
+                  <a
+                    href={`/vendor/status?slug=${encodeURIComponent(
+                      submittedShop.slug
+                    )}`}
+                    className={styles.btnDark}
                   >
-                    📷 Take Photo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => idFileRef.current?.click()}
-                    style={actionBtnStyle}
-                  >
-                    📁 Choose File
-                  </button>
-                  {ownerIdFile && (
-                    <button
-                      type="button"
-                      onClick={() => setOwnerIdFile(null)}
-                      style={clearBtnStyle}
+                    Track &amp; Upload Documents →
+                  </a>
+                  {submittedShop.liveWithoutTick && (
+                    <a
+                      href={`/s/${encodeURIComponent(submittedShop.slug)}`}
+                      className={styles.btnGhost}
                     >
-                      Remove
-                    </button>
+                      View Live Storefront ↗
+                    </a>
                   )}
-                </div>
-                <input
-                  ref={idCameraRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={(e) => setOwnerIdFile(e.target.files?.[0] || null)}
-                  style={{ display: "none" }}
-                />
-                <input
-                  ref={idFileRef}
-                  type="file"
-                  accept="image/*,application/pdf"
-                  onChange={(e) => setOwnerIdFile(e.target.files?.[0] || null)}
-                  style={{ display: "none" }}
-                />
-                <div style={fileStatusStyle}>
-                  {ownerIdFile
-                    ? `Selected: ${ownerIdFile.name}`
-                    : "No ID document selected"}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubmittedShop(null);
+                      setName("");
+                      setOwnerEmail("");
+                      setPhone("");
+                      setPickupLocation("");
+                      setBusinessRegNo("");
+                      setKraPin("");
+                      setEmailOtpSent(false);
+                      setEmailOtpCode("");
+                      setEmailVerified(false);
+                      setEmailOtpNotice(null);
+                      setShopPhotoFile(null);
+                      setOwnerIdFile(null);
+                    }}
+                    className={styles.btnGhost}
+                  >
+                    Register Another Shop
+                  </button>
                 </div>
               </div>
+            ) : (
+              <>
+                <div className={styles.panelTop}>
+                  <div>
+                    <p className={styles.panelEyebrow}>Seller studio</p>
+                    <h2 className={styles.panelTitle}>
+                      Open your <em>shop.</em>
+                    </h2>
+                    <p className={styles.panelSub}>
+                      Verify your email to register. Shops without approved
+                      business documents operate{" "}
+                      <strong>without the verified blue tick</strong> until
+                      verified.
+                    </p>
+                  </div>
+                  <span className={styles.stepChip}>{progressPct}% ready</span>
+                </div>
 
-              {errorMsg && (
                 <div
-                  style={{
-                    backgroundColor: "#fef2f2",
-                    border: "1px solid #fecaca",
-                    color: "#b91c1c",
-                    borderRadius: 10,
-                    padding: "10px 12px",
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                  }}
+                  className={styles.progressWrap}
+                  aria-label={`Application ${progressPct}% complete`}
                 >
-                  {errorMsg}
+                  <div className={styles.progressMeta}>
+                    <span>Your setup progress</span>
+                    <strong>{progressPct}%</strong>
+                  </div>
+                  <div className={styles.progressTrack}>
+                    <div
+                      className={styles.progressFill}
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                  <div className={styles.progressSteps}>
+                    <span
+                      className={`${styles.progressStep} ${styles.progressStepActive}`}
+                    >
+                      Launch plan
+                    </span>
+                    <span
+                      className={`${styles.progressStep} ${
+                        emailVerified ? styles.progressStepActive : ""
+                      }`}
+                    >
+                      Email verified
+                    </span>
+                    <span
+                      className={`${styles.progressStep} ${
+                        shopDetailsDone ? styles.progressStepActive : ""
+                      }`}
+                    >
+                      Shop details
+                    </span>
+                  </div>
                 </div>
-              )}
 
-              <button
-                type="submit"
-                disabled={submitting}
-                style={{
-                  marginTop: 4,
-                  backgroundColor: "#059669",
-                  color: "#ffffff",
-                  border: "none",
-                  borderRadius: 999,
-                  padding: "13px 18px",
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  cursor: submitting ? "not-allowed" : "pointer",
-                }}
-              >
-                {submitting
-                  ? "Uploading & Submitting..."
-                  : signupMode === "live_without_tick"
-                    ? "Go Live Without Blue Tick"
-                    : "Submit for Verification"}
-              </button>
-            </form>
-          )}
+                <form className={styles.form} onSubmit={handleSubmit}>
+                  <div className={styles.section}>
+                    <div className={styles.sectionHead}>
+                      <span className={styles.sectionNum}>1</span>
+                      <div>
+                        <h3 className={styles.sectionTitle}>
+                          Pick your launch plan
+                        </h3>
+                        <p className={styles.sectionHint}>
+                          Start with review, or open now and add documents
+                          later.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      className={styles.modeGrid}
+                      role="radiogroup"
+                      aria-label="Signup mode"
+                    >
+                      <label
+                        className={`${styles.modeCard} ${
+                          signupMode === "standard_vetting"
+                            ? styles.modeCardActive
+                            : ""
+                        }`}
+                      >
+                        <input
+                          className={styles.modeRadio}
+                          type="radio"
+                          name="signupMode"
+                          checked={signupMode === "standard_vetting"}
+                          onChange={() => setSignupMode("standard_vetting")}
+                        />
+                        <span className={styles.modeTop}>
+                          <span className={styles.modeIcon}>
+                            <svg
+                              width="17"
+                              height="17"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M12 3l7 3v5c0 4.6-2.9 8-7 10-4.1-2-7-5.4-7-10V6l7-3Z"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                                strokeLinejoin="round"
+                              />
+                              <path
+                                d="M9 12l2.1 2.1L15.2 10"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                          </span>
+                          <span className={styles.modeCheck}>✓</span>
+                        </span>
+                        <span className={styles.modeTitle}>
+                          Apply for Full Verification
+                        </span>
+                        <span className={styles.modeText}>
+                          Reviewed before going live, then eligible for the
+                          verified blue tick.
+                        </span>
+                        <span className={styles.modeTag}>Pending review</span>
+                      </label>
+
+                      <label
+                        className={`${styles.modeCard} ${
+                          signupMode === "live_without_tick"
+                            ? styles.modeCardActive
+                            : ""
+                        }`}
+                      >
+                        <input
+                          className={styles.modeRadio}
+                          type="radio"
+                          name="signupMode"
+                          checked={signupMode === "live_without_tick"}
+                          onChange={() => setSignupMode("live_without_tick")}
+                        />
+                        <span className={styles.modeTop}>
+                          <span className={styles.modeIcon}>
+                            <svg
+                              width="17"
+                              height="17"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M13 2.5L5 13.2h5.4L9.7 21.5 18 10.8h-5.4L13 2.5Z"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                          </span>
+                          <span className={styles.modeCheck}>✓</span>
+                        </span>
+                        <span className={styles.modeTitle}>
+                          Go Live Without Blue Tick
+                        </span>
+                        <span className={styles.modeText}>
+                          Start operating right away without the blue tick, and
+                          upload verification documents anytime in your status
+                          portal.
+                        </span>
+                        <span className={styles.modeTag}>
+                          No docs needed yet
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className={styles.section}>
+                    <div className={styles.sectionHead}>
+                      <span className={styles.sectionNum}>2</span>
+                      <div>
+                        <h3 className={styles.sectionTitle}>
+                          The essentials
+                        </h3>
+                        <p className={styles.sectionHint}>
+                          Tell buyers who you are and where they can find you.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className={styles.field}>
+                      <label className={styles.fieldLabel} htmlFor="shopName">
+                        Shop / Business Name *
+                      </label>
+                      <input
+                        id="shopName"
+                        className={styles.input}
+                        type="text"
+                        required
+                        autoComplete="organization"
+                        placeholder="e.g. Kamba Electricals & Solar"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                      />
+                    </div>
+
+                    <div className={styles.field}>
+                      <div className={styles.labelRow}>
+                        <label
+                          className={styles.fieldLabel}
+                          htmlFor="ownerEmail"
+                        >
+                          Owner / Login Email *
+                        </label>
+                        {emailVerified && (
+                          <span className={styles.verifiedBadge}>
+                            ✓ Verified
+                          </span>
+                        )}
+                      </div>
+                      <div className={styles.otpRow}>
+                        <input
+                          id="ownerEmail"
+                          className={`${styles.input} ${styles.grow}`}
+                          type="email"
+                          required
+                          autoComplete="email"
+                          placeholder="owner@yourshop.co.ke"
+                          value={ownerEmail}
+                          onChange={(e) => {
+                            setOwnerEmail(e.target.value);
+                            setEmailVerified(false);
+                            setEmailOtpSent(false);
+                            setEmailOtpNotice(null);
+                          }}
+                        />
+                        {!emailVerified && (
+                          <button
+                            type="button"
+                            disabled={emailOtpBusy}
+                            onClick={() => void handleSendEmailOtp()}
+                            className={styles.btnSoft}
+                          >
+                            {emailOtpBusy
+                              ? "Sending..."
+                              : emailOtpSent
+                                ? "Resend"
+                                : "Verify Email"}
+                          </button>
+                        )}
+                      </div>
+
+                      {emailOtpSent && !emailVerified && (
+                        <div className={styles.otpRow}>
+                          <input
+                            className={`${styles.input} ${styles.otpInput}`}
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            aria-label="Email OTP code"
+                            placeholder="Enter code"
+                            value={emailOtpCode}
+                            onChange={(e) => setEmailOtpCode(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            disabled={emailOtpBusy}
+                            onClick={() => void handleVerifyEmailOtp()}
+                            className={styles.btnGreen}
+                          >
+                            Confirm Code
+                          </button>
+                        </div>
+                      )}
+
+                      {emailOtpNotice && (
+                        <div className={styles.otpNotice} role="status">
+                          {emailOtpNotice}
+                        </div>
+                      )}
+                      {!emailVerified && !emailOtpSent && (
+                        <div className={styles.helper}>
+                          We will send a one-time code to confirm it is you.
+                        </div>
+                      )}
+                    </div>
+
+                    <div className={styles.fieldRow}>
+                      <div className={styles.field}>
+                        <label className={styles.fieldLabel} htmlFor="phone">
+                          Phone / WhatsApp Number *
+                        </label>
+                        <input
+                          id="phone"
+                          className={styles.input}
+                          type="tel"
+                          required
+                          autoComplete="tel"
+                          placeholder="0712345678"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                        />
+                      </div>
+                      <div className={styles.field}>
+                        <label
+                          className={styles.fieldLabel}
+                          htmlFor="pickupLocation"
+                        >
+                          Physical Shop / Pickup Location *
+                        </label>
+                        <input
+                          id="pickupLocation"
+                          className={styles.input}
+                          type="text"
+                          required
+                          autoComplete="street-address"
+                          placeholder="e.g. Luthuli Ave, Nairobi"
+                          value={pickupLocation}
+                          onChange={(e) => setPickupLocation(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={styles.section}>
+                    <div className={styles.sectionHead}>
+                      <span className={styles.sectionNum}>3</span>
+                      <div>
+                        <h3 className={styles.sectionTitle}>
+                          Documents &amp; storefront
+                        </h3>
+                        <p className={styles.sectionHint}>
+                          Optional now. Add them to earn the verified blue
+                          tick.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className={styles.fieldRow}>
+                      <div className={styles.field}>
+                        <label
+                          className={styles.fieldLabel}
+                          htmlFor="businessRegNo"
+                        >
+                          Business Reg / Permit No.{" "}
+                          <span className={styles.optional}>Optional</span>
+                        </label>
+                        <input
+                          id="businessRegNo"
+                          className={styles.input}
+                          type="text"
+                          placeholder="Optional / upload later"
+                          value={businessRegNo}
+                          onChange={(e) => setBusinessRegNo(e.target.value)}
+                        />
+                      </div>
+                      <div className={styles.field}>
+                        <label className={styles.fieldLabel} htmlFor="kraPin">
+                          KRA PIN{" "}
+                          <span className={styles.optional}>Optional</span>
+                        </label>
+                        <input
+                          id="kraPin"
+                          className={styles.input}
+                          type="text"
+                          placeholder="Optional / upload later"
+                          value={kraPin}
+                          onChange={(e) => setKraPin(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className={styles.uploadGrid}>
+                      <div className={styles.uploadBox}>
+                        <div className={styles.uploadTitle}>
+                          <span className={styles.uploadIcon}>
+                            <svg
+                              width="14"
+                              height="14"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                                strokeLinejoin="round"
+                              />
+                              <circle
+                                cx="12"
+                                cy="13"
+                                r="3.2"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                              />
+                            </svg>
+                          </span>
+                          Storefront / Stock Photo
+                        </div>
+                        <div className={styles.uploadHint}>
+                          Show buyers the face of your shop.
+                        </div>
+                        <div className={styles.fileActions}>
+                          <button
+                            type="button"
+                            onClick={() => shopCameraRef.current?.click()}
+                            className={styles.chipBtn}
+                          >
+                            📷 Take Photo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => shopFileRef.current?.click()}
+                            className={styles.chipBtn}
+                          >
+                            📁 Choose File
+                          </button>
+                          {shopPhotoFile && (
+                            <button
+                              type="button"
+                              onClick={() => setShopPhotoFile(null)}
+                              className={`${styles.chipBtn} ${styles.chipBtnDanger}`}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          ref={shopCameraRef}
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          onChange={(e) =>
+                            setShopPhotoFile(e.target.files?.[0] || null)
+                          }
+                          style={{ display: "none" }}
+                        />
+                        <input
+                          ref={shopFileRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) =>
+                            setShopPhotoFile(e.target.files?.[0] || null)
+                          }
+                          style={{ display: "none" }}
+                        />
+                        <div
+                          className={`${styles.fileStatus} ${
+                            shopPhotoFile ? styles.fileStatusSelected : ""
+                          }`}
+                        >
+                          {shopPhotoFile
+                            ? `Selected: ${shopPhotoFile.name}`
+                            : "No storefront photo selected"}
+                        </div>
+                      </div>
+
+                      <div className={styles.uploadBox}>
+                        <div className={styles.uploadTitle}>
+                          <span className={styles.uploadIcon}>
+                            <svg
+                              width="14"
+                              height="14"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <rect
+                                x="3.5"
+                                y="5"
+                                width="17"
+                                height="14"
+                                rx="2.5"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                              />
+                              <circle
+                                cx="9"
+                                cy="11"
+                                r="2"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                              />
+                              <path
+                                d="M5.5 17c.7-2 2-3 3.5-3s2.8 1 3.5 3M15 10h3M15 14h2"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </span>
+                          Owner ID Document
+                        </div>
+                        <div className={styles.uploadHint}>
+                          National ID or passport. PDF or image.
+                        </div>
+                        <div className={styles.fileActions}>
+                          <button
+                            type="button"
+                            onClick={() => idCameraRef.current?.click()}
+                            className={styles.chipBtn}
+                          >
+                            📷 Take Photo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => idFileRef.current?.click()}
+                            className={styles.chipBtn}
+                          >
+                            📁 Choose File
+                          </button>
+                          {ownerIdFile && (
+                            <button
+                              type="button"
+                              onClick={() => setOwnerIdFile(null)}
+                              className={`${styles.chipBtn} ${styles.chipBtnDanger}`}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          ref={idCameraRef}
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          onChange={(e) =>
+                            setOwnerIdFile(e.target.files?.[0] || null)
+                          }
+                          style={{ display: "none" }}
+                        />
+                        <input
+                          ref={idFileRef}
+                          type="file"
+                          accept="image/*,application/pdf"
+                          onChange={(e) =>
+                            setOwnerIdFile(e.target.files?.[0] || null)
+                          }
+                          style={{ display: "none" }}
+                        />
+                        <div
+                          className={`${styles.fileStatus} ${
+                            ownerIdFile ? styles.fileStatusSelected : ""
+                          }`}
+                        >
+                          {ownerIdFile
+                            ? `Selected: ${ownerIdFile.name}`
+                            : "No ID document selected"}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {errorMsg && (
+                    <div className={styles.errorBox} role="alert">
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className={styles.submitBtn}
+                  >
+                    <span>
+                      {submitting
+                        ? "Uploading & Submitting..."
+                        : signupMode === "live_without_tick"
+                          ? "Go Live Without Blue Tick"
+                          : "Submit for Verification"}
+                    </span>
+                    <span className={styles.submitArrow} aria-hidden="true">
+                      →
+                    </span>
+                  </button>
+
+                  <div className={styles.trustLine}>
+                    <span>Email verified before submit</span>
+                    <span>Documents can be added later</span>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
         </section>
       </div>
     </main>
   );
 }
-
-const labelStyle: React.CSSProperties = {
-  display: "block",
-  fontSize: 12,
-  fontWeight: 700,
-  color: "#334155",
-  marginBottom: 5,
-};
-
-const fieldStyle: React.CSSProperties = {
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "10px 12px",
-  fontSize: 14,
-  borderRadius: 10,
-  border: "1px solid #cbd5e1",
-  backgroundColor: "#faf8f5",
-  color: "#0f172a",
-};
-
-const pickerBoxStyle: React.CSSProperties = {
-  border: "1px solid #e7e5e4",
-  borderRadius: 12,
-  padding: 12,
-  backgroundColor: "#faf8f5",
-  display: "grid",
-  gap: 8,
-};
-
-const actionBtnStyle: React.CSSProperties = {
-  backgroundColor: "#ffffff",
-  color: "#0f172a",
-  border: "1px solid #cbd5e1",
-  borderRadius: 8,
-  padding: "8px 12px",
-  fontSize: 12.5,
-  fontWeight: 700,
-  cursor: "pointer",
-  whiteSpace: "nowrap",
-};
-
-const verifyConfirmBtnStyle: React.CSSProperties = {
-  backgroundColor: "#059669",
-  color: "#ffffff",
-  border: "none",
-  borderRadius: 8,
-  padding: "8px 14px",
-  fontSize: 12.5,
-  fontWeight: 700,
-  cursor: "pointer",
-  whiteSpace: "nowrap",
-};
-
-const verifiedBadgeStyle: React.CSSProperties = {
-  backgroundColor: "#ecfdf5",
-  color: "#059669",
-  fontSize: 11,
-  fontWeight: 800,
-  padding: "2px 8px",
-  borderRadius: 999,
-};
-
-const clearBtnStyle: React.CSSProperties = {
-  backgroundColor: "#fef2f2",
-  color: "#b91c1c",
-  border: "1px solid #fecaca",
-  borderRadius: 8,
-  padding: "8px 10px",
-  fontSize: 12,
-  fontWeight: 700,
-  cursor: "pointer",
-};
-
-const fileStatusStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: "#57534e",
-};
