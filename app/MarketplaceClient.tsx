@@ -2615,7 +2615,11 @@ export default function MarketplaceClient({
       {totalItems > 0 && activeTab === 'products' && (
         <div
           className={ui.cartBar}
-          style={{ bottom: bottomTabsVisible ? 74 : 0 }}
+          style={{
+            bottom: bottomTabsVisible
+              ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
+              : 0,
+          }}
         >
           <div className={ui.cartBarInner}>
             <div>

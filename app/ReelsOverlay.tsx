@@ -2,14 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import {
-  AMBER,
-  BlueVerifiedTick,
-  HEAD,
-  SHADOW,
-  SIGNAL,
-  SURFACE,
-} from './marketplace/marketplaceConfig';
+import { BlueVerifiedTick } from './marketplace/marketplaceConfig';
 import ui from './marketplace/ui.module.css';
 
 
@@ -145,7 +138,6 @@ export function MarketplaceBottomTabs({
       style={{
         transform: isShown ? 'translateY(0)' : 'translateY(140%)',
         opacity: isShown ? 1 : 0,
-        pointerEvents: isShown ? 'auto' : 'none',
         transition:
           'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
       }}
@@ -159,28 +151,28 @@ export function MarketplaceBottomTabs({
           type="button"
           role="tab"
           aria-label="Products"
+          title="Products"
           aria-selected={activeTab === 'products'}
           onClick={() => onChangeTab('products')}
           className={`${ui.tabDockBtn} ${
             activeTab === 'products' ? ui.tabDockBtnActive : ''
           }`}
         >
-          <ProductsGridIcon size={18} />
-          <span>Products</span>
+          <ProductsGridIcon size={20} />
         </button>
 
         <button
           type="button"
           role="tab"
           aria-label="Reels"
+          title="Reels"
           aria-selected={activeTab === 'reels'}
           onClick={() => onChangeTab('reels')}
           className={`${ui.tabDockBtn} ${
             activeTab === 'reels' ? ui.tabDockBtnActive : ''
           }`}
         >
-          <ReelsPlayIcon size={18} />
-          <span>Reels</span>
+          <ReelsPlayIcon size={20} />
         </button>
       </div>
     </nav>
@@ -278,10 +270,15 @@ export function MarketplaceReelsOverlay({
           if (!id) return;
           const vid = videoRefs.current[id];
           if (!vid) return;
+          const backdrop = entry.target.querySelector<HTMLVideoElement>(
+            'video[data-reel-backdrop]'
+          );
           if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
             void vid.play().catch(() => {});
+            void backdrop?.play().catch(() => {});
           } else {
             vid.pause();
+            backdrop?.pause();
           }
         });
       },
@@ -293,71 +290,18 @@ export function MarketplaceReelsOverlay({
   }, [reels]);
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: '#05080f',
-        zIndex: 45,
-      }}
-    >
+    <div className={ui.reelLayer}>
       {loading ? (
-        <div
-          style={{
-            height: '100dvh',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: SURFACE,
-            fontSize: 14,
-          }}
-        >
-          Loading reels...
-        </div>
+        <div className={ui.reelState}>Loading reels...</div>
       ) : reels.length === 0 ? (
-        <div
-          style={{
-            height: '100dvh',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 12,
-            color: SURFACE,
-            padding: 24,
-            textAlign: 'center',
-          }}
-        >
-          <div style={{ fontSize: 15, fontWeight: 700 }}>No live reels yet.</div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: SIGNAL,
-              color: SURFACE,
-              border: 'none',
-              borderRadius: 999,
-              padding: '10px 18px',
-              fontSize: 13.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
+        <div className={ui.reelState}>
+          <p className={ui.reelStateTitle}>No live reels yet.</p>
+          <button type="button" onClick={onClose} className={ui.reelStateBtn}>
             Back to marketplace
           </button>
         </div>
       ) : (
-        <div
-          ref={feedRef}
-          style={{
-            height: '100dvh',
-            overflowY: 'auto',
-            scrollSnapType: 'y mandatory',
-            overscrollBehavior: 'contain',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
+        <div ref={feedRef} className={ui.reelFeed}>
           {reels.map((reel) => {
             const shop = reel.shops;
             const product = reel.products;
@@ -372,21 +316,25 @@ export function MarketplaceReelsOverlay({
               <article
                 key={reel.id}
                 data-reel-id={reel.id}
-                style={{
-                  position: 'relative',
-                  scrollSnapAlign: 'start',
-                  scrollSnapStop: 'always',
-                  width: '100%',
-                  height: '100dvh',
-                  background: '#05080f',
-                  overflow: 'hidden',
-                  flexShrink: 0,
-                }}
+                className={ui.reelSlide}
               >
+                <video
+                  className={ui.reelBackdrop}
+                  data-reel-backdrop
+                  src={reel.video_url}
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                />
+
                 <video
                   ref={(el) => {
                     videoRefs.current[reel.id] = el;
                   }}
+                  className={ui.reelVideo}
                   src={reel.video_url}
                   loop
                   muted={muted}
@@ -401,42 +349,13 @@ export function MarketplaceReelsOverlay({
                       setMuted(false);
                     }
                   }}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'contain',
-                    display: 'block',
-                    cursor: 'pointer',
-                  }}
                 />
 
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(14px + env(safe-area-inset-top, 0px))',
-                    left: 14,
-                    right: 14,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    pointerEvents: 'none',
-                  }}
-                >
+                <div className={ui.reelTop}>
                   <button
                     type="button"
                     onClick={onClose}
-                    style={{
-                      pointerEvents: 'auto',
-                      background: 'rgba(15, 27, 45, 0.72)',
-                      color: SURFACE,
-                      border: '1px solid rgba(255,255,255,0.18)',
-                      borderRadius: 999,
-                      padding: '8px 13px',
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      backdropFilter: 'blur(8px)',
-                    }}
+                    className={ui.reelPill}
                   >
                     ← Market
                   </button>
@@ -444,96 +363,38 @@ export function MarketplaceReelsOverlay({
                   <button
                     type="button"
                     onClick={() => setMuted((m) => !m)}
-                    style={{
-                      pointerEvents: 'auto',
-                      background: 'rgba(15, 27, 45, 0.72)',
-                      color: SURFACE,
-                      border: '1px solid rgba(255,255,255,0.18)',
-                      borderRadius: 999,
-                      padding: '8px 13px',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      cursor: 'pointer',
-                      backdropFilter: 'blur(8px)',
-                    }}
+                    aria-label={muted ? 'Unmute reel' : 'Mute reel'}
+                    className={ui.reelPill}
                   >
                     <VolumeIcon muted={muted} />
                     <span>{muted ? 'Muted' : 'Sound on'}</span>
                   </button>
                 </div>
 
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    padding: '64px 16px 86px',
-                    background:
-                      'linear-gradient(180deg, rgba(5,8,15,0) 0%, rgba(5,8,15,0.82) 55%, rgba(5,8,15,0.96) 100%)',
-                    color: SURFACE,
-                    display: 'flex',
-                    alignItems: 'flex-end',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ minWidth: 0, display: 'grid', gap: 5 }}>
-                    <div
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontSize: 13,
-                        fontWeight: 800,
-                      }}
-                    >
+                <div className={ui.reelInfo}>
+                  <div className={ui.reelMeta}>
+                    <div className={ui.reelShop}>
                       <span>{cleanShopName}</span>
                       {isVerified && <BlueVerifiedTick size={16} />}
                     </div>
 
-                    <div
-                      style={{
-                        fontFamily: HEAD,
-                        fontSize: 16.5,
-                        fontWeight: 800,
-                        lineHeight: 1.2,
-                      }}
-                    >
+                    <div className={ui.reelProduct}>
                       {product?.name || 'Product Demo'}
                     </div>
 
                     {product && (
-                      <div style={{ fontSize: 13.5, fontWeight: 700, color: AMBER }}>
+                      <div className={ui.reelPrice}>
                         KES {Number(product.price_kes).toLocaleString()}
                       </div>
                     )}
 
                     {reel.caption && (
-                      <div style={{ fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.35 }}>
-                        {reel.caption}
-                      </div>
+                      <div className={ui.reelCaption}>{reel.caption}</div>
                     )}
                   </div>
 
                   {shop?.slug && (
-                    <a
-                      href={`/s/${shop.slug}`}
-                      style={{
-                        background: SIGNAL,
-                        color: SURFACE,
-                        borderRadius: 999,
-                        padding: '11px 16px',
-                        fontSize: 12.5,
-                        fontWeight: 800,
-                        textDecoration: 'none',
-                        flexShrink: 0,
-                        boxShadow: SHADOW,
-                      }}
-                    >
+                    <a href={`/s/${shop.slug}`} className={ui.reelCta}>
                       View shop →
                     </a>
                   )}

@@ -5,11 +5,9 @@ import { supabase } from '@/lib/supabase';
 import { ProductImage } from '../../ProductImage';
 import { SokoLiteLogo } from '../../SokoLiteLogo';
 import {
-  AMBER,
   BlueVerifiedTick,
   cartStorageKey,
   CartItem,
-  HEAD,
   INK,
   INK_MUTED,
   Product,
@@ -137,21 +135,22 @@ function FullScreenReelSlide({
   registerVideoRef: (id: string, el: HTMLVideoElement | null) => void;
 }) {
   return (
-    <article
-      data-reel-id={reel.id}
-      style={{
-        position: 'relative',
-        scrollSnapAlign: 'start',
-        scrollSnapStop: 'always',
-        width: '100%',
-        height: '100dvh',
-        background: '#05080f',
-        overflow: 'hidden',
-        flexShrink: 0,
-      }}
-    >
+    <article data-reel-id={reel.id} className={ui.reelSlide}>
+      <video
+        className={ui.reelBackdrop}
+        data-reel-backdrop
+        src={reel.video_url}
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+
       <video
         ref={(el) => registerVideoRef(reel.id, el)}
+        className={ui.reelVideo}
         src={reel.video_url}
         loop
         muted={muted}
@@ -162,44 +161,14 @@ function FullScreenReelSlide({
           const vid = e.currentTarget;
           onSyncMutedFromMedia(vid.muted || vid.volume === 0);
         }}
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          display: 'block',
-          cursor: 'pointer',
-        }}
       />
 
-      <div
-        style={{
-          position: 'absolute',
-          top: 'calc(14px + env(safe-area-inset-top, 0px))',
-          left: 14,
-          right: 14,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-          pointerEvents: 'none',
-        }}
-      >
+      <div className={ui.reelTop}>
         <button
           type="button"
           onClick={onBackToProducts}
           aria-label="Back to shop"
-          style={{
-            pointerEvents: 'auto',
-            background: 'rgba(15, 27, 45, 0.72)',
-            color: SURFACE,
-            border: '1px solid rgba(255,255,255,0.18)',
-            borderRadius: 999,
-            padding: '8px 13px',
-            fontSize: 12.5,
-            fontWeight: 700,
-            cursor: 'pointer',
-            backdropFilter: 'blur(8px)',
-          }}
+          className={ui.reelPill}
         >
           ← Shop
         </button>
@@ -208,105 +177,38 @@ function FullScreenReelSlide({
           type="button"
           onClick={onToggleMute}
           aria-label={muted ? 'Unmute reel' : 'Mute reel'}
-          style={{
-            pointerEvents: 'auto',
-            background: 'rgba(15, 27, 45, 0.72)',
-            color: SURFACE,
-            border: '1px solid rgba(255,255,255,0.18)',
-            borderRadius: 999,
-            padding: '8px 13px',
-            fontSize: 12,
-            fontWeight: 700,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            cursor: 'pointer',
-            backdropFilter: 'blur(8px)',
-          }}
+          className={ui.reelPill}
         >
           <VolumeIcon muted={muted} size={15} />
           <span>{muted ? 'Muted' : 'Sound on'}</span>
         </button>
       </div>
 
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          padding: '64px 16px calc(24px + env(safe-area-inset-bottom, 0px))',
-          background:
-            'linear-gradient(180deg, rgba(5,8,15,0) 0%, rgba(5,8,15,0.82) 55%, rgba(5,8,15,0.96) 100%)',
-          color: SURFACE,
-          display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: 12,
-        }}
-      >
-        <div style={{ minWidth: 0, display: 'grid', gap: 5 }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 13,
-              fontWeight: 800,
-              color: SURFACE,
-            }}
-          >
+      <div className={ui.reelInfo}>
+        <div className={ui.reelMeta}>
+          <div className={ui.reelShop}>
             <span>{shopName}</span>
             {isShopVerified && <BlueVerifiedTick size={16} />}
           </div>
 
-          <div
-            style={{
-              fontFamily: HEAD,
-              fontSize: 16.5,
-              fontWeight: 800,
-              lineHeight: 1.2,
-            }}
-          >
+          <div className={ui.reelProduct}>
             {linkedProduct?.name || 'Product Demo'}
           </div>
 
           {linkedProduct && (
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: AMBER }}>
+            <div className={ui.reelPrice}>
               KES {Number(linkedProduct.price_kes).toLocaleString()}
             </div>
           )}
 
-          {reel.caption && (
-            <div
-              style={{
-                fontSize: 12.5,
-                color: '#cbd5e1',
-                lineHeight: 1.35,
-                marginTop: 2,
-              }}
-            >
-              {reel.caption}
-            </div>
-          )}
+          {reel.caption && <div className={ui.reelCaption}>{reel.caption}</div>}
         </div>
 
         {linkedProduct && (
           <button
             type="button"
             onClick={() => onOpenProduct(linkedProduct.id)}
-            style={{
-              background: SIGNAL,
-              color: SURFACE,
-              border: 'none',
-              borderRadius: 999,
-              padding: '11px 16px',
-              fontSize: 12.5,
-              fontWeight: 800,
-              cursor: 'pointer',
-              flexShrink: 0,
-              boxShadow: SHADOW,
-            }}
+            className={ui.reelCta}
           >
             View item →
           </button>
@@ -495,12 +397,15 @@ export default function ShopCatalogClient({
           const vid = videoRefs.current[reelId];
           if (!vid) return;
 
+          const backdrop = entry.target.querySelector<HTMLVideoElement>(
+            'video[data-reel-backdrop]'
+          );
           if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
-            void vid.play().catch(() => {
-              // Autoplay can be blocked until user gesture
-            });
+            void vid.play().catch(() => {});
+            void backdrop?.play().catch(() => {});
           } else {
             vid.pause();
+            backdrop?.pause();
           }
         });
       },
@@ -1055,73 +960,24 @@ export default function ShopCatalogClient({
       </div>
 
       {activeTab === 'reels' && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: '#05080f',
-            zIndex: 45,
-          }}
-        >
+        <div className={ui.reelLayer}>
           {loadingReels ? (
-            <div
-              style={{
-                height: '100dvh',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: SURFACE,
-                fontSize: 14,
-              }}
-            >
-              Loading reels...
-            </div>
+            <div className={ui.reelState}>Loading reels...</div>
           ) : reels.length === 0 ? (
-            <div
-              style={{
-                height: '100dvh',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 12,
-                color: SURFACE,
-                padding: 24,
-                textAlign: 'center',
-              }}
-            >
-              <div style={{ fontSize: 15, fontWeight: 700 }}>
+            <div className={ui.reelState}>
+              <p className={ui.reelStateTitle}>
                 No approved reels for {cleanShopName} yet.
-              </div>
+              </p>
               <button
                 type="button"
                 onClick={() => setActiveTab('products')}
-                style={{
-                  background: SIGNAL,
-                  color: SURFACE,
-                  border: 'none',
-                  borderRadius: 999,
-                  padding: '10px 18px',
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
+                className={ui.reelStateBtn}
               >
                 Back to products
               </button>
             </div>
           ) : (
-            <div
-              ref={reelsFeedRef}
-              style={{
-                height: '100dvh',
-                overflowY: 'auto',
-                scrollSnapType: 'y mandatory',
-                overscrollBehavior: 'contain',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
+            <div ref={reelsFeedRef} className={ui.reelFeed}>
               {reels.map((reel) => (
                 <FullScreenReelSlide
                   key={reel.id}
@@ -1148,7 +1004,11 @@ export default function ShopCatalogClient({
       {totalItems > 0 && activeTab === 'products' && (
         <div
           className={ui.cartBar}
-          style={{ bottom: bottomTabsVisible ? 74 : 0 }}
+          style={{
+            bottom: bottomTabsVisible
+              ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
+              : 0,
+          }}
         >
           <div className={ui.cartBarInner}>
             <div>
@@ -1178,7 +1038,6 @@ export default function ShopCatalogClient({
           style={{
             transform: bottomTabsVisible ? 'translateY(0)' : 'translateY(115%)',
             opacity: bottomTabsVisible ? 1 : 0,
-            pointerEvents: bottomTabsVisible ? 'auto' : 'none',
           }}
         >
           <div
@@ -1190,6 +1049,7 @@ export default function ShopCatalogClient({
               type="button"
               role="tab"
               aria-label="Products"
+              title="Products"
               aria-selected={true}
               onClick={() => {
                 setActiveTab('products');
@@ -1197,20 +1057,19 @@ export default function ShopCatalogClient({
               }}
               className={`${ui.tabDockBtn} ${ui.tabDockBtnActive}`}
             >
-              <ProductsGridIcon size={18} />
-              <span>Products</span>
+              <ProductsGridIcon size={20} />
             </button>
 
             <button
               type="button"
               role="tab"
               aria-label="Reels"
+              title="Reels"
               aria-selected={false}
               onClick={() => setActiveTab('reels')}
               className={ui.tabDockBtn}
             >
-              <ReelsPlayIcon size={18} />
-              <span>Reels</span>
+              <ReelsPlayIcon size={20} />
             </button>
           </div>
         </nav>
