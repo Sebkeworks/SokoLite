@@ -245,7 +245,7 @@ export function ProductDetailView({
         style={{
           maxWidth: 640,
           margin: '0 auto',
-          padding: '20px 18px 0',
+          padding: '20px 18px 28px',
           display: 'grid',
           gap: 14,
         }}
@@ -396,6 +396,8 @@ export function ProductDetailView({
             </div>
           </button>
         )}
+
+        <ProductReviews productId={product.id} />
       </div>
 
       <div
@@ -533,8 +535,6 @@ export function ProductDetailView({
             </button>
           )}
         </div>
-
-        <ProductReviews productId={product.id} />
       </div>
     </div>
   );
