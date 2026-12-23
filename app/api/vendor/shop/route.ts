@@ -5,7 +5,7 @@ import { getVendorContext } from '@/lib/vendorPayouts';
 export const dynamic = 'force-dynamic';
 
 const SHOP_RETURN_FIELDS =
-  'id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, payment_mode, payment_instructions, is_active, is_verified, verification_status';
+  'id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, payment_mode, payment_instructions, storefront_cover_url, is_active, is_verified, verification_status';
 
 function cleanText(value: unknown, maxLength: number): string {
   return String(value ?? '')
@@ -34,6 +34,15 @@ export async function PUT(req: NextRequest) {
     const mpesaSettlement = cleanText(body?.mpesa_settlement, 120);
     const paymentMode = body?.payment_mode === 'own' ? 'own' : 'platform';
     const paymentInstructions = cleanText(body?.payment_instructions, 1000);
+    const rawCoverUrl = cleanText(body?.storefront_cover_url, 600);
+    const coverUrl = /^https?:\/\//i.test(rawCoverUrl) ? rawCoverUrl : '';
+
+    if (rawCoverUrl && !coverUrl) {
+      return NextResponse.json(
+        { error: 'Cover picture link is not valid. Upload the picture again.' },
+        { status: 400 }
+      );
+    }
 
     if (!name) {
       return NextResponse.json(
@@ -73,6 +82,7 @@ export async function PUT(req: NextRequest) {
         mpesa_settlement: mpesaSettlement || null,
         payment_mode: paymentMode,
         payment_instructions: paymentInstructions || null,
+        storefront_cover_url: coverUrl || null,
         updated_at: now,
       })
       .eq('id', shop.id)

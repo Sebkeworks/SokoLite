@@ -561,6 +561,7 @@ export default function ShopCatalogClient({
   const cleanShopName = (shop.name || 'SokoLite Shop')
     .replace(/\s*\(demo counter\)\s*/i, '')
     .trim();
+  const coverUrl = (shop.storefront_cover_url || '').trim();
 
   const rawShopPhone = (shop.phone || WHATSAPP_NUMBER).replace(/\D/g, '');
   const waShopPhone = rawShopPhone.startsWith('0')
@@ -631,7 +632,16 @@ export default function ShopCatalogClient({
           </div>
         </header>
 
-        <section className={ui.storeHero}>
+        <section
+          className={`${ui.storeHero} ${coverUrl ? ui.storeHeroWithCover : ''}`}
+          style={
+            coverUrl
+              ? {
+                  backgroundImage: `linear-gradient(180deg, rgba(8, 26, 21, 0.5) 0%, rgba(8, 26, 21, 0.7) 55%, rgba(8, 26, 21, 0.88) 100%), url("${coverUrl.replace(/"/g, '%22')}")`,
+                }
+              : undefined
+          }
+        >
           <div className={ui.storeHeroTop}>
             <div className={ui.storeMonogram} aria-hidden="true">
               {cleanShopName.charAt(0).toUpperCase() || 'S'}

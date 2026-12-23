@@ -31,6 +31,7 @@ interface ShopProfile {
   mpesa_settlement?: string | null;
   payment_mode?: string | null;
   payment_instructions?: string | null;
+  storefront_cover_url?: string | null;
   is_active?: boolean | null;
   is_verified?: boolean | null;
   verification_status?: string | null;
@@ -288,13 +289,15 @@ function VerifiedBadge({ size = 16 }: { size?: number }) {
   );
 }
 
-async function compressImageFile(file: File): Promise<{ blob: Blob; dataUrl: string }> {
+async function compressImageFile(
+  file: File,
+  maxDim = 900
+): Promise<{ blob: Blob; dataUrl: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxDim = 900;
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
           if (width > height) {
@@ -457,6 +460,10 @@ export default function VendorDashboardPage() {
   const [mpesaSettlement, setMpesaSettlement] = useState('');
   const [paymentMode, setPaymentMode] = useState<'platform' | 'own'>('platform');
   const [paymentInstructions, setPaymentInstructions] = useState('');
+  const [storefrontCoverUrl, setStorefrontCoverUrl] = useState('');
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverStatusMsg, setCoverStatusMsg] = useState('');
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState<{
     type: 'success' | 'error';
@@ -532,6 +539,8 @@ export default function VendorDashboardPage() {
     setMpesaSettlement(targetShop.mpesa_settlement || targetShop.phone || '');
     setPaymentMode(targetShop.payment_mode === 'own' ? 'own' : 'platform');
     setPaymentInstructions(targetShop.payment_instructions || '');
+    setStorefrontCoverUrl(targetShop.storefront_cover_url || '');
+    setCoverStatusMsg('');
 
     const [{ data: orderRows }, { data: productRows }, { data: shortRows }] =
       await Promise.all([
@@ -582,7 +591,7 @@ export default function VendorDashboardPage() {
 
       const { data: ownedShops } = await supabase
         .from('shops')
-        .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, payment_mode, payment_instructions, is_active, is_verified, verification_status')
+        .select('id, slug, name, phone, pickup_location, owner_id, commission_percent, mpesa_settlement, payment_mode, payment_instructions, storefront_cover_url, is_active, is_verified, verification_status')
         .or(`owner_id.eq.${user.id},owner_user_id.eq.${user.id}`)
         .order('created_at', { ascending: true })
         .limit(1);
@@ -922,6 +931,7 @@ export default function VendorDashboardPage() {
           mpesa_settlement: mpesaSettlement.trim(),
           payment_mode: paymentMode,
           payment_instructions: paymentInstructions.trim() || null,
+          storefront_cover_url: storefrontCoverUrl.trim() || null,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -954,6 +964,10 @@ export default function VendorDashboardPage() {
       if (savedShop.payment_instructions !== undefined) {
         setPaymentInstructions(savedShop.payment_instructions || '');
       }
+      if (savedShop.storefront_cover_url !== undefined) {
+        setStorefrontCoverUrl(savedShop.storefront_cover_url || '');
+      }
+      setCoverStatusMsg('');
 
       setSettingsMessage({
         type: 'success',
@@ -1002,6 +1016,68 @@ export default function VendorDashboardPage() {
       })
       .eq('id', product.id)
       .eq('shop_id', shop.id);
+  }
+
+  async function handleCoverFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setSettingsMessage({
+        type: 'error',
+        text: 'Choose an image file for your storefront cover picture.',
+      });
+      if (coverInputRef.current) coverInputRef.current.value = '';
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setSettingsMessage({
+        type: 'error',
+        text: 'That picture is too large. Choose a picture under 10 MB.',
+      });
+      if (coverInputRef.current) coverInputRef.current.value = '';
+      return;
+    }
+
+    setUploadingCover(true);
+    setCoverStatusMsg('Uploading cover picture...');
+    setSettingsMessage(null);
+
+    try {
+      const { blob } = await compressImageFile(file, 1600);
+      const filePath = `${shop?.id || 'general'}/cover-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 7)}.jpg`;
+      const { error: uploadError } = await supabase.storage
+        .from('product-images')
+        .upload(filePath, blob, {
+          contentType: 'image/jpeg',
+          upsert: true,
+        });
+      if (uploadError) throw uploadError;
+      const { data: publicUrlData } = supabase.storage
+        .from('product-images')
+        .getPublicUrl(filePath);
+      if (!publicUrlData?.publicUrl) throw new Error('No public URL');
+      setStorefrontCoverUrl(publicUrlData.publicUrl);
+      setCoverStatusMsg(
+        'Cover picture uploaded ✓ Tap Save Shop Details to show it on your storefront.'
+      );
+    } catch {
+      setCoverStatusMsg('');
+      setSettingsMessage({
+        type: 'error',
+        text: 'Could not upload the cover picture. Try another photo.',
+      });
+    } finally {
+      setUploadingCover(false);
+      if (coverInputRef.current) coverInputRef.current.value = '';
+    }
+  }
+
+  function handleRemoveCover() {
+    setStorefrontCoverUrl('');
+    setCoverStatusMsg('Cover picture removed. Tap Save Shop Details to apply.');
   }
 
   async function handleGalleryFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
@@ -3438,7 +3514,9 @@ export default function VendorDashboardPage() {
               <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
                 <div
                   style={{
-                    background: INK,
+                    background: storefrontCoverUrl
+                      ? `linear-gradient(180deg, rgba(8,26,21,0.35), rgba(8,26,21,0.86)), url("${storefrontCoverUrl.replace(/"/g, '%22')}") center / cover no-repeat, ${INK}`
+                      : INK,
                     color: SURFACE,
                     borderRadius: 24,
                     padding: '18px 20px',
@@ -3585,6 +3663,105 @@ export default function VendorDashboardPage() {
                   )}
 
                   <form onSubmit={handleSaveShopSettings} style={{ display: 'grid', gap: 12, minWidth: 0 }}>
+                    <div style={{ display: 'grid', gap: 8, minWidth: 0 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>
+                        Storefront cover picture
+                      </span>
+                      <div
+                        style={{
+                          position: 'relative',
+                          overflow: 'hidden',
+                          borderRadius: 18,
+                          border: `1px solid ${HAIRLINE}`,
+                          minHeight: 128,
+                          background: storefrontCoverUrl
+                            ? `linear-gradient(180deg, rgba(8,26,21,0.35), rgba(8,26,21,0.82)), url("${storefrontCoverUrl.replace(/"/g, '%22')}") center / cover no-repeat, #0d2c24`
+                            : 'linear-gradient(135deg, #0d2c24 0%, #114534 56%, #0c5c3f 100%)',
+                          color: SURFACE,
+                          padding: '14px 16px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'flex-end',
+                          gap: 2,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            letterSpacing: '0.12em',
+                            textTransform: 'uppercase',
+                            color: 'rgba(255,255,255,0.7)',
+                          }}
+                        >
+                          SokoLite storefront
+                        </span>
+                        <span
+                          style={{
+                            fontFamily: HEAD,
+                            fontSize: 20,
+                            fontWeight: 800,
+                            overflowWrap: 'anywhere',
+                          }}
+                        >
+                          {shopName || 'Your Shop Name'}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        <input
+                          ref={coverInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleCoverFileSelected(e)}
+                          style={{ display: 'none' }}
+                        />
+                        <button
+                          type="button"
+                          disabled={uploadingCover}
+                          onClick={() => coverInputRef.current?.click()}
+                          style={{
+                            background: INK,
+                            color: SURFACE,
+                            border: 'none',
+                            borderRadius: 999,
+                            padding: '10px 16px',
+                            fontSize: 13,
+                            fontWeight: 700,
+                            cursor: uploadingCover ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          {uploadingCover
+                            ? 'Uploading...'
+                            : storefrontCoverUrl
+                              ? 'Change cover picture'
+                              : 'Upload cover picture'}
+                        </button>
+                        {storefrontCoverUrl && (
+                          <button
+                            type="button"
+                            disabled={uploadingCover}
+                            onClick={handleRemoveCover}
+                            style={{
+                              background: SURFACE,
+                              color: INK,
+                              border: `1px solid ${HAIRLINE}`,
+                              borderRadius: 999,
+                              padding: '10px 16px',
+                              fontSize: 13,
+                              fontWeight: 700,
+                              cursor: uploadingCover ? 'not-allowed' : 'pointer',
+                            }}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12.5, color: INK_MUTED, lineHeight: 1.45 }}>
+                        {coverStatusMsg ||
+                          'Shows as the background behind your shop name on your storefront. A wide photo works best.'}
+                      </div>
+                    </div>
+
                     <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 700, minWidth: 0 }}>
                       <span>Shop Name</span>
                       <input

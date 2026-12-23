@@ -1371,6 +1371,18 @@
   pointer-events: none;
 }
 
+.storeHeroWithCover {
+  background-color: #0d2c24;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.storeHeroWithCover::before,
+.storeHeroWithCover::after {
+  display: none;
+}
+
 .storeHeroTop {
   position: relative;
   z-index: 1;

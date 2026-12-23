@@ -31,6 +31,7 @@ export interface Shop {
   payment_mode?: 'platform' | 'own' | string | null;
   mpesa_settlement?: string | null;
   payment_instructions?: string | null;
+  storefront_cover_url?: string | null;
   whatsapp_phone?: string | null;
   delivery_fee_kes?: number | null;
 }
