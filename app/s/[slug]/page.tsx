@@ -26,7 +26,7 @@ export default async function ShopStorefrontPage({
   const { data: products } = await supabase
     .from('products')
     .select(
-      'id, name, slug, short_description, full_details, specs, price_kes, category, in_stock, stock_qty, image_url, shop_id'
+      'id, name, slug, short_description, full_details, specs, price_kes, category, in_stock, stock_qty, image_url, image_urls, shop_id'
     )
     .eq('shop_id', shop.id)
     .order('sort_order', { ascending: true });

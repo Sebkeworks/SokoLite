@@ -7,6 +7,7 @@ import {
   Product,
   PromoSlide,
   Shop,
+  getProductImages,
 } from './marketplaceConfig';
 import ui from './ui.module.css';
 
@@ -116,7 +117,7 @@ export function PromoCarousel({
               <ProductImage
                 id={slide.product?.id || slide.id}
                 name={slide.product?.name || slide.eyebrow}
-                imageUrl={slide.product?.image_url || null}
+                imageUrl={getProductImages(slide.product)[0] || null}
                 fullWidth
                 height={176}
                 fit="cover"

@@ -17,6 +17,7 @@ import {
   Shop,
   WHATSAPP_NUMBER,
   WhatsAppIcon,
+  getProductImages,
 } from '../../marketplace/marketplaceConfig';
 import { ProductDetailView } from '../../marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from '../../marketplace/BagCheckoutDrawer';
@@ -888,7 +889,7 @@ export default function ShopCatalogClient({
                     <ProductImage
                       id={product.id}
                       name={product.name}
-                      imageUrl={product.image_url}
+                      imageUrl={getProductImages(product)[0] || null}
                       fullWidth
                       height={152}
                       fit="cover"

@@ -56,6 +56,7 @@ export interface ShopProduct {
   in_stock: boolean;
   stock_qty: number | null;
   image_url: string | null;
+  image_urls?: string[] | null;
   short_description: string | null;
 }
 
@@ -212,7 +213,11 @@ export function buildStorefrontAnalysis({
         p.stock_qty > 0 &&
         p.stock_qty <= 5
     );
-    const noPhoto = products.filter((p) => !(p.image_url && p.image_url.trim()));
+    const noPhoto = products.filter(
+      (p) =>
+        !(p.image_url && p.image_url.trim()) &&
+        !(p.image_urls || []).some((u) => (u || '').trim())
+    );
     const noDesc = products.filter(
       (p) => !(p.short_description && p.short_description.trim())
     );

@@ -15,6 +15,7 @@ import {
   SIGNAL,
   SURFACE,
   Shop,
+  getProductImages,
   shopUsesOwnPayment,
 } from './marketplaceConfig';
 
@@ -850,7 +851,7 @@ export function BagCheckoutDrawer({
                               <ProductImage
                                 id={item.product.id}
                                 name={item.product.name}
-                                imageUrl={item.product.image_url}
+                                imageUrl={getProductImages(item.product)[0] || null}
                                 fullWidth
                                 height={62}
                                 fit="cover"

@@ -95,7 +95,7 @@ export default function ShopCounterOrdersPage() {
           .order('created_at', { ascending: false }),
         supabase
           .from('products')
-          .select('id, name, price_kes, category, in_stock, stock_qty, image_url, short_description')
+          .select('id, name, price_kes, category, in_stock, stock_qty, image_url, image_urls, short_description')
           .eq('shop_id', shopRow.id),
         supabase
           .from('product_shorts')

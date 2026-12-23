@@ -27,6 +27,7 @@ import {
   WHATSAPP_NUMBER,
   WhatsAppIcon,
   buildPromoSlides,
+  getProductImages,
 } from './marketplace/marketplaceConfig';
 import { PromoCarousel, ShopsDirectoryView } from './marketplace/PromoAndShops';
 import { ProductDetailView } from './marketplace/ProductDetailView';
@@ -2354,7 +2355,7 @@ export default function MarketplaceClient({
                               <ProductImage
                                 id={product.id}
                                 name={product.name}
-                                imageUrl={product.image_url}
+                                imageUrl={getProductImages(product)[0] || null}
                                 fullWidth
                                 height={126}
                                 fit="cover"
@@ -2485,7 +2486,7 @@ export default function MarketplaceClient({
                         <ProductImage
                           id={product.id}
                           name={product.name}
-                          imageUrl={product.image_url}
+                          imageUrl={getProductImages(product)[0] || null}
                           fullWidth
                           height={170}
                           fit="cover"

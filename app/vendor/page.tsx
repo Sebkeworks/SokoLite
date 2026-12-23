@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import * as tus from 'tus-js-client';
 import { ProductImage } from '../ProductImage';
 import { SokoLiteLogo } from '../SokoLiteLogo';
+import { getProductImages } from '../marketplace/marketplaceConfig';
 
 
 const SIGNAL = '#0b7a4b';
@@ -19,6 +20,7 @@ const HAIRLINE = '#e4dfd2';
 const SHADOW = '0 1px 2px rgba(15,27,45,0.05), 0 8px 24px rgba(15,27,45,0.06)';
 const HEAD = "var(--font-head), 'Space Grotesk', system-ui, sans-serif";
 const MAX_SHORT_BYTES = 30 * 1024 * 1024;
+const MAX_PRODUCT_PHOTOS = 8;
 
 interface ShopProfile {
   id: string;
@@ -120,6 +122,7 @@ interface CatalogProduct {
   stock_qty: number | null;
   short_description: string | null;
   image_url: string | null;
+  image_urls?: string[] | null;
 }
 
 interface ProductShort {
@@ -494,7 +497,8 @@ export default function VendorDashboardPage() {
   const [itemPrice, setItemPrice] = useState('');
   const [itemCategory, setItemCategory] = useState('General');
   const [itemDesc, setItemDesc] = useState('');
-  const [itemImageUrl, setItemImageUrl] = useState('');
+  const [itemImageUrls, setItemImageUrls] = useState<string[]>([]);
+  const [itemImageUrlInput, setItemImageUrlInput] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoStatusMsg, setPhotoStatusMsg] = useState('');
   const [savingItem, setSavingItem] = useState(false);
@@ -551,7 +555,7 @@ export default function VendorDashboardPage() {
           .order('created_at', { ascending: false }),
         supabase
           .from('products')
-          .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url')
+          .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
           .eq('shop_id', targetShop.id)
           .order('sort_order', { ascending: true }),
         supabase
@@ -1081,40 +1085,55 @@ export default function VendorDashboardPage() {
   }
 
   async function handleGalleryFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
     setUploadingPhoto(true);
-    setPhotoStatusMsg('Optimizing photo...');
+    setPhotoStatusMsg('Optimizing photos...');
     setItemFormError('');
 
+    let added = 0;
     try {
-      const { blob, dataUrl } = await compressImageFile(file);
-      setItemImageUrl(dataUrl);
-
-      const filePath = `${shop?.id || 'general'}/${Date.now()}-${Math.random()
-        .toString(36)
-        .slice(2, 7)}.jpg`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('product-images')
-        .upload(filePath, blob, {
-          contentType: 'image/jpeg',
-          upsert: true,
-        });
-
-      if (!uploadError) {
-        const { data: publicUrlData } = supabase.storage
-          .from('product-images')
-          .getPublicUrl(filePath);
-        if (publicUrlData?.publicUrl) {
-          setItemImageUrl(publicUrlData.publicUrl);
-          setPhotoStatusMsg('Photo uploaded from gallery ✓');
-          return;
-        }
+      let remaining = MAX_PRODUCT_PHOTOS - itemImageUrls.length;
+      if (remaining <= 0) {
+        setPhotoStatusMsg(
+          `You can add up to ${MAX_PRODUCT_PHOTOS} photos. Remove one first.`
+        );
+        return;
       }
 
-      setPhotoStatusMsg('Photo attached from gallery ✓');
+      for (const file of files) {
+        if (remaining <= 0) break;
+        const { blob, dataUrl } = await compressImageFile(file);
+        let nextUrl = dataUrl;
+        const filePath = `${shop?.id || 'general'}/${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 7)}.jpg`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('product-images')
+          .upload(filePath, blob, {
+            contentType: 'image/jpeg',
+            upsert: true,
+          });
+
+        if (!uploadError) {
+          const { data: publicUrlData } = supabase.storage
+            .from('product-images')
+            .getPublicUrl(filePath);
+          if (publicUrlData?.publicUrl) {
+            nextUrl = publicUrlData.publicUrl;
+          }
+        }
+
+        setItemImageUrls((prev) =>
+          prev.length >= MAX_PRODUCT_PHOTOS ? prev : [...prev, nextUrl]
+        );
+        added += 1;
+        remaining -= 1;
+      }
+
+      setPhotoStatusMsg(added > 1 ? `${added} photos added ✓` : 'Photo added ✓');
     } catch {
       setItemFormError('Could not load that image. Try another photo or paste a URL.');
       setPhotoStatusMsg('');
@@ -1126,13 +1145,35 @@ export default function VendorDashboardPage() {
     }
   }
 
+  function handleAddImageUrl() {
+    const url = itemImageUrlInput.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url) && !url.startsWith('data:image/')) {
+      setItemFormError('Paste a valid image link that starts with https://');
+      return;
+    }
+    if (itemImageUrls.includes(url)) {
+      setItemImageUrlInput('');
+      return;
+    }
+    if (itemImageUrls.length >= MAX_PRODUCT_PHOTOS) {
+      setItemFormError(`You can add up to ${MAX_PRODUCT_PHOTOS} photos. Remove one first.`);
+      return;
+    }
+    setItemFormError('');
+    setItemImageUrls((prev) => [...prev, url]);
+    setItemImageUrlInput('');
+    setPhotoStatusMsg('Photo link added ✓');
+  }
+
   function openNewProductForm() {
     setEditingProductId(null);
     setItemName('');
     setItemPrice('');
     setItemCategory('General');
     setItemDesc('');
-    setItemImageUrl('');
+    setItemImageUrls([]);
+    setItemImageUrlInput('');
     setPhotoStatusMsg('');
     setItemFormError('');
     setIsProductFormOpen(true);
@@ -1144,7 +1185,8 @@ export default function VendorDashboardPage() {
     setItemPrice(String(product.price_kes));
     setItemCategory(product.category || 'General');
     setItemDesc(product.short_description || '');
-    setItemImageUrl(product.image_url || '');
+    setItemImageUrls(getProductImages(product));
+    setItemImageUrlInput('');
     setPhotoStatusMsg('');
     setItemFormError('');
     setIsProductFormOpen(true);
@@ -1157,6 +1199,16 @@ export default function VendorDashboardPage() {
     setSavingItem(true);
     setItemFormError('');
 
+    const cleanedImages = itemImageUrls
+      .map((u) => u.trim())
+      .filter(Boolean)
+      .filter((u, i, arr) => arr.indexOf(u) === i)
+      .slice(0, MAX_PRODUCT_PHOTOS);
+    const imagePayload = {
+      image_url: cleanedImages[0] || null,
+      image_urls: cleanedImages,
+    };
+
     if (editingProductId) {
       const { data, error } = await supabase
         .from('products')
@@ -1165,11 +1217,11 @@ export default function VendorDashboardPage() {
           price_kes: Number(itemPrice),
           category: itemCategory.trim() || 'General',
           short_description: itemDesc.trim() || null,
-          image_url: itemImageUrl.trim() || null,
+          ...imagePayload,
         })
         .eq('id', editingProductId)
         .eq('shop_id', shop.id)
-        .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url')
+        .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
         .single();
 
       setSavingItem(false);
@@ -1201,10 +1253,10 @@ export default function VendorDashboardPage() {
         price_kes: Number(itemPrice),
         category: itemCategory.trim() || 'General',
         short_description: itemDesc.trim() || null,
-        image_url: itemImageUrl.trim() || null,
+        ...imagePayload,
         in_stock: true,
       })
-      .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url')
+      .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
       .single();
 
     setSavingItem(false);
@@ -2136,121 +2188,134 @@ export default function VendorDashboardPage() {
                 <div
                   style={{
                     background: PAPER,
-                    border: `1.5px dashed ${itemImageUrl ? SIGNAL : '#c8c0ae'}`,
+                    border: `1.5px dashed ${itemImageUrls.length ? SIGNAL : '#c8c0ae'}`,
                     borderRadius: 18,
                     padding: 12,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
+                    display: 'grid',
+                    gap: 10,
                     minWidth: 0,
-                    flexWrap: 'wrap',
                   }}
                 >
                   <input
                     ref={fileInputRef}
                     type="file"
                     accept="image/*"
+                    multiple
                     onChange={(e) => void handleGalleryFileSelected(e)}
                     style={{ display: 'none' }}
                   />
 
-                  <div
-                    onClick={() => fileInputRef.current?.click()}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        fileInputRef.current?.click();
-                      }
-                    }}
-                    style={{
-                      width: 68,
-                      height: 68,
-                      borderRadius: 16,
-                      background: '#e8e2d3',
-                      overflow: 'hidden',
-                      flexShrink: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      border: `1px solid ${HAIRLINE}`,
-                    }}
-                  >
-                    {itemImageUrl ? (
-                      <img
-                        src={itemImageUrl}
-                        alt="Product preview"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
-                    ) : (
-                      <span style={{ fontSize: 26 }} aria-hidden="true">
-                        📷
-                      </span>
-                    )}
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>
+                    Product Photos{' '}
+                    <span style={{ fontWeight: 500, color: INK_MUTED }}>
+                      ({itemImageUrls.length}/{MAX_PRODUCT_PHOTOS})
+                    </span>
                   </div>
 
-                  <div style={{ flex: '1 1 180px', minWidth: 0, display: 'grid', gap: 6 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>
-                      Product Photo
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {itemImageUrls.map((url, idx) => (
+                      <div
+                        key={`${url}-${idx}`}
+                        style={{
+                          position: 'relative',
+                          width: 76,
+                          height: 76,
+                          borderRadius: 16,
+                          overflow: 'hidden',
+                          background: '#e8e2d3',
+                          border: `1px solid ${HAIRLINE}`,
+                        }}
+                      >
+                        <img
+                          src={url}
+                          alt={`Product photo ${idx + 1}`}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        {idx === 0 && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              bottom: 4,
+                              left: 4,
+                              background: INK,
+                              color: SURFACE,
+                              fontSize: 9,
+                              fontWeight: 700,
+                              borderRadius: 999,
+                              padding: '2px 6px',
+                              letterSpacing: '0.04em',
+                            }}
+                          >
+                            COVER
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Remove photo ${idx + 1}`}
+                          onClick={() => {
+                            setItemImageUrls((prev) => prev.filter((_, i) => i !== idx));
+                            setPhotoStatusMsg('');
+                          }}
+                          style={{
+                            position: 'absolute',
+                            top: 4,
+                            right: 4,
+                            width: 22,
+                            height: 22,
+                            borderRadius: 999,
+                            border: 'none',
+                            background: 'rgba(15,27,45,0.82)',
+                            color: '#ffffff',
+                            fontSize: 12,
+                            lineHeight: 1,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+
+                    {itemImageUrls.length < MAX_PRODUCT_PHOTOS && (
                       <button
                         type="button"
                         disabled={uploadingPhoto}
                         onClick={() => fileInputRef.current?.click()}
                         style={{
-                          background: INK,
-                          color: SURFACE,
-                          border: 'none',
-                          borderRadius: 999,
-                          padding: '8px 13px',
-                          fontSize: 12,
+                          width: 76,
+                          height: 76,
+                          borderRadius: 16,
+                          border: '1.5px dashed #c8c0ae',
+                          background: SURFACE,
+                          color: INK_MUTED,
+                          fontSize: 11.5,
                           fontWeight: 700,
-                          cursor: 'pointer',
+                          cursor: uploadingPhoto ? 'not-allowed' : 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 2,
                         }}
                       >
-                        {uploadingPhoto
-                          ? 'Uploading...'
-                          : itemImageUrl
-                            ? 'Change Photo'
-                            : 'Upload Photo'}
+                        <span style={{ fontSize: 20 }} aria-hidden="true">
+                          📷
+                        </span>
+                        {uploadingPhoto ? 'Uploading...' : 'Add photo'}
                       </button>
-
-                      {itemImageUrl && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setItemImageUrl('');
-                            setPhotoStatusMsg('');
-                          }}
-                          style={{
-                            background: SURFACE,
-                            color: '#b91c1c',
-                            border: `1px solid ${HAIRLINE}`,
-                            borderRadius: 999,
-                            padding: '8px 12px',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-
-                    {photoStatusMsg ? (
-                      <div style={{ fontSize: 12, fontWeight: 600, color: SIGNAL }}>
-                        {photoStatusMsg}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 11.5, color: INK_MUTED }}>
-                        Pick from gallery or paste an image URL below.
-                      </div>
                     )}
                   </div>
+
+                  {photoStatusMsg ? (
+                    <div style={{ fontSize: 12, fontWeight: 600, color: SIGNAL }}>
+                      {photoStatusMsg}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 11.5, color: INK_MUTED }}>
+                      Add up to {MAX_PRODUCT_PHOTOS} photos. The first photo is the
+                      cover. Tap ✕ to remove a photo.
+                    </div>
+                  )}
                 </div>
 
                 <input
@@ -2296,16 +2361,40 @@ export default function VendorDashboardPage() {
                   style={fieldStyle}
                 />
 
-                <input
-                  type="text"
-                  placeholder="Or paste product image URL (https://...)"
-                  value={itemImageUrl.startsWith('data:') ? '' : itemImageUrl}
-                  onChange={(e) => {
-                    setPhotoStatusMsg('');
-                    setItemImageUrl(e.target.value);
-                  }}
-                  style={fieldStyle}
-                />
+                {itemImageUrls.length < MAX_PRODUCT_PHOTOS && (
+                  <div style={{ display: 'flex', gap: 8, minWidth: 0 }}>
+                    <input
+                      type="text"
+                      placeholder="Or paste an image URL (https://...)"
+                      value={itemImageUrlInput}
+                      onChange={(e) => setItemImageUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddImageUrl();
+                        }
+                      }}
+                      style={{ ...fieldStyle, flex: 1, minWidth: 0 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddImageUrl}
+                      style={{
+                        background: INK,
+                        color: SURFACE,
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '0 16px',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
 
                 <div
                   style={{
@@ -2419,7 +2508,7 @@ export default function VendorDashboardPage() {
                           <ProductImage
                             id={product.id}
                             name={product.name}
-                            imageUrl={product.image_url}
+                            imageUrl={getProductImages(product)[0] || null}
                             size={84}
                             fit="cover"
                             rounded={20}

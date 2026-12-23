@@ -1,8 +1,10 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { ProductImage } from '../ProductImage';
 import { ProductReviews } from './ProductReviews';
 import {
+  AMBER,
   BlueVerifiedTick,
   CartItem,
   HAIRLINE,
@@ -15,6 +17,7 @@ import {
   SIGNAL,
   SURFACE,
   Shop,
+  getProductImages,
   getSpecPills,
 } from './marketplaceConfig';
 
@@ -44,6 +47,13 @@ export function ProductDetailView({
   onOpenBag: () => void;
   onOpenShopCatalog: (shopId: string) => void;
 }) {
+  const images = getProductImages(product);
+  const [activeImage, setActiveImage] = useState(0);
+  useEffect(() => {
+    setActiveImage(0);
+  }, [product.id]);
+  const safeIndex = images.length ? Math.min(activeImage, images.length - 1) : 0;
+  const activeImageUrl = images[safeIndex] || null;
   const specPills = getSpecPills(product);
   const sellerHasVerifiedTick = Boolean(
     seller?.is_verified &&
@@ -101,22 +111,133 @@ export function ProductDetailView({
 
         <div
           style={{
-            width: 210,
-            height: 210,
-            borderRadius: 24,
-            overflow: 'hidden',
-            background: '#f3efe4',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 12,
+            width: '100%',
+            minWidth: 0,
           }}
         >
-          <ProductImage
-            id={product.id}
-            name={product.name}
-            imageUrl={product.image_url}
-            fullWidth
-            height={210}
-            fit="cover"
-            rounded={24}
-          />
+          <div
+            style={{
+              position: 'relative',
+              width: 'min(280px, 100%)',
+              height: 280,
+              borderRadius: 24,
+              overflow: 'hidden',
+              background: '#f3efe4',
+            }}
+          >
+            <ProductImage
+              key={activeImageUrl || 'none'}
+              id={product.id}
+              name={product.name}
+              imageUrl={activeImageUrl}
+              fullWidth
+              height={280}
+              fit="cover"
+              rounded={24}
+            />
+
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous photo"
+                  onClick={() =>
+                    setActiveImage((safeIndex - 1 + images.length) % images.length)
+                  }
+                  style={{
+                    position: 'absolute',
+                    left: 8,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    width: 34,
+                    height: 34,
+                    borderRadius: 999,
+                    border: 'none',
+                    background: SURFACE,
+                    color: INK,
+                    fontSize: 18,
+                    fontWeight: 700,
+                    lineHeight: 1,
+                    cursor: 'pointer',
+                    boxShadow: SHADOW,
+                  }}
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next photo"
+                  onClick={() => setActiveImage((safeIndex + 1) % images.length)}
+                  style={{
+                    position: 'absolute',
+                    right: 8,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    width: 34,
+                    height: 34,
+                    borderRadius: 999,
+                    border: 'none',
+                    background: SURFACE,
+                    color: INK,
+                    fontSize: 18,
+                    fontWeight: 700,
+                    lineHeight: 1,
+                    cursor: 'pointer',
+                    boxShadow: SHADOW,
+                  }}
+                >
+                  ›
+                </button>
+              </>
+            )}
+          </div>
+
+          {images.length > 1 && (
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                maxWidth: 340,
+              }}
+            >
+              {images.map((url, idx) => (
+                <button
+                  key={`${url}-${idx}`}
+                  type="button"
+                  aria-label={`Show photo ${idx + 1} of ${images.length}`}
+                  aria-pressed={idx === safeIndex}
+                  onClick={() => setActiveImage(idx)}
+                  style={{
+                    width: 48,
+                    height: 48,
+                    padding: 0,
+                    borderRadius: 12,
+                    overflow: 'hidden',
+                    cursor: 'pointer',
+                    background: '#f3efe4',
+                    border: `2px solid ${idx === safeIndex ? AMBER : 'transparent'}`,
+                  }}
+                >
+                  <img
+                    src={url}
+                    alt=""
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      display: 'block',
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

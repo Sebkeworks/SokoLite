@@ -54,7 +54,20 @@ export interface Product {
   in_stock: boolean;
   stock_qty?: number | null;
   image_url: string | null;
+  image_urls?: string[] | null;
   shop_id: string | null;
+}
+
+export function getProductImages(
+  product?: { image_url?: string | null; image_urls?: string[] | null } | null
+): string[] {
+  const list: string[] = [];
+  const raw = [product?.image_url || '', ...(product?.image_urls || [])];
+  for (const value of raw) {
+    const url = (value || '').trim();
+    if (url && !list.includes(url)) list.push(url);
+  }
+  return list;
 }
 
 export interface PromoSlide {
