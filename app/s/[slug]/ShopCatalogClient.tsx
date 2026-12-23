@@ -21,6 +21,7 @@ import {
 import { ProductDetailView } from '../../marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from '../../marketplace/BagCheckoutDrawer';
 import ui from '../../marketplace/ui.module.css';
+import { useBodyScrollLock } from '../../marketplace/useBodyScrollLock';
 
 
 type StorefrontShop = Shop & {
@@ -234,6 +235,7 @@ export default function ShopCatalogClient({
   const [loadingReels, setLoadingReels] = useState(true);
   const [reelsMuted, setReelsMuted] = useState(true);
   const [bottomTabsVisible, setBottomTabsVisible] = useState(false);
+  useBodyScrollLock(activeTab === 'reels');
 
   const reelsFeedRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});

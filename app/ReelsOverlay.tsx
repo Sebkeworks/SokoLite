@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { BlueVerifiedTick } from './marketplace/marketplaceConfig';
 import ui from './marketplace/ui.module.css';
+import { useBodyScrollLock } from './marketplace/useBodyScrollLock';
 
 
 interface MarketplaceReel {
@@ -189,6 +190,7 @@ export function MarketplaceReelsOverlay({
   const [reels, setReels] = useState<MarketplaceReel[]>([]);
   const [loading, setLoading] = useState(true);
   const [muted, setMuted] = useState(true);
+  useBodyScrollLock(true);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
 
