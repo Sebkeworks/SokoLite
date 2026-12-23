@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { BlueVerifiedTick } from './marketplace/marketplaceConfig';
 import ui from './marketplace/ui.module.css';
 import { useBodyScrollLock } from './marketplace/useBodyScrollLock';
+import { useReelPosters } from './marketplace/useReelPosters';
 
 
 interface MarketplaceReel {
@@ -191,6 +192,7 @@ export function MarketplaceReelsOverlay({
   const [loading, setLoading] = useState(true);
   const [muted, setMuted] = useState(true);
   useBodyScrollLock(true);
+  const { posters, capturePoster } = useReelPosters();
   const feedRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
 
@@ -272,15 +274,10 @@ export function MarketplaceReelsOverlay({
           if (!id) return;
           const vid = videoRefs.current[id];
           if (!vid) return;
-          const backdrop = entry.target.querySelector<HTMLVideoElement>(
-            'video[data-reel-backdrop]'
-          );
           if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
             void vid.play().catch(() => {});
-            void backdrop?.play().catch(() => {});
           } else {
             vid.pause();
-            backdrop?.pause();
           }
         });
       },
@@ -320,16 +317,14 @@ export function MarketplaceReelsOverlay({
                 data-reel-id={reel.id}
                 className={ui.reelSlide}
               >
-                <video
+                <div
                   className={ui.reelBackdrop}
-                  data-reel-backdrop
-                  src={reel.video_url}
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
+                  style={{
+                    backgroundImage: posters[reel.id]
+                      ? `url(${posters[reel.id]})`
+                      : undefined,
+                  }}
                   aria-hidden="true"
-                  tabIndex={-1}
                 />
 
                 <video
@@ -337,11 +332,14 @@ export function MarketplaceReelsOverlay({
                     videoRefs.current[reel.id] = el;
                   }}
                   className={ui.reelVideo}
+                  crossOrigin="anonymous"
                   src={reel.video_url}
                   loop
                   muted={muted}
                   playsInline
                   preload="metadata"
+                  onLoadedData={(e) => capturePoster(reel.id, e.currentTarget)}
+                  onPlaying={(e) => capturePoster(reel.id, e.currentTarget)}
                   onClick={() => setMuted((m) => !m)}
                   onVolumeChange={(e) => {
                     const vid = e.currentTarget;

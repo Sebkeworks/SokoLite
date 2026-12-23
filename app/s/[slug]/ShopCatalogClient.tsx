@@ -22,6 +22,7 @@ import { ProductDetailView } from '../../marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from '../../marketplace/BagCheckoutDrawer';
 import ui from '../../marketplace/ui.module.css';
 import { useBodyScrollLock } from '../../marketplace/useBodyScrollLock';
+import { useReelPosters } from '../../marketplace/useReelPosters';
 
 
 type StorefrontShop = Shop & {
@@ -135,28 +136,30 @@ function FullScreenReelSlide({
   onOpenProduct: (productId: string) => void;
   registerVideoRef: (id: string, el: HTMLVideoElement | null) => void;
 }) {
+  const { posters, capturePoster } = useReelPosters();
+  const poster = posters[reel.id];
+
   return (
     <article data-reel-id={reel.id} className={ui.reelSlide}>
-      <video
+      <div
         className={ui.reelBackdrop}
-        data-reel-backdrop
-        src={reel.video_url}
-        muted
-        loop
-        playsInline
-        preload="metadata"
+        style={{
+          backgroundImage: poster ? `url(${poster})` : undefined,
+        }}
         aria-hidden="true"
-        tabIndex={-1}
       />
 
       <video
         ref={(el) => registerVideoRef(reel.id, el)}
         className={ui.reelVideo}
+        crossOrigin="anonymous"
         src={reel.video_url}
         loop
         muted={muted}
         playsInline
         preload="metadata"
+        onLoadedData={(e) => capturePoster(reel.id, e.currentTarget)}
+        onPlaying={(e) => capturePoster(reel.id, e.currentTarget)}
         onClick={onToggleMute}
         onVolumeChange={(e) => {
           const vid = e.currentTarget;
@@ -399,15 +402,10 @@ export default function ShopCatalogClient({
           const vid = videoRefs.current[reelId];
           if (!vid) return;
 
-          const backdrop = entry.target.querySelector<HTMLVideoElement>(
-            'video[data-reel-backdrop]'
-          );
           if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
             void vid.play().catch(() => {});
-            void backdrop?.play().catch(() => {});
           } else {
             vid.pause();
-            backdrop?.pause();
           }
         });
       },

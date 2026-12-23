@@ -1832,10 +1832,14 @@
   left: -48px;
   width: calc(100% + 96px);
   height: calc(100% + 96px);
-  object-fit: cover;
-  filter: blur(30px) brightness(0.48) saturate(1.25);
+  background-color: #0b1210;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  filter: blur(26px) brightness(0.48) saturate(1.25);
   opacity: 0.85;
   pointer-events: none;
+  transform: scale(1.04);
 }
 
 .reelVideo {
