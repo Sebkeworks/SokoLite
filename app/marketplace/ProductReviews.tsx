@@ -9,6 +9,7 @@ type Review = {
   rating: number;
   comment: string | null;
   created_at: string;
+  buyer_auth_user_id: string | null;
 };
 
 export function ProductReviews({ productId }: { productId: string }) {
@@ -18,11 +19,23 @@ export function ProductReviews({ productId }: { productId: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [signedIn, setSignedIn] = useState(false);
+  const [myReviewId, setMyReviewId] = useState<string | null>(null);
+  const [nextPath, setNextPath] = useState('/');
+
+  const loadMyReview = async (userId: string) => {
+    const { data } = await supabase
+      .from('reviews')
+      .select('id')
+      .eq('product_id', productId)
+      .eq('buyer_auth_user_id', userId)
+      .limit(1);
+    setMyReviewId(data && data.length > 0 ? (data[0].id as string) : null);
+  };
 
   const loadReviews = async () => {
     const { data } = await supabase
       .from('reviews')
-      .select('id, rating, comment, created_at')
+      .select('id, rating, comment, created_at, buyer_auth_user_id')
       .eq('product_id', productId)
       .order('created_at', { ascending: false })
       .limit(20);
@@ -30,9 +43,13 @@ export function ProductReviews({ productId }: { productId: string }) {
   };
 
   useEffect(() => {
+    setNextPath(window.location.pathname + window.location.search);
     loadReviews();
     supabase.auth.getSession().then(({ data }) => {
-      setSignedIn(Boolean(data.session?.user));
+      const user = data.session?.user;
+      setSignedIn(Boolean(user));
+      if (user) void loadMyReview(user.id);
+      else setMyReviewId(null);
     });
   }, [productId]);
 
@@ -40,6 +57,8 @@ export function ProductReviews({ productId }: { productId: string }) {
     reviews.length > 0
       ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
       : 0;
+
+  const alreadyReviewed = Boolean(myReviewId);
 
   const submit = async () => {
     setSubmitting(true);
@@ -53,6 +72,11 @@ export function ProductReviews({ productId }: { productId: string }) {
         setSubmitting(false);
         return;
       }
+      if (alreadyReviewed) {
+        setError('You already reviewed this product.');
+        setSubmitting(false);
+        return;
+      }
       const { error: insertError } = await supabase.from('reviews').insert({
         product_id: productId,
         buyer_auth_user_id: user.id,
@@ -60,13 +84,19 @@ export function ProductReviews({ productId }: { productId: string }) {
         comment: comment.trim() || null,
       });
       if (insertError) {
-        setError(insertError.message);
+        setError(
+          insertError.code === '23505'
+            ? 'You already reviewed this product.'
+            : insertError.message
+        );
+        await loadMyReview(user.id);
         setSubmitting(false);
         return;
       }
       setComment('');
       setRating(5);
       await loadReviews();
+      await loadMyReview(user.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save review.');
     } finally {
@@ -131,7 +161,32 @@ export function ProductReviews({ productId }: { productId: string }) {
         }}
       >
         <span style={{ fontSize: 13, fontWeight: 700, color: INK }}>Leave a review</span>
-        {signedIn ? (
+        {!signedIn ? (
+          <>
+            <p style={{ fontSize: 13, color: INK_MUTED, margin: 0 }}>
+              Sign in to leave a review.
+            </p>
+            <a
+              href={`/buyer/login?next=${encodeURIComponent(nextPath)}`}
+              style={{
+                justifySelf: 'start',
+                background: SIGNAL,
+                color: SURFACE,
+                textDecoration: 'none',
+                borderRadius: 999,
+                padding: '10px 20px',
+                fontSize: 13,
+                fontWeight: 700,
+              }}
+            >
+              Sign in
+            </a>
+          </>
+        ) : alreadyReviewed ? (
+          <p style={{ fontSize: 13, color: INK_MUTED, margin: 0 }}>
+            You already reviewed this product. Thank you.
+          </p>
+        ) : (
           <>
             <div style={{ display: 'flex', gap: 6 }}>
               {[1, 2, 3, 4, 5].map((n) => (
@@ -189,10 +244,6 @@ export function ProductReviews({ productId }: { productId: string }) {
               {submitting ? 'Saving...' : 'Submit review'}
             </button>
           </>
-        ) : (
-          <p style={{ fontSize: 13, color: INK_MUTED, margin: 0 }}>
-            Sign in to leave a review.
-          </p>
         )}
       </div>
     </div>

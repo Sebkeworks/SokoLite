@@ -273,7 +273,9 @@ export default function BuyerLoginPage() {
         }
       }
 
-      window.location.href = '/';
+      const nextParam = new URLSearchParams(window.location.search).get('next') || '';
+      const safeNext = /^\/(?!\/)/.test(nextParam) ? nextParam : '/';
+      window.location.href = safeNext;
     } catch {
       setError('Could not complete sign in. Please try again.');
       setLoading(false);
