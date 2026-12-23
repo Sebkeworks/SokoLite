@@ -2473,6 +2473,11 @@ export default function VendorDashboardPage() {
                 ) : (
                   products.map((product) => {
                     const isAvailable = Boolean(product.in_stock);
+                    const images = getProductImages(product);
+                    const isLowStock =
+                      product.stock_qty !== null &&
+                      product.stock_qty !== undefined &&
+                      product.stock_qty <= 5;
 
                     return (
                       <div
@@ -2480,169 +2485,229 @@ export default function VendorDashboardPage() {
                         style={{
                           background: SURFACE,
                           border: `1px solid ${HAIRLINE}`,
-                          borderRadius: 26,
+                          borderRadius: 24,
                           boxShadow: SHADOW,
-                          padding: '16px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
+                          padding: 14,
+                          display: 'grid',
                           gap: 12,
-                          minHeight: 120,
                           minWidth: 0,
-                          opacity: isAvailable ? 1 : 0.65,
+                          opacity: isAvailable ? 1 : 0.68,
                         }}
                       >
                         <div
                           style={{
-                            width: 84,
-                            height: 84,
-                            borderRadius: 20,
-                            background: '#ebe6d8',
-                            overflow: 'hidden',
-                            flexShrink: 0,
                             display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
+                            alignItems: 'flex-start',
+                            gap: 12,
+                            minWidth: 0,
                           }}
                         >
-                          <ProductImage
-                            id={product.id}
-                            name={product.name}
-                            imageUrl={getProductImages(product)[0] || null}
-                            size={84}
-                            fit="cover"
-                            rounded={20}
-                          />
-                        </div>
-
-                        <div style={{ minWidth: 0, flex: 1 }}>
                           <div
                             style={{
-                              fontFamily: HEAD,
-                              fontSize: 16.5,
-                              fontWeight: 800,
-                              color: isAvailable ? INK : INK_MUTED,
-                              lineHeight: 1.25,
-                              overflowWrap: 'anywhere',
+                              position: 'relative',
+                              width: 84,
+                              height: 84,
+                              borderRadius: 18,
+                              background: '#ebe6d8',
+                              overflow: 'hidden',
+                              flexShrink: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
                             }}
                           >
-                            {product.name}
+                            <ProductImage
+                              id={product.id}
+                              name={product.name}
+                              imageUrl={images[0] || null}
+                              size={84}
+                              fit="cover"
+                              rounded={18}
+                            />
+                            {images.length > 1 && (
+                              <span
+                                style={{
+                                  position: 'absolute',
+                                  right: 5,
+                                  bottom: 5,
+                                  background: 'rgba(15,42,34,0.82)',
+                                  color: SURFACE,
+                                  borderRadius: 999,
+                                  padding: '2px 7px',
+                                  fontSize: 10.5,
+                                  fontWeight: 700,
+                                  lineHeight: 1.3,
+                                }}
+                              >
+                                {images.length} photos
+                              </span>
+                            )}
                           </div>
 
-                          <div
-                            style={{
-                              fontSize: 13,
-                              color: INK_MUTED,
-                              marginTop: 5,
-                              lineHeight: 1.35,
-                            }}
-                          >
-                            {product.category || 'General'} ·{' '}
-                            <strong
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
                               style={{
+                                fontFamily: HEAD,
+                                fontSize: 16.5,
+                                fontWeight: 800,
                                 color: isAvailable ? INK : INK_MUTED,
-                                fontWeight: 700,
+                                lineHeight: 1.25,
+                                overflowWrap: 'anywhere',
+                              }}
+                            >
+                              {product.name}
+                            </div>
+
+                            {product.category && (
+                              <div
+                                style={{
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  letterSpacing: '0.06em',
+                                  textTransform: 'uppercase',
+                                  color: INK_MUTED,
+                                  marginTop: 5,
+                                  lineHeight: 1.3,
+                                  overflowWrap: 'anywhere',
+                                }}
+                              >
+                                {product.category}
+                              </div>
+                            )}
+
+                            <div
+                              style={{
+                                fontFamily: HEAD,
+                                fontSize: 17,
+                                fontWeight: 800,
+                                color: isAvailable ? INK : INK_MUTED,
+                                marginTop: 4,
+                                lineHeight: 1.2,
                               }}
                             >
                               KES {Number(product.price_kes).toLocaleString()}
-                            </strong>
-                          </div>
-                          {product.stock_qty !== null && product.stock_qty !== undefined && (
-                            <div style={{ fontSize: 12, marginTop: 4, color: product.stock_qty <= 5 ? '#b91c1c' : INK_MUTED, fontWeight: product.stock_qty <= 5 ? 700 : 400 }}>
-                              Stock: {product.stock_qty}
-                              {product.stock_qty <= 5 ? ' (low)' : ''}
                             </div>
-                          )}
+                          </div>
                         </div>
 
                         <div
                           style={{
                             display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'flex-end',
+                            alignItems: 'center',
                             gap: 10,
-                            flexShrink: 0,
+                            borderTop: `1px solid ${HAIRLINE}`,
+                            paddingTop: 11,
+                            minWidth: 0,
+                            flexWrap: 'wrap',
                           }}
                         >
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={isAvailable}
-                            aria-label={
-                              isAvailable
-                                ? `${product.name} is IN stock. Tap to set OUT of stock.`
-                                : `${product.name} is OUT of stock. Tap to set IN stock.`
-                            }
-                            onClick={() => void handleToggleStock(product)}
-                            style={{
-                              position: 'relative',
-                              width: 72,
-                              height: 34,
-                              borderRadius: 999,
-                              border: 'none',
-                              padding: '0 9px',
-                              background: isAvailable ? SIGNAL : '#dcd6c8',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: isAvailable ? 'flex-start' : 'flex-end',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <span
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isAvailable}
+                              aria-label={
+                                isAvailable
+                                  ? `${product.name} is IN stock. Tap to set OUT of stock.`
+                                  : `${product.name} is OUT of stock. Tap to set IN stock.`
+                              }
+                              onClick={() => void handleToggleStock(product)}
                               style={{
-                                fontSize: 10.5,
-                                fontWeight: 800,
-                                letterSpacing: '0.04em',
-                                color: isAvailable ? SURFACE : INK_MUTED,
-                                userSelect: 'none',
+                                position: 'relative',
+                                width: 60,
+                                height: 32,
+                                borderRadius: 999,
+                                border: 'none',
+                                padding: '0 8px',
+                                background: isAvailable ? SIGNAL : '#dcd6c8',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: isAvailable ? 'flex-start' : 'flex-end',
+                                cursor: 'pointer',
+                                flexShrink: 0,
                               }}
                             >
-                              {isAvailable ? 'IN' : 'OUT'}
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  letterSpacing: '0.04em',
+                                  color: isAvailable ? SURFACE : INK_MUTED,
+                                  userSelect: 'none',
+                                }}
+                              >
+                                {isAvailable ? 'IN' : 'OUT'}
+                              </span>
+
+                              <span
+                                style={{
+                                  position: 'absolute',
+                                  top: 3,
+                                  left: isAvailable ? 31 : 3,
+                                  width: 26,
+                                  height: 26,
+                                  borderRadius: 999,
+                                  background: SURFACE,
+                                  boxShadow: '0 1px 4px rgba(15,27,45,0.25)',
+                                  transition: 'left 0.15s ease',
+                                }}
+                              />
+                            </button>
+
+                            <span style={{ fontSize: 12, color: INK_MUTED, fontWeight: 600 }}>
+                              Stock
                             </span>
-
-                            <span
+                            <input
+                              type="number"
+                              min={0}
+                              inputMode="numeric"
+                              placeholder="∞"
+                              defaultValue={
+                                product.stock_qty === null || product.stock_qty === undefined
+                                  ? ''
+                                  : String(product.stock_qty)
+                              }
+                              onBlur={(e) => void handleUpdateStock(product, e.target.value)}
                               style={{
-                                position: 'absolute',
-                                top: 3,
-                                left: isAvailable ? 41 : 3,
-                                width: 28,
-                                height: 28,
-                                borderRadius: 999,
-                                background: SURFACE,
-                                boxShadow: '0 1px 4px rgba(15,27,45,0.25)',
+                                width: 58,
+                                padding: '7px 6px',
+                                borderRadius: 12,
+                                border: `1px solid ${isLowStock ? '#fca5a5' : HAIRLINE}`,
+                                background: isLowStock ? '#fef2f2' : SURFACE,
+                                color: isLowStock ? '#b91c1c' : INK,
+                                fontWeight: isLowStock ? 700 : 600,
+                                fontSize: 13,
+                                textAlign: 'center',
                               }}
+                              aria-label="Stock quantity (blank for unlimited)"
                             />
-                          </button>
-
-                          <input
-                            type="number"
-                            min={0}
-                            placeholder="Stock"
-                            defaultValue={product.stock_qty === null || product.stock_qty === undefined ? '' : String(product.stock_qty)}
-                            onBlur={(e) => void handleUpdateStock(product, e.target.value)}
-                            style={{
-                              width: 70,
-                              padding: '5px 8px',
-                              borderRadius: 999,
-                              border: `1px solid ${HAIRLINE}`,
-                              fontSize: 12.5,
-                              textAlign: 'center',
-                            }}
-                            aria-label="Stock quantity (blank for unlimited)"
-                          />
+                            {isLowStock && (
+                              <span
+                                style={{
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  color: '#b91c1c',
+                                }}
+                              >
+                                Low
+                              </span>
+                            )}
+                          </div>
 
                           <button
                             type="button"
                             onClick={() => openEditProductForm(product)}
                             style={{
+                              marginLeft: 'auto',
                               background: PAPER,
                               border: `1px solid ${HAIRLINE}`,
                               borderRadius: 999,
-                              padding: '5px 14px',
-                              fontSize: 12.5,
-                              fontWeight: 700,
+                              padding: '8px 18px',
+                              fontSize: 13.5,
+                              fontWeight: 800,
                               color: SIGNAL,
                               cursor: 'pointer',
+                              flexShrink: 0,
                             }}
                           >
                             Edit
