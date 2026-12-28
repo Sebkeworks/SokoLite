@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { orderItemUnitPrice } from '@/lib/orderMath';
 
 export const dynamic = 'force-dynamic';
 
@@ -898,7 +899,7 @@ export async function POST(req: Request) {
               .map(
                 (i: { quantity?: number; name?: string; unit_price_kes?: number }) =>
                   `<li>${i.quantity || 1}x ${i.name || 'Item'} — KES ${(
-                    Number(i.unit_price_kes || 0) * Number(i.quantity || 1)
+                    orderItemUnitPrice(i) * Number(i.quantity || 1)
                   ).toLocaleString()}</li>`
               )
               .join('')

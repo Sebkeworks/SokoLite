@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import { orderItemUnitPrice } from '@/lib/orderMath';
 
 function isAdminAuthorized(req: NextRequest): boolean {
   const expected = process.env.ADMIN_PASSWORD || '';
@@ -106,11 +107,12 @@ export async function POST(req: NextRequest) {
         name?: string;
         quantity?: number;
         qty?: number;
+        unit_price_kes?: number;
         priceKes?: number;
         price_kes?: number;
       }) => {
         const qty = Number(i.quantity ?? i.qty ?? 1);
-        const price = Number(i.priceKes ?? i.price_kes ?? 0);
+        const price = orderItemUnitPrice(i);
         return `• ${qty}× ${i.name || 'Item'} — KES ${(qty * price).toLocaleString()}`;
       }
     );

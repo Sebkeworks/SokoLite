@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { orderItemUnitPrice, orderMoney } from '@/lib/orderMath';
 import { SokoLiteLogo } from '../../../SokoLiteLogo';
 import {
   buildStorefrontAnalysis,
@@ -553,38 +554,14 @@ export default function ShopCounterOrdersPage() {
           <div style={{ display: 'grid', gap: 14 }}>
             {orders.map((order) => {
               const itemsList = Array.isArray(order.items) ? order.items : [];
-              const itemsSubtotal =
-                order.subtotal_kes !== null && order.subtotal_kes !== undefined
-                  ? Number(order.subtotal_kes)
-                  : itemsList.reduce((sum, it) => {
-                      const qty = Number(it.quantity ?? it.qty ?? 1);
-                      const price = Number(it.priceKes ?? it.price_kes ?? 0);
-                      return sum + qty * price;
-                    }, 0);
-
-              const totalCollected =
-                order.total_kes !== null && order.total_kes !== undefined
-                  ? Number(order.total_kes)
-                  : itemsSubtotal + Number(order.delivery_fee_kes || 0);
-
-              const deliveryFee =
-                order.delivery_fee_kes !== null && order.delivery_fee_kes !== undefined
-                  ? Number(order.delivery_fee_kes)
-                  : Math.max(0, totalCollected - itemsSubtotal);
-
-              const paidDirectToShop = order.payment_method === 'shop_own';
-              const platformFee = paidDirectToShop
-                ? 0
-                : order.platform_fee_kes !== null && order.platform_fee_kes !== undefined
-                  ? Number(order.platform_fee_kes)
-                  : Math.round((itemsSubtotal * commissionPct) / 100);
-
-              const netPayout = paidDirectToShop
-                ? totalCollected
-                : order.merchant_payout_kes !== null &&
-                    order.merchant_payout_kes !== undefined
-                  ? Number(order.merchant_payout_kes)
-                  : Math.max(0, totalCollected - platformFee);
+              const {
+                itemsSubtotal,
+                totalCollected,
+                deliveryFee,
+                paidDirectToShop,
+                platformFee,
+                netPayout,
+              } = orderMoney(order, commissionPct);
 
               const currentStatus = order.status || 'paid';
               const nextStep = getNextStepAction(currentStatus);
@@ -725,7 +702,7 @@ export default function ShopCounterOrdersPage() {
                   >
                     {itemsList.map((item, idx) => {
                       const qty = Number(item.quantity ?? item.qty ?? 1);
-                      const unitPrice = Number(item.priceKes ?? item.price_kes ?? 0);
+                      const unitPrice = orderItemUnitPrice(item);
                       return (
                         <div
                           key={idx}

@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { orderItemUnitPrice } from '@/lib/orderMath';
 
 type VerificationStatus = 'pending' | 'verified' | 'rejected' | 'suspended';
 
@@ -46,6 +47,7 @@ interface OrderItem {
   name: string;
   quantity?: number;
   qty?: number;
+  unit_price_kes?: number;
   priceKes?: number;
   price_kes?: number;
 }
@@ -2075,9 +2077,7 @@ export default function AdminDashboardPage() {
                     >
                       {itemsList.map((item, idx) => {
                         const qty = Number(item.quantity ?? item.qty ?? 1);
-                        const unitPrice = Number(
-                          item.priceKes ?? item.price_kes ?? 0
-                        );
+                        const unitPrice = orderItemUnitPrice(item);
                         return (
                           <div
                             key={idx}

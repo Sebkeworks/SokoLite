@@ -1,6 +1,8 @@
 // Storefront analysis for the Analysis tab on the counter-orders page.
 // It builds the health score, improvement tips and performance numbers.
 
+import { orderItemUnitPrice } from '@/lib/orderMath';
+
 const SIGNAL = '#0b7a4b';
 const INK_MUTED = '#55607a';
 const DANGER = '#b91c1c';
@@ -27,6 +29,7 @@ export interface OrderItem {
   name?: string;
   quantity?: number;
   qty?: number;
+  unit_price_kes?: number;
   priceKes?: number;
   price_kes?: number;
 }
@@ -229,7 +232,7 @@ export function buildStorefrontAnalysis({
         const name = String(it.name || 'Item').trim();
         const key = name.toLowerCase();
         const qty = Number(it.quantity ?? it.qty ?? 1);
-        const price = Number(it.priceKes ?? it.price_kes ?? 0);
+        const price = orderItemUnitPrice(it);
         const cur = soldByKey.get(key) || { name, qty: 0, revenue: 0 };
         cur.qty += qty;
         cur.revenue += qty * price;
