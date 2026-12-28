@@ -552,6 +552,12 @@ export default function ShopCounterOrdersPage() {
 
               const currentStatus = order.status || 'paid';
               const nextStep = getNextStepAction(currentStatus);
+              const isDirectPayment = ['shop_own', 'whatsapp'].includes(
+                String(order.payment_method || '').toLowerCase()
+              );
+              const asksToConfirmPayment = nextStep?.nextStatus === 'paid';
+              const awaitPlatformPayment = asksToConfirmPayment && !isDirectPayment;
+              const visibleNextStep = awaitPlatformPayment ? null : nextStep;
               const isBreakdownOpen = Boolean(expandedIds[order.id]);
               const cleanPhone = (order.customer_phone || '').replace(/\D/g, '');
               const waPhone = cleanPhone.startsWith('0')
@@ -615,10 +621,10 @@ export default function ShopCounterOrdersPage() {
 
                   {/* Step-by-Step Fulfillment Button + WhatsApp Action Row */}
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    {nextStep && (
+                    {visibleNextStep && (
                       <button
                         type="button"
-                        onClick={() => void updateOrderStatus(order.id, nextStep.nextStatus)}
+                        onClick={() => void updateOrderStatus(order.id, visibleNextStep.nextStatus)}
                         style={{
                           background: INK,
                           color: SURFACE,
@@ -630,8 +636,25 @@ export default function ShopCounterOrdersPage() {
                           cursor: 'pointer',
                         }}
                       >
-                        {nextStep.label}
+                        {visibleNextStep.label}
                       </button>
+                    )}
+
+                    {awaitPlatformPayment && (
+                      <div
+                        style={{
+                          background: PAPER,
+                          border: `1px solid ${HAIRLINE}`,
+                          borderRadius: 14,
+                          padding: '9px 12px',
+                          fontSize: 12.5,
+                          color: INK_MUTED,
+                          lineHeight: 1.4,
+                          minWidth: 0,
+                        }}
+                      >
+                        SokoLite confirms this payment automatically when the buyer pays.
+                      </div>
                     )}
 
                     {waPhone && (

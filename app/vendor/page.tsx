@@ -4336,9 +4336,8 @@ export default function VendorDashboardPage() {
                       String(order.payment_method || '').toLowerCase()
                     );
                     const asksToConfirmPayment = nextStep?.nextStatus === 'paid';
-                    const canConfirmPayment = asksToConfirmPayment && isDirectPayment;
                     const awaitPlatformPayment = asksToConfirmPayment && !isDirectPayment;
-                    const visibleNextStep = canConfirmPayment ? nextStep : null;
+                    const visibleNextStep = awaitPlatformPayment ? null : nextStep;
                     const isBreakdownOpen = Boolean(expandedOrderIds[order.id]);
                     const cleanPhone = (order.customer_phone || '').replace(/\D/g, '');
                     const waPhone = cleanPhone.startsWith('0')
