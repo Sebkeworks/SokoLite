@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import * as tus from 'tus-js-client';
 import { ProductImage } from '../ProductImage';
@@ -503,6 +503,10 @@ export default function VendorDashboardPage() {
   const [photoStatusMsg, setPhotoStatusMsg] = useState('');
   const [savingItem, setSavingItem] = useState(false);
   const [itemFormError, setItemFormError] = useState('');
+  const [stockEditorProductId, setStockEditorProductId] = useState<string | null>(null);
+  const [stockEditorValue, setStockEditorValue] = useState('');
+  const [stockEditorError, setStockEditorError] = useState('');
+  const [savingStock, setSavingStock] = useState(false);
 
   // Shorts upload state
   const shortFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1000,26 +1004,76 @@ export default function VendorDashboardPage() {
       .eq('shop_id', shop.id);
   }
 
-  async function handleUpdateStock(product: CatalogProduct, value: string) {
-    if (!shop) return;
+  async function handleUpdateStock(
+    product: CatalogProduct,
+    value: string
+  ): Promise<boolean> {
+    if (!shop) return false;
     const trimmed = value.trim();
+    if (trimmed !== '' && !Number.isFinite(Number(trimmed))) return false;
     const nextQty = trimmed === '' ? null : Math.max(0, Math.floor(Number(trimmed)));
-    if (trimmed !== '' && !Number.isFinite(Number(trimmed))) return;
+    const nextInStock = nextQty === 0 ? false : product.in_stock;
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === product.id
-          ? { ...p, stock_qty: nextQty, in_stock: nextQty === 0 ? false : p.in_stock }
-          : p
+        p.id === product.id ? { ...p, stock_qty: nextQty, in_stock: nextInStock } : p
       )
     );
-    await supabase
+    const { error } = await supabase
       .from('products')
       .update({
         stock_qty: nextQty,
-        in_stock: nextQty === 0 ? false : product.in_stock,
+        in_stock: nextInStock,
       })
       .eq('id', product.id)
       .eq('shop_id', shop.id);
+    if (error) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id
+            ? { ...p, stock_qty: product.stock_qty, in_stock: product.in_stock }
+            : p
+        )
+      );
+      return false;
+    }
+    return true;
+  }
+
+  function openStockEditor(product: CatalogProduct) {
+    setIsProductFormOpen(false);
+    setEditingProductId(null);
+    setStockEditorError('');
+    setStockEditorProductId(product.id);
+    setStockEditorValue(
+      product.stock_qty === null || product.stock_qty === undefined
+        ? ''
+        : String(product.stock_qty)
+    );
+  }
+
+  function cancelStockEditor() {
+    setStockEditorProductId(null);
+    setStockEditorValue('');
+    setStockEditorError('');
+  }
+
+  async function saveStockEditor(product: CatalogProduct) {
+    if (savingStock) return;
+    const trimmed = stockEditorValue.trim();
+    if (trimmed !== '' && !Number.isFinite(Number(trimmed))) {
+      setStockEditorError('Enter a number, for example 12.');
+      return;
+    }
+    setSavingStock(true);
+    setStockEditorError('');
+    const ok = await handleUpdateStock(product, stockEditorValue);
+    setSavingStock(false);
+    if (!ok) {
+      setStockEditorError('Could not save stock. Check your connection and try again.');
+      return;
+    }
+    setStockEditorProductId(null);
+    setStockEditorValue('');
   }
 
   async function handleCoverFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1168,6 +1222,9 @@ export default function VendorDashboardPage() {
 
   function openNewProductForm() {
     setEditingProductId(null);
+    setStockEditorProductId(null);
+    setStockEditorValue('');
+    setStockEditorError('');
     setItemName('');
     setItemPrice('');
     setItemCategory('General');
@@ -1180,6 +1237,9 @@ export default function VendorDashboardPage() {
   }
 
   function openEditProductForm(product: CatalogProduct) {
+    setStockEditorProductId(null);
+    setStockEditorValue('');
+    setStockEditorError('');
     setEditingProductId(product.id);
     setItemName(product.name);
     setItemPrice(String(product.price_kes));
@@ -1523,6 +1583,338 @@ export default function VendorDashboardPage() {
     shorts: { label: 'Shorts', count: shorts.length },
     settings: { label: 'Settings' },
   };
+
+  useEffect(() => {
+    if (!isProductFormOpen || !editingProductId) return;
+    const el = document.getElementById('product-edit-form');
+    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [isProductFormOpen, editingProductId]);
+
+  const renderProductForm = () => (
+              <form
+                id={editingProductId ? 'product-edit-form' : 'product-new-form'}
+                onSubmit={handleSaveProduct}
+                style={{
+                  background: SURFACE,
+                  border: `1.5px solid ${SIGNAL}`,
+                  borderRadius: 24,
+                  boxShadow: SHADOW,
+                  padding: 16,
+                  display: 'grid',
+                  gap: 12,
+                  minWidth: 0,
+                  boxSizing: 'border-box',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ fontFamily: HEAD, fontSize: 17, fontWeight: 700, color: INK }}>
+                    {editingProductId
+                      ? 'Edit Product Details'
+                      : `Add New Item to ${cleanShopTitle}`}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsProductFormOpen(false);
+                      setEditingProductId(null);
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: INK_MUTED,
+                      fontSize: 18,
+                      cursor: 'pointer',
+                      padding: 4,
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {itemFormError && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: '#fef2f2',
+                      color: '#b91c1c',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {itemFormError}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    background: PAPER,
+                    border: `1.5px dashed ${itemImageUrls.length ? SIGNAL : '#c8c0ae'}`,
+                    borderRadius: 18,
+                    padding: 12,
+                    display: 'grid',
+                    gap: 10,
+                    minWidth: 0,
+                  }}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => void handleGalleryFileSelected(e)}
+                    style={{ display: 'none' }}
+                  />
+
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>
+                    Product Photos{' '}
+                    <span style={{ fontWeight: 500, color: INK_MUTED }}>
+                      ({itemImageUrls.length}/{MAX_PRODUCT_PHOTOS})
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {itemImageUrls.map((url, idx) => (
+                      <div
+                        key={`${url}-${idx}`}
+                        style={{
+                          position: 'relative',
+                          width: 76,
+                          height: 76,
+                          borderRadius: 16,
+                          overflow: 'hidden',
+                          background: '#e8e2d3',
+                          border: `1px solid ${HAIRLINE}`,
+                        }}
+                      >
+                        <img
+                          src={url}
+                          alt={`Product photo ${idx + 1}`}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        {idx === 0 && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              bottom: 4,
+                              left: 4,
+                              background: INK,
+                              color: SURFACE,
+                              fontSize: 9,
+                              fontWeight: 700,
+                              borderRadius: 999,
+                              padding: '2px 6px',
+                              letterSpacing: '0.04em',
+                            }}
+                          >
+                            COVER
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Remove photo ${idx + 1}`}
+                          onClick={() => {
+                            setItemImageUrls((prev) => prev.filter((_, i) => i !== idx));
+                            setPhotoStatusMsg('');
+                          }}
+                          style={{
+                            position: 'absolute',
+                            top: 4,
+                            right: 4,
+                            width: 22,
+                            height: 22,
+                            borderRadius: 999,
+                            border: 'none',
+                            background: 'rgba(15,27,45,0.82)',
+                            color: '#ffffff',
+                            fontSize: 12,
+                            lineHeight: 1,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+
+                    {itemImageUrls.length < MAX_PRODUCT_PHOTOS && (
+                      <button
+                        type="button"
+                        disabled={uploadingPhoto}
+                        onClick={() => fileInputRef.current?.click()}
+                        style={{
+                          width: 76,
+                          height: 76,
+                          borderRadius: 16,
+                          border: '1.5px dashed #c8c0ae',
+                          background: SURFACE,
+                          color: INK_MUTED,
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: uploadingPhoto ? 'not-allowed' : 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 2,
+                        }}
+                      >
+                        <span style={{ fontSize: 20 }} aria-hidden="true">
+                          📷
+                        </span>
+                        {uploadingPhoto ? 'Uploading...' : 'Add photo'}
+                      </button>
+                    )}
+                  </div>
+
+                  {photoStatusMsg ? (
+                    <div style={{ fontSize: 12, fontWeight: 600, color: SIGNAL }}>
+                      {photoStatusMsg}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 11.5, color: INK_MUTED }}>
+                      Add up to {MAX_PRODUCT_PHOTOS} photos. The first photo is the
+                      cover. Tap ✕ to remove a photo.
+                    </div>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  placeholder="Product name"
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  style={fieldStyle}
+                />
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: 10,
+                    minWidth: 0,
+                  }}
+                >
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    placeholder="Price (KES)"
+                    value={itemPrice}
+                    onChange={(e) => setItemPrice(e.target.value)}
+                    style={fieldStyle}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Category"
+                    value={itemCategory}
+                    onChange={(e) => setItemCategory(e.target.value)}
+                    style={fieldStyle}
+                  />
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Short description / key specs (optional)"
+                  value={itemDesc}
+                  onChange={(e) => setItemDesc(e.target.value)}
+                  style={fieldStyle}
+                />
+
+                {itemImageUrls.length < MAX_PRODUCT_PHOTOS && (
+                  <div style={{ display: 'flex', gap: 8, minWidth: 0 }}>
+                    <input
+                      type="text"
+                      placeholder="Or paste an image URL (https://...)"
+                      value={itemImageUrlInput}
+                      onChange={(e) => setItemImageUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddImageUrl();
+                        }
+                      }}
+                      style={{ ...fieldStyle, flex: 1, minWidth: 0 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddImageUrl}
+                      style={{
+                        background: INK,
+                        color: SURFACE,
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '0 16px',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 10,
+                    justifyContent: 'flex-end',
+                    flexWrap: 'wrap',
+                    marginTop: 2,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsProductFormOpen(false);
+                      setEditingProductId(null);
+                    }}
+                    style={{
+                      background: PAPER,
+                      color: INK,
+                      border: `1px solid ${HAIRLINE}`,
+                      borderRadius: 999,
+                      padding: '10px 18px',
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingItem || uploadingPhoto}
+                    style={{
+                      background: SIGNAL,
+                      color: SURFACE,
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '10px 22px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: savingItem || uploadingPhoto ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {savingItem
+                      ? 'Saving...'
+                      : editingProductId
+                        ? 'Save Changes'
+                        : 'Publish Item'}
+                  </button>
+                </div>
+              </form>
+  );
 
   return (
     <div
@@ -2123,330 +2515,7 @@ export default function VendorDashboardPage() {
               </form>
             )}
 
-            {isProductFormOpen && (
-              <form
-                onSubmit={handleSaveProduct}
-                style={{
-                  background: SURFACE,
-                  border: `1.5px solid ${SIGNAL}`,
-                  borderRadius: 24,
-                  boxShadow: SHADOW,
-                  padding: 16,
-                  display: 'grid',
-                  gap: 12,
-                  minWidth: 0,
-                  boxSizing: 'border-box',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ fontFamily: HEAD, fontSize: 17, fontWeight: 700, color: INK }}>
-                    {editingProductId
-                      ? 'Edit Product Details'
-                      : `Add New Item to ${cleanShopTitle}`}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProductFormOpen(false);
-                      setEditingProductId(null);
-                    }}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: INK_MUTED,
-                      fontSize: 18,
-                      cursor: 'pointer',
-                      padding: 4,
-                    }}
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                {itemFormError && (
-                  <div
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 12,
-                      background: '#fef2f2',
-                      color: '#b91c1c',
-                      fontSize: 13,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {itemFormError}
-                  </div>
-                )}
-
-                <div
-                  style={{
-                    background: PAPER,
-                    border: `1.5px dashed ${itemImageUrls.length ? SIGNAL : '#c8c0ae'}`,
-                    borderRadius: 18,
-                    padding: 12,
-                    display: 'grid',
-                    gap: 10,
-                    minWidth: 0,
-                  }}
-                >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={(e) => void handleGalleryFileSelected(e)}
-                    style={{ display: 'none' }}
-                  />
-
-                  <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>
-                    Product Photos{' '}
-                    <span style={{ fontWeight: 500, color: INK_MUTED }}>
-                      ({itemImageUrls.length}/{MAX_PRODUCT_PHOTOS})
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {itemImageUrls.map((url, idx) => (
-                      <div
-                        key={`${url}-${idx}`}
-                        style={{
-                          position: 'relative',
-                          width: 76,
-                          height: 76,
-                          borderRadius: 16,
-                          overflow: 'hidden',
-                          background: '#e8e2d3',
-                          border: `1px solid ${HAIRLINE}`,
-                        }}
-                      >
-                        <img
-                          src={url}
-                          alt={`Product photo ${idx + 1}`}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                        {idx === 0 && (
-                          <span
-                            style={{
-                              position: 'absolute',
-                              bottom: 4,
-                              left: 4,
-                              background: INK,
-                              color: SURFACE,
-                              fontSize: 9,
-                              fontWeight: 700,
-                              borderRadius: 999,
-                              padding: '2px 6px',
-                              letterSpacing: '0.04em',
-                            }}
-                          >
-                            COVER
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          aria-label={`Remove photo ${idx + 1}`}
-                          onClick={() => {
-                            setItemImageUrls((prev) => prev.filter((_, i) => i !== idx));
-                            setPhotoStatusMsg('');
-                          }}
-                          style={{
-                            position: 'absolute',
-                            top: 4,
-                            right: 4,
-                            width: 22,
-                            height: 22,
-                            borderRadius: 999,
-                            border: 'none',
-                            background: 'rgba(15,27,45,0.82)',
-                            color: '#ffffff',
-                            fontSize: 12,
-                            lineHeight: 1,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-
-                    {itemImageUrls.length < MAX_PRODUCT_PHOTOS && (
-                      <button
-                        type="button"
-                        disabled={uploadingPhoto}
-                        onClick={() => fileInputRef.current?.click()}
-                        style={{
-                          width: 76,
-                          height: 76,
-                          borderRadius: 16,
-                          border: '1.5px dashed #c8c0ae',
-                          background: SURFACE,
-                          color: INK_MUTED,
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          cursor: uploadingPhoto ? 'not-allowed' : 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 2,
-                        }}
-                      >
-                        <span style={{ fontSize: 20 }} aria-hidden="true">
-                          📷
-                        </span>
-                        {uploadingPhoto ? 'Uploading...' : 'Add photo'}
-                      </button>
-                    )}
-                  </div>
-
-                  {photoStatusMsg ? (
-                    <div style={{ fontSize: 12, fontWeight: 600, color: SIGNAL }}>
-                      {photoStatusMsg}
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 11.5, color: INK_MUTED }}>
-                      Add up to {MAX_PRODUCT_PHOTOS} photos. The first photo is the
-                      cover. Tap ✕ to remove a photo.
-                    </div>
-                  )}
-                </div>
-
-                <input
-                  type="text"
-                  required
-                  placeholder="Product name"
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  style={fieldStyle}
-                />
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                    gap: 10,
-                    minWidth: 0,
-                  }}
-                >
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    placeholder="Price (KES)"
-                    value={itemPrice}
-                    onChange={(e) => setItemPrice(e.target.value)}
-                    style={fieldStyle}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Category"
-                    value={itemCategory}
-                    onChange={(e) => setItemCategory(e.target.value)}
-                    style={fieldStyle}
-                  />
-                </div>
-
-                <input
-                  type="text"
-                  placeholder="Short description / key specs (optional)"
-                  value={itemDesc}
-                  onChange={(e) => setItemDesc(e.target.value)}
-                  style={fieldStyle}
-                />
-
-                {itemImageUrls.length < MAX_PRODUCT_PHOTOS && (
-                  <div style={{ display: 'flex', gap: 8, minWidth: 0 }}>
-                    <input
-                      type="text"
-                      placeholder="Or paste an image URL (https://...)"
-                      value={itemImageUrlInput}
-                      onChange={(e) => setItemImageUrlInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddImageUrl();
-                        }
-                      }}
-                      style={{ ...fieldStyle, flex: 1, minWidth: 0 }}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddImageUrl}
-                      style={{
-                        background: INK,
-                        color: SURFACE,
-                        border: 'none',
-                        borderRadius: 999,
-                        padding: '0 16px',
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                      }}
-                    >
-                      Add
-                    </button>
-                  </div>
-                )}
-
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: 10,
-                    justifyContent: 'flex-end',
-                    flexWrap: 'wrap',
-                    marginTop: 2,
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProductFormOpen(false);
-                      setEditingProductId(null);
-                    }}
-                    style={{
-                      background: PAPER,
-                      color: INK,
-                      border: `1px solid ${HAIRLINE}`,
-                      borderRadius: 999,
-                      padding: '10px 18px',
-                      fontSize: 13.5,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingItem || uploadingPhoto}
-                    style={{
-                      background: SIGNAL,
-                      color: SURFACE,
-                      border: 'none',
-                      borderRadius: 999,
-                      padding: '10px 22px',
-                      fontSize: 13.5,
-                      fontWeight: 700,
-                      cursor: savingItem || uploadingPhoto ? 'not-allowed' : 'pointer',
-                    }}
-                  >
-                    {savingItem
-                      ? 'Saving...'
-                      : editingProductId
-                        ? 'Save Changes'
-                        : 'Publish Item'}
-                  </button>
-                </div>
-              </form>
-            )}
+            {isProductFormOpen && !editingProductId && renderProductForm()}
 
             {activeTab === 'catalog' ? (
               <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
@@ -2480,8 +2549,8 @@ export default function VendorDashboardPage() {
                       product.stock_qty <= 5;
 
                     return (
+                      <Fragment key={product.id}>
                       <div
-                        key={product.id}
                         style={{
                           background: SURFACE,
                           border: `1px solid ${HAIRLINE}`,
@@ -2654,44 +2723,46 @@ export default function VendorDashboardPage() {
                               />
                             </button>
 
-                            <span style={{ fontSize: 12, color: INK_MUTED, fontWeight: 600 }}>
-                              Stock
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              inputMode="numeric"
-                              placeholder="∞"
-                              defaultValue={
-                                product.stock_qty === null || product.stock_qty === undefined
-                                  ? ''
-                                  : String(product.stock_qty)
-                              }
-                              onBlur={(e) => void handleUpdateStock(product, e.target.value)}
+                            <button
+                              type="button"
+                              onClick={() => openStockEditor(product)}
+                              aria-label={`Stock quantity for ${product.name}: ${
+                                product.stock_qty === null ||
+                                product.stock_qty === undefined
+                                  ? 'no limit'
+                                  : product.stock_qty
+                              }. Tap to change.`}
                               style={{
-                                width: 58,
-                                padding: '7px 6px',
-                                borderRadius: 12,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                padding: '7px 12px',
+                                borderRadius: 999,
                                 border: `1px solid ${isLowStock ? '#fca5a5' : HAIRLINE}`,
-                                background: isLowStock ? '#fef2f2' : SURFACE,
+                                background: isLowStock ? '#fef2f2' : PAPER,
                                 color: isLowStock ? '#b91c1c' : INK,
-                                fontWeight: isLowStock ? 700 : 600,
-                                fontSize: 13,
-                                textAlign: 'center',
+                                fontSize: 12.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                                lineHeight: 1.2,
                               }}
-                              aria-label="Stock quantity (blank for unlimited)"
-                            />
-                            {isLowStock && (
+                            >
                               <span
                                 style={{
-                                  fontSize: 11.5,
-                                  fontWeight: 700,
-                                  color: '#b91c1c',
+                                  color: isLowStock ? '#b91c1c' : INK_MUTED,
+                                  fontWeight: 600,
                                 }}
                               >
-                                Low
+                                Stock
                               </span>
-                            )}
+                              <strong style={{ fontSize: 14, fontWeight: 800 }}>
+                                {product.stock_qty === null || product.stock_qty === undefined
+                                  ? '∞'
+                                  : product.stock_qty}
+                              </strong>
+                              {isLowStock && <span style={{ fontSize: 11 }}>Low</span>}
+                            </button>
                           </div>
 
                           <button
@@ -2713,7 +2784,122 @@ export default function VendorDashboardPage() {
                             Edit
                           </button>
                         </div>
+
+                        {stockEditorProductId === product.id && (
+                          <div
+                            style={{
+                              borderTop: `1px solid ${HAIRLINE}`,
+                              paddingTop: 11,
+                              display: 'grid',
+                              gap: 8,
+                              minWidth: 0,
+                            }}
+                          >
+                            <div style={{ fontSize: 12.5, fontWeight: 700, color: INK }}>
+                              Stock quantity for {product.name}
+                            </div>
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 8,
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                minWidth: 0,
+                              }}
+                            >
+                              <input
+                                type="number"
+                                min={0}
+                                step={1}
+                                inputMode="numeric"
+                                autoFocus
+                                placeholder="No limit"
+                                value={stockEditorValue}
+                                onChange={(e) => {
+                                  setStockEditorValue(e.target.value);
+                                  setStockEditorError('');
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void saveStockEditor(product);
+                                  } else if (e.key === 'Escape') {
+                                    cancelStockEditor();
+                                  }
+                                }}
+                                style={{
+                                  flex: '1 1 90px',
+                                  width: 110,
+                                  minWidth: 90,
+                                  padding: '10px 12px',
+                                  borderRadius: 14,
+                                  border: `1.5px solid ${
+                                    stockEditorError ? '#fca5a5' : SIGNAL
+                                  }`,
+                                  background: SURFACE,
+                                  color: INK,
+                                  fontSize: 15,
+                                  fontWeight: 700,
+                                  boxSizing: 'border-box',
+                                }}
+                                aria-label={`Stock quantity for ${product.name}. Leave blank for no limit.`}
+                              />
+                              <button
+                                type="button"
+                                disabled={savingStock}
+                                onClick={() => void saveStockEditor(product)}
+                                style={{
+                                  background: SIGNAL,
+                                  color: SURFACE,
+                                  border: 'none',
+                                  borderRadius: 999,
+                                  padding: '10px 18px',
+                                  fontSize: 13.5,
+                                  fontWeight: 800,
+                                  cursor: savingStock ? 'not-allowed' : 'pointer',
+                                  opacity: savingStock ? 0.7 : 1,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {savingStock ? 'Saving...' : 'Save stock'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelStockEditor}
+                                style={{
+                                  background: PAPER,
+                                  color: INK,
+                                  border: `1px solid ${HAIRLINE}`,
+                                  borderRadius: 999,
+                                  padding: '10px 16px',
+                                  fontSize: 13.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 12,
+                                color: stockEditorError ? '#b91c1c' : INK_MUTED,
+                                fontWeight: stockEditorError ? 700 : 500,
+                                lineHeight: 1.4,
+                              }}
+                            >
+                              {stockEditorError ||
+                                'Enter how many you have. Leave blank for no limit. 0 marks the item OUT of stock.'}
+                            </div>
+                          </div>
+                        )}
                       </div>
+
+                      {isProductFormOpen &&
+                        editingProductId === product.id &&
+                        renderProductForm()}
+                      </Fragment>
                     );
                   })
                 )}
