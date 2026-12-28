@@ -72,7 +72,6 @@ export function getProductImages(
 
 export interface PromoSlide {
   id: string;
-  eyebrow: string;
   headline: string;
   ctaLabel: string;
   accentBg: string;
@@ -145,42 +144,36 @@ export const DELIVERY_ZONES: DeliveryZone[] = [
 export function buildPromoSlides(products: Product[]): PromoSlide[] {
   const templates: Array<{
     match: RegExp;
-    eyebrow: string;
     headline: string;
     ctaLabel: string;
     accentBg: string;
   }> = [
     {
       match: /avs30|voltage guard|surge/i,
-      eyebrow: 'POWER PROTECTION',
       headline: "Brownouts won't touch your fridge.",
       ctaLabel: 'Shop voltage guards',
       accentBg: '#0f1b2d',
     },
     {
       match: /esp32|esp8266|arduino|microcontroller|wifi/i,
-      eyebrow: 'IOT & EMBEDDED',
       headline: 'Wi-Fi & Bluetooth power for your next smart build.',
       ctaLabel: 'View ESP32 boards',
       accentBg: '#132a24',
     },
     {
       match: /dht22|dht11|sensor|temp|humidity/i,
-      eyebrow: 'PRECISION SENSING',
       headline: 'Accurate climate readings for greenhouses & labs.',
       ctaLabel: 'Explore sensors',
       accentBg: '#1e1b38',
     },
     {
       match: /mppt|solar|charge controller/i,
-      eyebrow: 'SOLAR HARVEST',
-      headline: 'Squeeze 30% more power out of every solar panel.',
+      headline: 'Solar charge controllers for home and farm setups.',
       ctaLabel: 'Shop MPPT controllers',
       accentBg: '#102a36',
     },
     {
       match: /inverter|battery|lithium|backup/i,
-      eyebrow: 'BACKUP POWER',
       headline: 'Keep lights, routers & POS running through blackouts.',
       ctaLabel: 'Shop backup gear',
       accentBg: '#231f20',
@@ -202,7 +195,6 @@ export function buildPromoSlides(products: Product[]): PromoSlide[] {
       usedIds.add(matched.id);
       slides.push({
         id: `promo-${matched.id}`,
-        eyebrow: tpl.eyebrow,
         headline: tpl.headline,
         ctaLabel: tpl.ctaLabel,
         accentBg: tpl.accentBg,
@@ -218,7 +210,6 @@ export function buildPromoSlides(products: Product[]): PromoSlide[] {
     usedIds.add(p.id);
     slides.push({
       id: `promo-${p.id}`,
-      eyebrow: (p.category || 'FEATURED GEAR').toUpperCase(),
       headline: p.short_description
         ? p.short_description.replace(/\.$/, '') + '.'
         : `Upgrade your setup with ${p.name}.`,
@@ -231,7 +222,6 @@ export function buildPromoSlides(products: Product[]): PromoSlide[] {
   if (slides.length === 0) {
     slides.push({
       id: 'promo-default',
-      eyebrow: 'POWER PROTECTION',
       headline: "Brownouts won't touch your fridge.",
       ctaLabel: 'Shop voltage guards',
       accentBg: '#0f1b2d',

@@ -88,7 +88,6 @@ export function PromoCarousel({
             }}
           >
             <div className={ui.promoCopy}>
-              <div className={ui.promoEyebrow}>{slide.eyebrow}</div>
               <h2 className={ui.promoHeadline}>{slide.headline}</h2>
               <button
                 type="button"
@@ -105,7 +104,7 @@ export function PromoCarousel({
               role="button"
               tabIndex={0}
               aria-label={
-                slide.product ? `View ${slide.product.name}` : slide.eyebrow
+                slide.product ? `View ${slide.product.name}` : slide.headline
               }
               onKeyDown={(e) => {
                 if ((e.key === 'Enter' || e.key === ' ') && slide.product) {
@@ -116,7 +115,7 @@ export function PromoCarousel({
             >
               <ProductImage
                 id={slide.product?.id || slide.id}
-                name={slide.product?.name || slide.eyebrow}
+                name={slide.product?.name || slide.headline}
                 imageUrl={getProductImages(slide.product)[0] || null}
                 fullWidth
                 height={176}

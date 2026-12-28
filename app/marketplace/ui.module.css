@@ -579,28 +579,13 @@
   flex: 1;
 }
 
-.promoEyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
 .promoHeadline {
   font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: clamp(1.7rem, 3vw, 2.55rem);
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.025em;
-  margin: 13px 0 18px;
+  margin: 0 0 18px;
   color: #fff;
   max-width: 14ch;
 }
@@ -2448,7 +2433,7 @@
 
   .promoHeadline {
     font-size: 1.55rem;
-    margin: 11px 0 15px;
+    margin: 0 0 15px;
   }
 
   .promoImage {

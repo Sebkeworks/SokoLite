@@ -26,9 +26,10 @@ import {
   TrackedOrder,
   WHATSAPP_NUMBER,
   WhatsAppIcon,
+  buildPromoSlides,
   getProductImages,
 } from './marketplace/marketplaceConfig';
-import { ShopsDirectoryView } from './marketplace/PromoAndShops';
+import { PromoCarousel, ShopsDirectoryView } from './marketplace/PromoAndShops';
 import { ProductDetailView } from './marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from './marketplace/BagCheckoutDrawer';
 import ui from './marketplace/ui.module.css';
@@ -295,6 +296,13 @@ export default function MarketplaceClient({
   const featuredProductShop = featuredProduct?.shop_id
     ? shopMap.get(featuredProduct.shop_id) || null
     : null;
+  const promoSlides = useMemo(
+    () =>
+      buildPromoSlides(products).filter(
+        (slide) => !featuredProduct || slide.product?.id !== featuredProduct.id
+      ),
+    [products, featuredProduct]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -2281,6 +2289,13 @@ export default function MarketplaceClient({
                   </button>
                 )}
               </section>
+            )}
+
+            {!activeShopFilter && !searchQuery.trim() && promoSlides.length > 0 && (
+              <PromoCarousel
+                slides={promoSlides}
+                onSelectProduct={(id) => setActiveProductId(id)}
+              />
             )}
 
             <div id="products" className={ui.browseBar}>
