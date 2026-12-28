@@ -1,9 +1,9 @@
 /* Manrope is loaded from app/layout.tsx. */
 
 .marketPage,
-.storefrontPage,
-.promoRoot,
-.directory {
+  .storefrontPage,
+  .promoRoot,
+  .directory {
   --ink: #0f2a22;
   --ink-soft: #30473f;
   --muted: #5b6b64;
@@ -18,7 +18,7 @@
 }
 
 .marketPage,
-.storefrontPage {
+  .storefrontPage {
   padding: 14px 14px 96px;
   min-height: 100vh;
   width: 100%;
@@ -189,22 +189,6 @@
   background: #e8f5ee;
   color: var(--signal);
   border-color: rgba(15, 122, 83, 0.3);
-}
-
-.bagBtn {
-  width: 38px;
-  padding: 0;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.bagBtnFilled {
-  width: auto;
-  padding: 0 11px;
-  background: var(--ink);
-  color: #fff;
-  border-color: var(--ink);
 }
 
 .accountBtnActive {
@@ -410,65 +394,26 @@
 
 /* ---- Hero ---- */
 .hero {
-  display: grid;
-  gap: 22px;
-  align-items: center;
-  padding: 24px 18px 18px;
-  border-radius: 28px;
-  background: linear-gradient(140deg, #0f2a22 0%, #0d3b2b 62%, #0b4632 100%);
+  display: block;
+  padding: 0;
+  border-radius: 30px;
+  background: linear-gradient(160deg, #12392e 0%, #0b2b22 100%);
   color: #fffdf9;
   box-shadow: 0 24px 56px rgba(15, 42, 34, 0.22);
   min-width: 0;
+  overflow: hidden;
 }
 
-.heroCopy {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-  min-width: 0;
-}
-
-.heroTitle {
-  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: clamp(2.3rem, 5.6vw, 4.1rem);
-  line-height: 1;
-  letter-spacing: -0.035em;
-  font-weight: 800;
-  margin: 0;
-  color: #fffdf9;
-  max-width: 15ch;
-}
-
-.heroText {
-  margin: 0;
-  max-width: 38ch;
-  color: rgba(255, 253, 249, 0.82);
-  font-size: 15px;
-  line-height: 1.55;
-}
-
-.ctaPrimary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--amber);
-  color: #16231e;
-  border: none;
-  border-radius: 999px;
-  padding: 14px 22px;
-  font-family: inherit;
-  font-size: 14.5px;
-  font-weight: 800;
-  cursor: pointer;
-  text-decoration: none;
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.22);
-  transition: transform 160ms ease, background 160ms ease;
-}
-
-.ctaPrimary:hover {
-  background: #ffc957;
-  transform: translateY(-2px);
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .heroPromo {
@@ -476,9 +421,14 @@
 }
 
 .heroPromo .promoRoot {
-  border-radius: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 30px;
+  border: none;
   box-shadow: none;
+  background: transparent;
+}
+
+.heroPromo .promoRoot::after {
+  display: none;
 }
 
 /* ---- Promo carousel ---- */
@@ -510,55 +460,78 @@
 }
 
 .promoSlide {
-  min-width: 100%;
+  flex: 0 0 100%;
+  width: 100%;
+  max-width: 100%;
   box-sizing: border-box;
   color: #fff;
-  padding: 26px 22px 34px;
-  min-height: 322px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  padding: 20px 16px 36px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  gap: 12px;
+  align-items: stretch;
 }
 
 .promoCopy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   min-width: 0;
-  flex: 1;
+}
+
+.promoEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 253, 249, 0.7);
+  line-height: 1.2;
 }
 
 .promoHeadline {
   font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: clamp(1.7rem, 3vw, 2.55rem);
+  font-size: clamp(1.55rem, 6.8vw, 1.9rem);
   font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -0.025em;
-  margin: 0 0 10px;
-  color: #fff;
-  max-width: 14ch;
-}
-
-.promoMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin: 0 0 14px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: #fffdf9;
   min-width: 0;
 }
 
-.promoProductName {
+.promoText {
+  margin: 0;
   font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.45;
   color: rgba(255, 253, 249, 0.82);
-  overflow-wrap: anywhere;
 }
 
-.promoProductPrice {
-  font-size: 14.5px;
-  font-weight: 800;
-  color: #fff;
-  white-space: nowrap;
+.promoOffer {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #fffdf9;
+}
+
+.promoImage {
+  width: 100%;
+  height: 236px;
+  align-self: center;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #dfe6e2;
+  cursor: pointer;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+}
+
+.promoImageStatic {
+  cursor: default;
+}
+
+.promoImageStatic > img {
+  object-fit: cover;
 }
 
 .promoBtn {
@@ -566,10 +539,12 @@
   color: #16231e;
   border: none;
   border-radius: 999px;
-  padding: 11px 17px;
+  padding: 11px 16px;
+  margin-top: 2px;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 800;
+  white-space: nowrap;
   cursor: pointer;
   box-shadow: 0 10px 22px rgba(0, 0, 0, 0.18);
   transition: transform 160ms ease, background 160ms ease;
@@ -580,23 +555,10 @@
   transform: translateY(-2px);
 }
 
-.promoImage {
-  width: 146px;
-  height: 164px;
-  border-radius: 22px;
-  overflow: hidden;
-  background: #f4f0e6;
-  flex-shrink: 0;
-  cursor: pointer;
-  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.24);
-  border: 4px solid rgba(255, 255, 255, 0.2);
-  transform: rotate(1.5deg);
-}
-
 .promoDots {
   position: absolute;
   bottom: 14px;
-  left: 22px;
+  left: 20px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -604,44 +566,549 @@
 }
 
 .promoDot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
-  border: none;
+  border: 1.5px solid rgba(255, 253, 249, 0.75);
   padding: 0;
-  background: rgba(255, 255, 255, 0.42);
+  background: transparent;
   cursor: pointer;
-  transition: width 200ms ease, background 200ms ease;
+  transition: background 200ms ease, border-color 200ms ease;
 }
 
 .promoDotActive {
-  width: 22px;
-  background: var(--amber);
+  background: #fffdf9;
+  border-color: #fffdf9;
 }
 
-/* ---- Filters / browse bar ---- */
-.browseBar {
-  display: grid;
-  gap: 10px;
-  background: rgba(255, 253, 249, 0.78);
-  border: 1px solid rgba(227, 220, 207, 0.86);
-  border-radius: 22px;
-  padding: 10px;
-  box-shadow: 0 6px 20px rgba(15, 42, 34, 0.04);
+/* ---- Location chip and nearby shops ---- */
+.locWrap {
+  position: relative;
   min-width: 0;
 }
 
-.chipRow {
+.locChip {
   display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 12px 14px;
+  background: #fffdf9;
+  border: 1px solid rgba(227, 220, 207, 0.95);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(15, 42, 34, 0.04), 0 8px 22px rgba(15, 42, 34, 0.05);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.locChip:hover {
+  border-color: rgba(15, 122, 83, 0.35);
+}
+
+.locPin {
+  color: var(--signal);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.locChipText {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 13px;
+  line-height: 1.35;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.locChipText strong {
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.locSep {
+  color: var(--muted);
+}
+
+.locCount {
+  color: var(--signal);
+  font-weight: 700;
+}
+
+.locChevron {
+  color: var(--ink-soft);
+  font-size: 12px;
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+
+.locChevronOpen {
+  transform: rotate(180deg);
+}
+
+.locPanel {
+  margin-top: 8px;
+  background: #fffdf9;
+  border: 1px solid rgba(227, 220, 207, 0.95);
+  border-radius: 20px;
+  box-shadow: 0 18px 44px rgba(15, 42, 34, 0.12);
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.locPanelHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.locPanelTitle {
+  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.locPanelSub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.locGeoBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 122, 83, 0.3);
+  background: #eef8f3;
+  color: var(--signal);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.locGeoBtn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.locError {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.locShopList {
+  display: grid;
+  gap: 8px;
+}
+
+.locShop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+
+.locShopActive {
+  border-color: rgba(15, 122, 83, 0.45);
+  background: #eef8f3;
+}
+
+.locShopAvatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: #fffdf9;
+  font-size: 15px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.locShopInfo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.locShopName {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.locShopMeta {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.locShopGo {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--signal);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.locEmpty {
+  background: var(--paper);
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.locSubhead {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.locAreas {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.locAreaChip {
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fffdf9;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.locAreaChipActive {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fffdf9;
+}
+
+.locShowAll {
+  justify-self: start;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: none;
+  background: var(--amber);
+  color: #16231e;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ---- Categories ---- */
+.catSection {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.catTitle {
+  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+  margin: 0;
+  padding: 0 2px;
+}
+
+.catChips {
+  display: flex;
+  gap: 8px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 2px 2px 4px;
   scrollbar-width: none;
   min-width: 0;
 }
 
-.chipRow::-webkit-scrollbar {
+.catChips::-webkit-scrollbar {
   display: none;
+}
+
+.catChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 220, 207, 0.95);
+  background: #fffdf9;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 42, 34, 0.04);
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.catChip:hover {
+  border-color: rgba(15, 122, 83, 0.35);
+}
+
+.catChipActive {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fffdf9;
+}
+
+.catChipIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--signal);
+  line-height: 0;
+}
+
+.catChipIcon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.catChipActive .catChipIcon {
+  color: var(--amber);
+}
+
+/* ---- Deals nearby ---- */
+.dealsSection {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dealsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+  min-width: 0;
+}
+
+.dealsTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+  margin: 0;
+  min-width: 0;
+}
+
+.dealsBolt {
+  color: var(--amber);
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.dealsBadge {
+  background: #e8543f;
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dealsRail {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.dealsRail::-webkit-scrollbar {
+  display: none;
+}
+
+.dealCard {
+  flex: 0 0 auto;
+  width: 152px;
+  background: #fffdf9;
+  border: 1px solid rgba(227, 220, 207, 0.7);
+  border-radius: 20px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(15, 42, 34, 0.05), 0 12px 26px rgba(15, 42, 34, 0.06);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+  min-width: 0;
+}
+
+.dealCard:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px rgba(15, 42, 34, 0.12);
+}
+
+.dealMedia {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #e9f0ec;
+  flex-shrink: 0;
+}
+
+.dealMedia > img,
+  .dealMedia > div:not([class]) {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.dealTag {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  background: #e8543f;
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  max-width: calc(100% - 14px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.16);
+  z-index: 2;
+}
+
+.dealBody {
+  display: grid;
+  gap: 4px;
+  padding: 0 2px 2px;
+  min-width: 0;
+}
+
+.dealName {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.6em;
+}
+
+.dealPriceRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.dealPrice {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.dealPriceOffer {
+  color: #d6482f;
+}
+
+.dealOldPrice {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-decoration: line-through;
+  white-space: nowrap;
+}
+
+.popularHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 0;
+  min-width: 0;
+}
+
+.popularTitle {
+  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--ink);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.popularNote {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .chip {
@@ -700,151 +1167,15 @@
   color: var(--muted);
 }
 
+.resultBar .sortWrap {
+  margin-left: auto;
+}
+
 .resultLink {
   font-size: 12px;
   font-weight: 800;
   color: var(--signal);
   text-decoration: none;
-}
-
-/* ---- Category shelves ---- */
-.shelf {
-  background: var(--surface);
-  border: 1px solid rgba(227, 220, 207, 0.88);
-  border-radius: 28px;
-  padding: 18px 12px 16px;
-  box-shadow: var(--shadow);
-  min-width: 0;
-}
-
-.shelfHead {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 6px 14px;
-}
-
-.shelfTitleWrap {
-  min-width: 0;
-}
-
-.shelfTitle {
-  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 24px;
-  font-weight: 800;
-  color: var(--ink);
-  margin: 0;
-  line-height: 1.08;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.shelfCount {
-  font-size: 11.5px;
-  color: var(--muted);
-  font-weight: 600;
-  margin-top: 4px;
-}
-
-.shelfMore {
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 8px 13px;
-  font-size: 11.5px;
-  font-weight: 800;
-  line-height: 1;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
-}
-
-.shelfMore:hover {
-  background: var(--ink);
-  color: #fff;
-  border-color: var(--ink);
-}
-
-.shelfRail {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding: 2px 4px 6px;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: thin;
-}
-
-.shelfCard {
-  width: 176px;
-  flex-shrink: 0;
-  scroll-snap-align: start;
-  background: var(--paper);
-  border: 1px solid transparent;
-  border-radius: 20px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-}
-
-.shelfCard:hover {
-  transform: translateY(-3px);
-  border-color: rgba(15, 122, 83, 0.25);
-  box-shadow: 0 12px 26px rgba(15, 42, 34, 0.1);
-}
-
-.shelfMedia {
-  position: relative;
-  width: 100%;
-  height: 140px;
-  border-radius: 15px;
-  overflow: hidden;
-  background: #fff;
-}
-
-.shelfBody {
-  display: grid;
-  gap: 5px;
-  padding: 0 2px 2px;
-  min-width: 0;
-}
-
-.shelfName {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink);
-  line-height: 1.3;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  min-height: 2.55em;
-}
-
-.shelfShop {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--signal);
-}
-
-.shelfPrice {
-  font-size: 15.5px;
-  font-weight: 800;
-  color: var(--ink);
-  margin-top: 2px;
-  letter-spacing: -0.02em;
 }
 
 .wishBtn {
@@ -869,19 +1200,6 @@
 
 .wishBtnActive {
   color: #c0392b;
-}
-
-.stockBadgeDark {
-  position: absolute;
-  bottom: 7px;
-  left: 7px;
-  background: rgba(15, 42, 34, 0.84);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 800;
-  padding: 4px 8px;
-  border-radius: 999px;
-  z-index: 2;
 }
 
 /* ---- Product grid cards ---- */
@@ -930,17 +1248,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.productCategory {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .stockPill {
@@ -1382,7 +1689,7 @@
 }
 
 .storeHeroWithCover::before,
-.storeHeroWithCover::after {
+  .storeHeroWithCover::after {
   display: none;
 }
 
@@ -1714,7 +2021,7 @@
   transform: translateY(-1px);
 }
 
-/* ---- Products / Reels tab dock (compact, icon only) ---- */
+/* ---- Bottom tab bar: Home, Explore, Cart, Orders, Profile ---- */
 .tabDock {
   position: fixed;
   bottom: 0;
@@ -1723,44 +2030,43 @@
   z-index: 50;
   display: flex;
   justify-content: center;
-  padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
-  transition: transform 220ms ease, opacity 180ms ease;
 }
 
 .tabDockList {
   pointer-events: auto;
   display: grid;
-  grid-template-columns: repeat(2, auto);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  max-width: 560px;
   gap: 2px;
-  padding: 4px;
-  border-radius: 999px;
-  background: rgba(255, 253, 249, 0.94);
+  padding: 6px;
+  border-radius: 26px;
+  background: rgba(255, 253, 249, 0.97);
   border: 1px solid rgba(15, 42, 34, 0.1);
   box-shadow:
-    0 12px 28px rgba(15, 42, 34, 0.2),
+    0 12px 30px rgba(15, 42, 34, 0.2),
     0 2px 6px rgba(15, 42, 34, 0.08);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
 .tabDockBtn {
-  width: 46px;
-  height: 46px;
-  padding: 0;
+  min-width: 0;
+  padding: 7px 2px 6px;
   border: none;
-  border-radius: 999px;
+  border-radius: 18px;
   background: transparent;
   color: var(--muted);
+  font-family: inherit;
   cursor: pointer;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition:
-    background 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
+  gap: 3px;
+  transition: background 180ms ease, color 180ms ease, transform 120ms ease;
 }
 
 .tabDockBtn svg {
@@ -1769,11 +2075,11 @@
 
 .tabDockBtn:hover {
   color: var(--ink);
-  background: rgba(15, 42, 34, 0.06);
+  background: rgba(15, 42, 34, 0.05);
 }
 
 .tabDockBtn:active {
-  transform: scale(0.94);
+  transform: scale(0.96);
 }
 
 .tabDockBtn:focus-visible {
@@ -1782,10 +2088,46 @@
 }
 
 .tabDockBtnActive,
-.tabDockBtnActive:hover {
-  background: var(--ink);
-  color: #fffdf9;
-  box-shadow: 0 8px 18px rgba(15, 42, 34, 0.26);
+  .tabDockBtnActive:hover {
+  background: #eef8f3;
+  color: var(--ink);
+}
+
+.tabDockBtnActive .tabDockIcon {
+  color: var(--signal);
+}
+
+.tabDockIcon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.tabDockBadge {
+  position: absolute;
+  top: -5px;
+  right: -9px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--signal);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tabDockLabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 /* ---- Full-screen reels viewer ---- */
@@ -2095,23 +2437,16 @@
   white-space: nowrap;
 }
 
-.shelfList {
-  display: grid;
-  gap: 16px;
-}
-
 .priceMuted {
   color: var(--muted);
 }
 
 .promoImage > img,
-.promoImage > div:not([class]),
-.shelfMedia > img,
-.shelfMedia > div:not([class]),
-.productCardMedia > img,
-.productCardMedia > div:not([class]),
-.storeCardMedia > img,
-.storeCardMedia > div:not([class]) {
+  .promoImage > div:not([class]),
+  .productCardMedia > img,
+  .productCardMedia > div:not([class]),
+  .storeCardMedia > img,
+  .storeCardMedia > div:not([class]) {
   width: 100% !important;
   height: 100% !important;
 }
@@ -2126,9 +2461,9 @@
 
 /* ---- Shared focus and responsive ---- */
 .marketPage :focus-visible,
-.storefrontPage :focus-visible,
-.directory :focus-visible,
-.promoRoot :focus-visible {
+  .storefrontPage :focus-visible,
+  .directory :focus-visible,
+  .promoRoot :focus-visible {
   outline: 3px solid rgba(246, 183, 60, 0.95);
   outline-offset: 2px;
 }
@@ -2168,37 +2503,39 @@
     padding: 12px 16px;
   }
 
-  .browseBar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    padding: 11px 12px;
+  .catTitle {
+    font-size: 24px;
+  }
+
+  .dealsTitle {
+    font-size: 24px;
+  }
+
+  .dealCard {
+    width: 180px;
+  }
+
+  .dealMedia {
+    height: 132px;
+  }
+
+  .popularTitle {
+    font-size: 26px;
   }
 
   .sortWrap {
     justify-content: flex-end;
   }
 
-  .shelf {
-    padding: 22px 18px 18px;
-    border-radius: 30px;
-  }
+  
 
-  .shelfHead {
-    padding: 0 6px 16px;
-  }
+  
 
-  .shelfTitle {
-    font-size: 28px;
-  }
+  
 
-  .shelfCard {
-    width: 192px;
-    padding: 10px;
-  }
+  
 
-  .shelfMedia {
-    height: 152px;
-  }
+  
 
   .shopGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2309,25 +2646,42 @@
     display: none;
   }
 
-  .hero {
+  .promoSlide {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    gap: 36px;
-    padding: 40px 36px 36px;
+    gap: 28px;
+    padding: 30px 28px 40px 34px;
   }
 
-  .promoSlide {
-    min-height: 356px;
-    padding: 30px 28px 36px;
+  .promoCopy {
+    gap: 10px;
+  }
+
+  .promoEyebrow {
+    font-size: 12px;
+  }
+
+  .promoHeadline {
+    font-size: clamp(2.2rem, 3.6vw, 3rem);
+  }
+
+  .promoText,
+  .promoOffer {
+    font-size: 14px;
   }
 
   .promoImage {
-    width: 158px;
-    height: 176px;
+    height: 300px;
+    border-radius: 22px;
+  }
+
+  .promoBtn {
+    padding: 13px 20px;
+    font-size: 13.5px;
   }
 
   .promoDots {
-    left: 28px;
     bottom: 16px;
+    left: 34px;
   }
 }
 
@@ -2383,82 +2737,72 @@
   }
 
   .hero {
-    gap: 18px;
-    padding: 22px 16px 16px;
     border-radius: 24px;
   }
 
-  .heroTitle {
-    font-size: clamp(2.1rem, 10.5vw, 2.9rem);
-  }
-
-  .heroText {
-    font-size: 14px;
+  .heroPromo .promoRoot {
+    border-radius: 24px;
   }
 
   .promoSlide {
-    min-height: 244px;
-    padding: 22px 17px 34px;
-    gap: 12px;
+    padding: 18px 12px 32px 16px;
+    gap: 10px;
   }
 
   .promoHeadline {
-    font-size: 1.55rem;
-    margin: 0 0 8px;
+    font-size: clamp(1.5rem, 6.6vw, 1.8rem);
   }
 
-  .promoMeta {
-    margin: 0 0 12px;
-    gap: 2px 8px;
-  }
-
-  .promoProductName {
+  .promoText,
+  .promoOffer {
     font-size: 11.5px;
-  }
-
-  .promoProductPrice {
-    font-size: 13.5px;
+    line-height: 1.4;
   }
 
   .promoImage {
-    width: 104px;
-    height: 126px;
-    border-radius: 17px;
-    border-width: 3px;
+    height: 220px;
+    border-radius: 14px;
+  }
+
+  .promoBtn {
+    padding: 10px 14px;
+    font-size: 11.5px;
   }
 
   .promoDots {
-    left: 18px;
     bottom: 12px;
+    left: 16px;
   }
 
-  .shelf {
-    border-radius: 24px;
-    padding: 16px 8px 14px;
+  .popularTitle,
+  .catTitle,
+  .dealsTitle {
+    font-size: 19px;
   }
 
-  .shelfHead {
-    padding: 0 6px 12px;
+  .popularNote {
+    font-size: 11.5px;
   }
 
-  .shelfTitle {
-    font-size: 21px;
+  .locChip {
+    padding: 11px 12px;
   }
 
-  .shelfCard {
-    width: 154px;
-    border-radius: 18px;
-    padding: 7px;
-  }
-
-  .shelfMedia {
-    height: 124px;
-    border-radius: 13px;
-  }
-
-  .shelfName {
+  .locChipText {
     font-size: 12.5px;
   }
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
 
   .productGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2480,9 +2824,7 @@
     gap: 6px;
   }
 
-  .productCategory {
-    font-size: 9px;
-  }
+  
 
   .stockPill {
     font-size: 8.5px;
@@ -2619,12 +2961,9 @@
 @media (prefers-reduced-motion: reduce) {
   .promoTrack,
   .productCard,
-  .shelfCard,
   .shopCard,
   .storeCard,
   .storeWaBtn,
-  .ctaPrimary,
-  .ctaSecondary,
   .navCta,
   .iconBtn,
   .menuButton,

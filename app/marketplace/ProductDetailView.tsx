@@ -18,6 +18,7 @@ import {
   SURFACE,
   Shop,
   getProductImages,
+  getProductOffer,
   getSpecPills,
 } from './marketplaceConfig';
 
@@ -55,6 +56,7 @@ export function ProductDetailView({
   const safeIndex = images.length ? Math.min(activeImage, images.length - 1) : 0;
   const activeImageUrl = images[safeIndex] || null;
   const specPills = getSpecPills(product);
+  const offer = getProductOffer(product);
   const sellerHasVerifiedTick = Boolean(
     seller?.is_verified &&
       String(seller?.verification_status || '').toLowerCase() === 'verified'
@@ -423,17 +425,63 @@ export function ProductDetailView({
           }}
         >
           <div>
-            <div style={{ fontSize: 12, color: INK_MUTED }}>Price</div>
             <div
               style={{
-                fontFamily: HEAD,
-                fontSize: 20,
-                fontWeight: 700,
-                color: INK,
-                lineHeight: 1.15,
+                fontSize: 12,
+                color: INK_MUTED,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                flexWrap: 'wrap',
               }}
             >
-              KES {Number(product.price_kes).toLocaleString()}
+              Price
+              {offer && (
+                <span
+                  style={{
+                    background: '#e8543f',
+                    color: '#fff',
+                    borderRadius: 999,
+                    padding: '2px 8px',
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                  }}
+                >
+                  Offer · {offer.percentOff}% off
+                </span>
+              )}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div
+                style={{
+                  fontFamily: HEAD,
+                  fontSize: 20,
+                  fontWeight: 700,
+                  color: offer ? '#d6482f' : INK,
+                  lineHeight: 1.15,
+                }}
+              >
+                KES {Number(product.price_kes).toLocaleString()}
+              </div>
+              {offer && (
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: INK_MUTED,
+                    textDecoration: 'line-through',
+                  }}
+                >
+                  KES {offer.comparePrice.toLocaleString()}
+                </span>
+              )}
             </div>
           </div>
 

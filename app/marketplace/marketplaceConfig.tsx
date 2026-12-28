@@ -50,12 +50,36 @@ export interface Product {
   full_details: string | null;
   specs: string[] | Record<string, string> | null;
   price_kes: number;
+  compare_price_kes?: number | null;
   category: string | null;
   in_stock: boolean;
   stock_qty?: number | null;
   image_url: string | null;
   image_urls?: string[] | null;
   shop_id: string | null;
+}
+
+export interface ProductOffer {
+  comparePrice: number;
+  percentOff: number;
+  saveKes: number;
+}
+
+/* Real offer only when the compare-at price is higher than the price. */
+export function getProductOffer(
+  product?: {
+    price_kes?: number | null;
+    compare_price_kes?: number | null;
+  } | null
+): ProductOffer | null {
+  if (!product) return null;
+  const price = Number(product.price_kes);
+  const compare = Number(product.compare_price_kes);
+  if (!Number.isFinite(price) || !Number.isFinite(compare)) return null;
+  if (price <= 0 || compare <= price) return null;
+  const percentOff = Math.round(((compare - price) / compare) * 100);
+  if (percentOff < 1) return null;
+  return { comparePrice: compare, percentOff, saveKes: compare - price };
 }
 
 export function getProductImages(
@@ -73,8 +97,8 @@ export function getProductImages(
 export interface PromoSlide {
   id: string;
   headline: string;
-  ctaLabel: string;
-  accentBg: string;
+  tag?: string;
+  brand?: boolean;
   product: Product | null;
 }
 
@@ -145,43 +169,46 @@ export function buildPromoSlides(products: Product[]): PromoSlide[] {
   const templates: Array<{
     match: RegExp;
     headline: string;
-    ctaLabel: string;
-    accentBg: string;
+    tag: string;
   }> = [
     {
       match: /avs30|voltage guard|surge/i,
       headline: "Brownouts won't touch your fridge.",
-      ctaLabel: 'Shop voltage guards',
-      accentBg: '#0f1b2d',
+      tag: 'Top Protection',
     },
     {
       match: /esp32|esp8266|arduino|microcontroller|wifi/i,
-      headline: 'Wi-Fi & Bluetooth power for your next smart build.',
-      ctaLabel: 'View ESP32 boards',
-      accentBg: '#132a24',
+      headline: 'Power for your next smart build.',
+      tag: 'Smart build',
     },
     {
       match: /dht22|dht11|sensor|temp|humidity/i,
-      headline: 'Accurate climate readings for greenhouses & labs.',
-      ctaLabel: 'Explore sensors',
-      accentBg: '#1e1b38',
+      headline: 'Accurate climate readings.',
+      tag: 'Sensors',
     },
     {
       match: /mppt|solar|charge controller/i,
-      headline: 'Solar charge controllers for home and farm setups.',
-      ctaLabel: 'Shop MPPT controllers',
-      accentBg: '#102a36',
+      headline: 'Solar power for home and farm.',
+      tag: 'Solar',
     },
     {
       match: /inverter|battery|lithium|backup/i,
-      headline: 'Keep lights, routers & POS running through blackouts.',
-      ctaLabel: 'Shop backup gear',
-      accentBg: '#231f20',
+      headline: 'Backup power through blackouts.',
+      tag: 'Backup',
     },
   ];
 
   const usedIds = new Set<string>();
   const slides: PromoSlide[] = [];
+
+  // The brand promo is its own first slide.
+  slides.push({
+    id: 'promo-brand',
+    headline: 'Shop Local. Get It Delivered.',
+    tag: 'SokoLite',
+    brand: true,
+    product: null,
+  });
 
   for (const tpl of templates) {
     const matched = products.find(
@@ -196,25 +223,23 @@ export function buildPromoSlides(products: Product[]): PromoSlide[] {
       slides.push({
         id: `promo-${matched.id}`,
         headline: tpl.headline,
-        ctaLabel: tpl.ctaLabel,
-        accentBg: tpl.accentBg,
+        tag: tpl.tag,
         product: matched,
       });
     }
   }
 
-  const fallbacks = ['#0f1b2d', '#132a24', '#1e1b38', '#102a36'];
   for (const p of products) {
     if (slides.length >= 5) break;
     if (usedIds.has(p.id)) continue;
     usedIds.add(p.id);
+    const shortLine = (p.short_description || '')
+      .split(/[.,]/)[0]
+      .trim();
     slides.push({
       id: `promo-${p.id}`,
-      headline: p.short_description
-        ? p.short_description.replace(/\.$/, '') + '.'
-        : `Upgrade your setup with ${p.name}.`,
-      ctaLabel: `View · KES ${Number(p.price_kes).toLocaleString()}`,
-      accentBg: fallbacks[slides.length % fallbacks.length],
+      headline: shortLine ? `${shortLine}.` : p.name,
+      tag: 'Featured',
       product: p,
     });
   }
@@ -223,8 +248,6 @@ export function buildPromoSlides(products: Product[]): PromoSlide[] {
     slides.push({
       id: 'promo-default',
       headline: "Brownouts won't touch your fridge.",
-      ctaLabel: 'Shop voltage guards',
-      accentBg: '#0f1b2d',
       product: null,
     });
   }

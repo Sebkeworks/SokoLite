@@ -28,8 +28,25 @@ import {
   WhatsAppIcon,
   buildPromoSlides,
   getProductImages,
+  getProductOffer,
 } from './marketplace/marketplaceConfig';
 import { PromoCarousel, ShopsDirectoryView } from './marketplace/PromoAndShops';
+import {
+  BUYER_LOCATION_STORAGE_KEY,
+  DEFAULT_BUYER_LOCATION,
+  SUGGESTED_LOCATION_LABELS,
+  deliveryLocationFromPreferences,
+  describeShopLocation,
+  formatDistance,
+  isShopNearby,
+  matchPlace,
+  nearestPlace,
+  placeByLabel,
+  shopDistanceKm,
+  type BuyerLocation,
+  type PlaceOption,
+  type ShopPlaceInfo,
+} from './marketplace/nearby';
 import { ProductDetailView } from './marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from './marketplace/BagCheckoutDrawer';
 import ui from './marketplace/ui.module.css';
@@ -167,26 +184,6 @@ function OrdersTrackIcon() {
   );
 }
 
-function CartHeaderIcon() {
-  return (
-    <svg
-      width="17"
-      height="17"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="9" cy="20" r="1.5" />
-      <circle cx="18" cy="20" r="1.5" />
-      <path d="M2.5 3h3l2.2 11.5a2 2 0 0 0 2 1.5h8.8a2 2 0 0 0 1.95-1.55L22 7H6.2" />
-    </svg>
-  );
-}
-
 function UserProfileIcon() {
   return (
     <svg
@@ -206,6 +203,148 @@ function UserProfileIcon() {
   );
 }
 
+function CategoryTileIcon({ category }: { category: string }) {
+  const key = category.toLowerCase();
+  if (key === 'all') {
+    return (
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
+        <rect x="13.5" y="3.5" width="7" height="7" rx="1.6" />
+        <rect x="3.5" y="13.5" width="7" height="7" rx="1.6" />
+        <rect x="13.5" y="13.5" width="7" height="7" rx="1.6" />
+      </svg>
+    );
+  }
+  if (key.includes('protect') || key.includes('surge')) {
+    return (
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-3z" />
+      </svg>
+    );
+  }
+  if (
+    key.includes('solar') ||
+    key.includes('backup') ||
+    key.includes('battery') ||
+    key.includes('inverter')
+  ) {
+    return (
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8" />
+      </svg>
+    );
+  }
+  if (key.includes('mobile') || key.includes('tech') || key.includes('phone')) {
+    return (
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="7" y="2.5" width="10" height="19" rx="2.4" />
+        <line x1="11" y1="18.5" x2="13" y2="18.5" />
+      </svg>
+    );
+  }
+  if (key.includes('iot') || key.includes('component') || key.includes('sensor')) {
+    return (
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="7" y="7" width="10" height="10" rx="1.6" />
+        <path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M13 2.5L5.5 13H11l-1 8.5L18.5 11H13V2.5z" />
+    </svg>
+  );
+}
+
+function LocationPinIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 21s7-5.7 7-11a7 7 0 1 0-14 0c0 5.3 7 11 7 11z" />
+      <circle cx="12" cy="10" r="2.6" />
+    </svg>
+  );
+}
+
+function BoltIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M13.5 2L5 13.2h5.4L9.7 22 18.5 10.5h-5.6L13.5 2z" />
+    </svg>
+  );
+}
+
 export default function MarketplaceClient({
   shops,
   products,
@@ -216,7 +355,6 @@ export default function MarketplaceClient({
   const [activeTab, setActiveTab] = useState<'products' | 'reels'>('products');
   const [activeReelId, setActiveReelId] = useState<string | null>(null);
   const [searchReels, setSearchReels] = useState<SearchReel[]>([]);
-  const [bottomTabsVisible, setBottomTabsVisible] = useState(false);
 
   const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
   const [activeInfoModal, setActiveInfoModal] = useState<
@@ -228,6 +366,10 @@ export default function MarketplaceClient({
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [chosenLocation, setChosenLocation] = useState<BuyerLocation | null>(null);
+  const [isLocationOpen, setIsLocationOpen] = useState(false);
+  const [locationStatus, setLocationStatus] = useState<'idle' | 'locating'>('idle');
+  const [locationError, setLocationError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<string>('default');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -321,38 +463,6 @@ export default function MarketplaceClient({
     };
   }, [productMap, shopMap]);
 
-  useEffect(() => {
-    if (activeTab === 'reels') {
-      setBottomTabsVisible(false);
-      return;
-    }
-
-    let scrollIdleTimer: number | undefined;
-
-    const onScrollOrMove = () => {
-      setBottomTabsVisible(false);
-      window.clearTimeout(scrollIdleTimer);
-      scrollIdleTimer = window.setTimeout(() => {
-        setBottomTabsVisible(true);
-      }, 220);
-    };
-
-    scrollIdleTimer = window.setTimeout(() => {
-      setBottomTabsVisible(true);
-    }, 120);
-
-    window.addEventListener('scroll', onScrollOrMove, { passive: true });
-    window.addEventListener('touchmove', onScrollOrMove, { passive: true });
-    window.addEventListener('wheel', onScrollOrMove, { passive: true });
-
-    return () => {
-      window.clearTimeout(scrollIdleTimer);
-      window.removeEventListener('scroll', onScrollOrMove);
-      window.removeEventListener('touchmove', onScrollOrMove);
-      window.removeEventListener('wheel', onScrollOrMove);
-    };
-  }, [activeTab]);
-
   const wishlistProducts = useMemo(
     () =>
       wishlistIds
@@ -365,6 +475,147 @@ export default function MarketplaceClient({
     selectedShopId !== 'all' ? shopMap.get(selectedShopId) || null : null;
 
   const activeProduct = activeProductId ? productMap.get(activeProductId) || null : null;
+
+  const deliveryLocation = useMemo(
+    () => deliveryLocationFromPreferences(savedDelivery.zone, savedDelivery.landmark),
+    [savedDelivery.zone, savedDelivery.landmark]
+  );
+  const buyerLocation: BuyerLocation =
+    chosenLocation || deliveryLocation || DEFAULT_BUYER_LOCATION;
+
+  const shopLocations = useMemo(() => {
+    const map = new Map<string, ShopPlaceInfo>();
+    for (const shop of shops) {
+      map.set(shop.id, describeShopLocation(shop.pickup_location));
+    }
+    return map;
+  }, [shops]);
+
+  const nearbyShopList = useMemo(() => {
+    return shops
+      .map((shop) => {
+        const loc =
+          shopLocations.get(shop.id) || describeShopLocation(shop.pickup_location);
+        return { shop, loc, km: shopDistanceKm(buyerLocation, loc) };
+      })
+      .filter(({ loc }) => isShopNearby(buyerLocation, loc))
+      .sort((a, b) => (a.km ?? 9999) - (b.km ?? 9999));
+  }, [shops, shopLocations, buyerLocation]);
+
+  const otherShopList = useMemo(() => {
+    const nearbyIds = new Set(nearbyShopList.map((n) => n.shop.id));
+    return shops
+      .filter((shop) => !nearbyIds.has(shop.id))
+      .map((shop) => {
+        const loc =
+          shopLocations.get(shop.id) || describeShopLocation(shop.pickup_location);
+        return { shop, loc, km: shopDistanceKm(buyerLocation, loc) };
+      })
+      .sort((a, b) => {
+        if (a.km == null && b.km == null) return 0;
+        if (a.km == null) return 1;
+        if (b.km == null) return -1;
+        return a.km - b.km;
+      });
+  }, [shops, nearbyShopList, shopLocations, buyerLocation]);
+
+  const locationOptions = useMemo(() => {
+    const out: PlaceOption[] = [];
+    const seen = new Set<string>();
+    for (const shop of shops) {
+      const place = matchPlace(shop.pickup_location);
+      if (place && !seen.has(place.label)) {
+        seen.add(place.label);
+        out.push(place);
+      }
+    }
+    for (const label of SUGGESTED_LOCATION_LABELS) {
+      if (seen.has(label)) continue;
+      const place = placeByLabel(label);
+      if (place) {
+        seen.add(label);
+        out.push(place);
+      }
+    }
+    return out;
+  }, [shops]);
+
+  const nearbyDeals = useMemo(() => {
+    if (nearbyShopList.length === 0) return [] as Product[];
+    const nearbyIds = new Set(nearbyShopList.map((n) => n.shop.id));
+    return products
+      .filter((p) => p.shop_id && nearbyIds.has(p.shop_id))
+      .sort((a, b) => {
+        const offerDiff =
+          Number(Boolean(getProductOffer(b))) - Number(Boolean(getProductOffer(a)));
+        if (offerDiff !== 0) return offerDiff;
+        return Number(Boolean(b.in_stock)) - Number(Boolean(a.in_stock));
+      })
+      .slice(0, 8);
+  }, [nearbyShopList, products]);
+
+  const showNearbyDeals =
+    nearbyDeals.length > 0 &&
+    !activeShopFilter &&
+    !searchQuery.trim() &&
+    selectedCategory === 'All';
+
+  const applyBuyerLocation = (next: BuyerLocation) => {
+    setChosenLocation(next);
+    setLocationError('');
+    setLocationStatus('idle');
+    try {
+      window.localStorage.setItem(
+        BUYER_LOCATION_STORAGE_KEY,
+        JSON.stringify({
+          label: next.label,
+          city: next.city,
+          lat: next.lat,
+          lng: next.lng,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const useBuyerGeolocation = () => {
+    setLocationError('');
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationError(
+        'This browser cannot read your location. Pick a location below.'
+      );
+      return;
+    }
+    setLocationStatus('locating');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        const match = nearestPlace(latitude, longitude);
+        setLocationStatus('idle');
+        if (!match) {
+          setLocationError(
+            'Could not match your location to a known town. Pick a location below.'
+          );
+          return;
+        }
+        applyBuyerLocation({
+          label: match.place.label,
+          city: match.place.city,
+          lat: latitude,
+          lng: longitude,
+          source: 'geo',
+        });
+      },
+      () => {
+        setLocationStatus('idle');
+        setLocationError(
+          'Location access is off. Pick a location below instead.'
+        );
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
+  };
 
   const productCountByShop = useMemo(() => {
     const counts = new Map<string, number>();
@@ -822,6 +1073,20 @@ export default function MarketplaceClient({
         }
       }
 
+      const savedLocationRaw = window.localStorage.getItem(BUYER_LOCATION_STORAGE_KEY);
+      if (savedLocationRaw) {
+        const parsedLocation = JSON.parse(savedLocationRaw);
+        if (parsedLocation && typeof parsedLocation.label === 'string') {
+          setChosenLocation({
+            label: parsedLocation.label,
+            city: String(parsedLocation.city || ''),
+            lat: typeof parsedLocation.lat === 'number' ? parsedLocation.lat : null,
+            lng: typeof parsedLocation.lng === 'number' ? parsedLocation.lng : null,
+            source: 'saved',
+          });
+        }
+      }
+
       const params = new URLSearchParams(window.location.search);
       const trackParam = params.get('track') || params.get('card_ref');
       if (trackParam) {
@@ -915,26 +1180,6 @@ export default function MarketplaceClient({
         (r.shopName && r.shopName.toLowerCase().includes(q))
     );
   }, [searchReels, searchQuery]);
-
-  const categorizedShelves = useMemo(() => {
-    const groups = new Map<string, Product[]>();
-    for (const p of visibleProducts) {
-      const cat = (p.category || 'Electrical').trim() || 'Electrical';
-      const list = groups.get(cat) || [];
-      list.push(p);
-      groups.set(cat, list);
-    }
-    return Array.from(groups.entries()).map(([category, items]) => ({
-      category,
-      items,
-    }));
-  }, [visibleProducts]);
-
-  const showCategoryShelves =
-    selectedCategory === 'All' &&
-    !searchQuery.trim() &&
-    visibleProducts.length >= 4 &&
-    categorizedShelves.length >= 2;
 
   const paginatedProducts = useMemo(
     () => visibleProducts.slice(0, visibleLimit),
@@ -1225,10 +1470,49 @@ export default function MarketplaceClient({
 
   const sellerHasBlueTick = hasShopBlueTick(ownedShop);
 
+  const renderLocationShop = (
+    shop: MarketplaceShop,
+    loc: ShopPlaceInfo,
+    km: number | null
+  ) => {
+    const cleanName = shop.name.replace(/\s*\(demo counter\)\s*/i, '').trim();
+    const count = productCountByShop.get(shop.id) || 0;
+    const isCurrent = selectedShopId === shop.id;
+    return (
+      <button
+        key={shop.id}
+        type="button"
+        onClick={() => {
+          setSelectedShopId(shop.id);
+          setSelectedCategory('All');
+          setSearchQuery('');
+          setIsLocationOpen(false);
+        }}
+        className={`${ui.locShop} ${isCurrent ? ui.locShopActive : ''}`}
+      >
+        <span className={ui.locShopAvatar} aria-hidden="true">
+          {cleanName.charAt(0).toUpperCase() || 'S'}
+        </span>
+        <span className={ui.locShopInfo}>
+          <span className={ui.locShopName}>
+            {cleanName}
+            {hasShopBlueTick(shop) && <BlueVerifiedTick size={13} />}
+          </span>
+          <span className={ui.locShopMeta}>
+            {loc.raw}
+            {km != null ? ` · ${formatDistance(km)} away` : ''} · {count}{' '}
+            {count === 1 ? 'item' : 'items'}
+          </span>
+        </span>
+        <span className={ui.locShopGo}>{isCurrent ? 'Viewing' : 'View →'}</span>
+      </button>
+    );
+  };
+
   return (
     <div
       className={ui.marketPage}
-      style={{ paddingBottom: totalItems > 0 ? 148 : 88 }}
+      style={{ paddingBottom: totalItems > 0 ? 190 : 116 }}
     >
       <div className={ui.marketShell}>
         <header className={ui.header}>
@@ -1335,25 +1619,6 @@ export default function MarketplaceClient({
               }`}
             >
               <SearchHeaderIcon />
-            </button>
-
-            <button
-              type="button"
-              aria-label={`Shopping bag with ${totalItems} items`}
-              onClick={() => {
-                if (totalItems > 0) {
-                  setIsCheckoutOpen(true);
-                } else {
-                  setShowingVendors(false);
-                }
-              }}
-              className={`${ui.iconBtn} ${ui.bagBtn} ${
-                totalItems > 0 ? ui.bagBtnFilled : ''
-              }`}
-              style={{ position: 'relative' }}
-            >
-              <CartHeaderIcon />
-              {totalItems > 0 && <span>{totalItems}</span>}
             </button>
 
             <div ref={userMenuRef} style={{ position: 'relative' }}>
@@ -1814,7 +2079,9 @@ export default function MarketplaceClient({
           )}
         </header>
 
-        {(isSearchOpen || searchQuery.trim().length > 0) && (
+        {(isSearchOpen ||
+          searchQuery.trim().length > 0 ||
+          (!showingVendors && activeTab === 'products')) && (
           <div className={ui.searchWrap}>
             <div className={ui.searchBar}>
               <span className={ui.searchIcon} aria-hidden="true">
@@ -1827,22 +2094,24 @@ export default function MarketplaceClient({
                 placeholder={
                   activeShopFilter
                     ? `Search ${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}...`
-                    : 'Search products & reels (e.g. voltage guard, ESP32)...'
+                    : 'Search electrical, solar, smart home gear...'
                 }
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
-              <button
-                type="button"
-                className={ui.searchClear}
-                aria-label="Clear search"
-                onClick={() => {
-                  setSearchQuery('');
-                  setIsSearchOpen(false);
-                }}
-              >
-                ✕
-              </button>
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  className={ui.searchClear}
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setIsSearchOpen(false);
+                  }}
+                >
+                  ✕
+                </button>
+              )}
             </div>
 
             {searchQuery.trim().length > 0 &&
@@ -2218,54 +2487,285 @@ export default function MarketplaceClient({
               </div>
             )}
 
-            {!activeShopFilter && !searchQuery.trim() && (
-              <section className={ui.hero} aria-label="SokoLite overview">
-                <div className={ui.heroCopy}>
-                  <h1 className={ui.heroTitle}>
-                    Shop local. Get it delivered.
-                  </h1>
-                  <p className={ui.heroText}>
-                    Electrical, solar and smart-home gear from local shops. Pay
-                    by M-Pesa or card.
-                  </p>
-                  <a href="#products" className={ui.ctaPrimary}>
-                    Shop products ↓
-                  </a>
-                </div>
-                {promoSlides.length > 0 && (
-                  <div className={ui.heroPromo}>
-                    <PromoCarousel
-                      slides={promoSlides}
-                      onSelectProduct={(id) => setActiveProductId(id)}
-                    />
+            <section
+              className={ui.locWrap}
+              aria-label="Buyer location and nearby shops"
+            >
+              <button
+                type="button"
+                className={ui.locChip}
+                aria-expanded={isLocationOpen}
+                aria-controls="nearby-shops-panel"
+                onClick={() => setIsLocationOpen((prev) => !prev)}
+              >
+                <span className={ui.locPin} aria-hidden="true">
+                  <LocationPinIcon size={17} />
+                </span>
+                <span className={ui.locChipText}>
+                  <strong>{buyerLocation.label}</strong>
+                  <span className={ui.locSep} aria-hidden="true">
+                    •
+                  </span>
+                  <span className={ui.locCount}>
+                    {nearbyShopList.length} local{' '}
+                    {nearbyShopList.length === 1 ? 'shop' : 'shops'} near you
+                  </span>
+                </span>
+                <span
+                  className={`${ui.locChevron} ${
+                    isLocationOpen ? ui.locChevronOpen : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  ▾
+                </span>
+              </button>
+
+              {isLocationOpen && (
+                <div id="nearby-shops-panel" className={ui.locPanel}>
+                  <div className={ui.locPanelHead}>
+                    <div>
+                      <div className={ui.locPanelTitle}>Shops near you</div>
+                      <div className={ui.locPanelSub}>
+                        Close by shops for {buyerLocation.label}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={ui.locGeoBtn}
+                      disabled={locationStatus === 'locating'}
+                      onClick={() => useBuyerGeolocation()}
+                    >
+                      <LocationPinIcon size={14} />
+                      {locationStatus === 'locating'
+                        ? 'Finding you...'
+                        : 'Use my location'}
+                    </button>
                   </div>
-                )}
+
+                  {locationError && (
+                    <div role="alert" className={ui.locError}>
+                      {locationError}
+                    </div>
+                  )}
+
+                  {nearbyShopList.length > 0 ? (
+                    <div className={ui.locShopList}>
+                      {nearbyShopList.map(({ shop, loc, km }) =>
+                        renderLocationShop(shop, loc, km)
+                      )}
+                    </div>
+                  ) : (
+                    <div className={ui.locEmpty}>
+                      No shops in {buyerLocation.label} yet. Try another
+                      location or use your current location.
+                    </div>
+                  )}
+
+                  {otherShopList.length > 0 && (
+                    <>
+                      <div className={ui.locSubhead}>Other shops</div>
+                      <div className={ui.locShopList}>
+                        {otherShopList.map(({ shop, loc, km }) =>
+                          renderLocationShop(shop, loc, km)
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  <div className={ui.locSubhead}>Change location</div>
+                  <div className={ui.locAreas}>
+                    {locationOptions.map((place) => {
+                      const active = buyerLocation.label === place.label;
+                      return (
+                        <button
+                          key={place.label}
+                          type="button"
+                          aria-pressed={active}
+                          className={`${ui.locAreaChip} ${
+                            active ? ui.locAreaChipActive : ''
+                          }`}
+                          onClick={() =>
+                            applyBuyerLocation({
+                              label: place.label,
+                              city: place.city,
+                              lat: place.lat,
+                              lng: place.lng,
+                              source: 'saved',
+                            })
+                          }
+                        >
+                          {place.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {activeShopFilter && (
+                    <button
+                      type="button"
+                      className={ui.locShowAll}
+                      onClick={() => {
+                        setSelectedShopId('all');
+                        setIsLocationOpen(false);
+                      }}
+                    >
+                      Show all products
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {!activeShopFilter && !searchQuery.trim() && promoSlides.length > 0 && (
+              <section className={ui.hero} aria-label="SokoLite overview">
+                <h1 className={ui.srOnly}>SokoLite — shop local gear</h1>
+                <div className={ui.heroPromo}>
+                  <PromoCarousel
+                    slides={promoSlides}
+                    onSelectProduct={(id) => setActiveProductId(id)}
+                  />
+                </div>
               </section>
             )}
 
-            <div id="products" className={ui.browseBar}>
-              <div className={ui.chipRow}>
+            <section className={ui.catSection} aria-label="Product categories">
+              <h2 className={ui.catTitle}>Categories</h2>
+              <div id="products" className={ui.catChips}>
                 {categories.map((cat) => {
                   const active = selectedCategory === cat;
                   return (
                     <button
                       key={cat}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
                         setSelectedCategory(cat);
                         setShowingVendors(false);
                         if (cat === 'All') setSearchQuery('');
                       }}
-                      className={`${ui.chip} ${
-                        active ? ui.chipActive : ''
+                      className={`${ui.catChip} ${
+                        active ? ui.catChipActive : ''
                       }`}
                     >
+                      <span className={ui.catChipIcon} aria-hidden="true">
+                        <CategoryTileIcon category={cat} />
+                      </span>
                       {cat}
                     </button>
                   );
                 })}
               </div>
+            </section>
 
+            {showNearbyDeals && (
+              <section
+                className={ui.dealsSection}
+                aria-label="Deals and offers nearby"
+              >
+                <div className={ui.dealsHead}>
+                  <h2 className={ui.dealsTitle}>
+                    <span className={ui.dealsBolt} aria-hidden="true">
+                      <BoltIcon size={18} />
+                    </span>
+                    Deals &amp; Offers Nearby
+                  </h2>
+                  <span className={ui.dealsBadge}>Nearby</span>
+                </div>
+                <div className={ui.dealsRail}>
+                  {nearbyDeals.map((product) => {
+                    const isAvailable = Boolean(product.in_stock);
+                    const offer = getProductOffer(product);
+                    const shopLoc = product.shop_id
+                      ? shopLocations.get(product.shop_id)
+                      : null;
+                    return (
+                      <div
+                        key={product.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setActiveProductId(product.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setActiveProductId(product.id);
+                          }
+                        }}
+                        className={`${ui.dealCard} ${
+                          isAvailable ? '' : ui.productCardUnavailable
+                        }`}
+                      >
+                        <div className={ui.dealMedia}>
+                          <ProductImage
+                            id={product.id}
+                            name={product.name}
+                            imageUrl={getProductImages(product)[0] || null}
+                            fullWidth
+                            height={126}
+                            fit="cover"
+                            rounded={0}
+                          />
+                          <span className={ui.dealTag}>
+                            {offer
+                              ? `Offer · ${offer.percentOff}% off`
+                              : shopLoc?.placeLabel || 'Nearby'}
+                          </span>
+                        </div>
+                        <div className={ui.dealBody}>
+                          <div className={ui.dealName}>{product.name}</div>
+                          <div className={ui.dealPriceRow}>
+                            <span
+                              className={`${ui.dealPrice} ${
+                                offer ? ui.dealPriceOffer : ''
+                              } ${isAvailable ? '' : ui.priceMuted}`}
+                            >
+                              KES {Number(product.price_kes).toLocaleString()}
+                            </span>
+                            {offer && (
+                              <span className={ui.dealOldPrice}>
+                                KES {offer.comparePrice.toLocaleString()}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            <div className={ui.popularHead}>
+              <h2 className={ui.popularTitle}>
+                {selectedCategory === 'All' ? 'Popular now' : selectedCategory}
+              </h2>
+              <span className={ui.popularNote}>Pay by M-Pesa or card</span>
+            </div>
+
+            <div className={ui.resultBar}>
+              {(activeShopFilter ||
+                selectedCategory !== 'All' ||
+                searchQuery.trim().length > 0) && (
+                <span>
+                  {visibleProducts.length}{' '}
+                  {visibleProducts.length === 1 ? 'item' : 'items'} ·{' '}
+                  {activeShopFilter
+                    ? `${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}${
+                        activeShopFilter.pickup_location
+                          ? ` · ${activeShopFilter.pickup_location}`
+                          : ''
+                      }`
+                    : 'all active shops'}
+                </span>
+              )}
+              {activeShopFilter && (
+                <a
+                  href={`/s/${activeShopFilter.slug}`}
+                  className={ui.resultLink}
+                >
+                  Visit storefront ↗
+                </a>
+              )}
               <div className={ui.sortWrap}>
                 <select
                   value={sortBy}
@@ -2281,186 +2781,9 @@ export default function MarketplaceClient({
               </div>
             </div>
 
-            <div className={ui.resultBar}>
-              <span>
-                {visibleProducts.length}{' '}
-                {visibleProducts.length === 1 ? 'item' : 'items'} ·{' '}
-                {activeShopFilter
-                  ? `${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}${
-                      activeShopFilter.pickup_location
-                        ? ` · ${activeShopFilter.pickup_location}`
-                        : ''
-                    }`
-                  : 'all active shops'}
-              </span>
-              {activeShopFilter && (
-                <a
-                  href={`/s/${activeShopFilter.slug}`}
-                  className={ui.resultLink}
-                >
-                  Visit storefront ↗
-                </a>
-              )}
-            </div>
-
             {visibleProducts.length === 0 ? (
               <div className={ui.emptyState}>
                 No matching electrical products found.
-              </div>
-            ) : showCategoryShelves ? (
-              <div className={ui.shelfList}>
-                {categorizedShelves.map(({ category, items }) => (
-                  <section key={category} className={ui.shelf}>
-                    <div className={ui.shelfHead}>
-                      <div className={ui.shelfTitleWrap}>
-                        <h2 className={ui.shelfTitle}>{category}</h2>
-                        <div className={ui.shelfCount}>
-                          {items.length} {items.length === 1 ? 'item' : 'items'}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        aria-label={`View all ${category}`}
-                        className={ui.shelfMore}
-                        onClick={() => {
-                          setSelectedCategory(category);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                      >
-                        →
-                      </button>
-                    </div>
-
-                    <div className={ui.shelfRail}>
-                      {items.map((product) => {
-                        const productShop = product.shop_id
-                          ? shopMap.get(product.shop_id)
-                          : null;
-                        const cleanShopName = productShop
-                          ? productShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
-                          : '';
-                        const cartItem = cart.find((c) => c.product.id === product.id);
-                        const isSaved = wishlistIds.includes(product.id);
-                        const isAvailable = Boolean(product.in_stock);
-
-                        return (
-                          <div
-                            key={product.id}
-                            onClick={() => setActiveProductId(product.id)}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                setActiveProductId(product.id);
-                              }
-                            }}
-                            className={`${ui.shelfCard} ${
-                              isAvailable ? '' : ui.productCardUnavailable
-                            }`}
-                          >
-                            <div className={ui.shelfMedia}>
-                              <ProductImage
-                                id={product.id}
-                                name={product.name}
-                                imageUrl={getProductImages(product)[0] || null}
-                                fullWidth
-                                height={126}
-                                fit="cover"
-                                rounded={13}
-                              />
-
-                              <button
-                                type="button"
-                                aria-label={
-                                  isSaved
-                                    ? `Remove ${product.name} from wishlist`
-                                    : `Save ${product.name} to wishlist`
-                                }
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleWishlist(product.id);
-                                }}
-                                className={`${ui.wishBtn} ${
-                                  isSaved ? ui.wishBtnActive : ''
-                                }`}
-                              >
-                                {isSaved ? '♥' : '♡'}
-                              </button>
-
-                              {!isAvailable ? (
-                                <span className={ui.stockBadgeDark}>
-                                  Out of stock
-                                </span>
-                              ) : cartItem ? (
-                                <div
-                                  onClick={(e) => e.stopPropagation()}
-                                  className={ui.qtyPill}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label="Decrease quantity"
-                                    onClick={() => updateQuantity(product.id, -1)}
-                                    className={ui.qtyBtn}
-                                  >
-                                    −
-                                  </button>
-                                  <span className={ui.qtyCount}>
-                                    {cartItem.quantity}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    aria-label="Increase quantity"
-                                    onClick={() => updateQuantity(product.id, 1)}
-                                    className={`${ui.qtyBtn} ${ui.qtyBtnPlus}`}
-                                  >
-                                    +
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  aria-label={`Add ${product.name} to bag`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    addToCart(product);
-                                  }}
-                                  className={ui.addBtn}
-                                >
-                                  +
-                                </button>
-                              )}
-                            </div>
-
-                            <div className={ui.shelfBody}>
-                              <div className={ui.shelfName}>{product.name}</div>
-
-                              {!activeShopFilter && cleanShopName && (
-                                <div className={ui.shelfShop}>
-                                  <span className={ui.productShopName}>
-                                    {cleanShopName}
-                                  </span>
-                                  {hasShopBlueTick(productShop) && (
-                                    <BlueVerifiedTick size={12} />
-                                  )}
-                                </div>
-                              )}
-
-                              <div
-                                className={`${ui.shelfPrice} ${
-                                  isAvailable ? '' : ui.priceMuted
-                                }`}
-                              >
-                                KES {Number(product.price_kes).toLocaleString()}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))}
               </div>
             ) : (
               <div className={ui.productGrid}>
@@ -2530,9 +2853,6 @@ export default function MarketplaceClient({
                       </div>
 
                       <div className={ui.productCardBody}>
-                        <div className={ui.productCategory}>
-                          {product.category || 'Power protection'}
-                        </div>
                         <div className={ui.productCardTitle}>{product.name}</div>
 
                         {!activeShopFilter && cleanShopName && (
@@ -2626,9 +2946,7 @@ export default function MarketplaceClient({
         <div
           className={ui.cartBar}
           style={{
-            bottom: bottomTabsVisible
-              ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
-              : 0,
+            bottom: 'calc(86px + env(safe-area-inset-bottom, 0px))',
           }}
         >
           <div className={ui.cartBarInner}>
@@ -3296,11 +3614,13 @@ export default function MarketplaceClient({
       {activeTab === 'products' && (
         <MarketplaceBottomTabs
           activeTab={activeTab}
+          cartCount={totalItems}
           onChangeTab={(tab) => {
             if (tab === 'products') setActiveReelId(null);
             setActiveTab(tab);
           }}
-          forceVisible={bottomTabsVisible}
+          onOpenCart={() => setIsCheckoutOpen(true)}
+          onOpenOrders={() => openOrdersForCurrentRole()}
         />
       )}
 

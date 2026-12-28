@@ -25,26 +25,6 @@ interface MarketplaceReel {
   } | null;
 }
 
-export function ProductsGridIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="currentColor" />
-      <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="currentColor" />
-      <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor" />
-      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor" />
-    </svg>
-  );
-}
-
-export function ReelsPlayIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="2.1" />
-      <path d="M10.2 8.4L15.8 12L10.2 15.6V8.4Z" fill="currentColor" />
-    </svg>
-  );
-}
-
 function VolumeIcon({ muted, size = 15 }: { muted: boolean; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -68,113 +48,154 @@ function VolumeIcon({ muted, size = 15 }: { muted: boolean; size?: number }) {
   );
 }
 
+function HomeTabIcon({ size = 21 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3.5 10.5L12 3.5l8.5 7" />
+      <path d="M5.5 9.5V20h13V9.5" />
+      <path d="M10 20v-5.5h4V20" />
+    </svg>
+  );
+}
+
+function CompassTabIcon({ size = 21 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15.5 8.5l-2.2 5.1-4.8 1.9 2.2-5.1 4.8-1.9z" />
+    </svg>
+  );
+}
+
+function CartTabIcon({ size = 21 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="9" cy="20" r="1.4" />
+      <circle cx="18" cy="20" r="1.4" />
+      <path d="M2.5 3h3l2.2 11.5a2 2 0 0 0 2 1.5h8.8a2 2 0 0 0 1.95-1.55L22 7H6.2" />
+    </svg>
+  );
+}
+
+function OrdersTabIcon({ size = 21 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" />
+      <path d="M9.5 8.5h5M9.5 12.5h5" />
+    </svg>
+  );
+}
+
 export function MarketplaceBottomTabs({
   activeTab,
   onChangeTab,
-  forceVisible = false,
+  onOpenCart,
+  onOpenOrders,
+  cartCount = 0,
 }: {
   activeTab: 'products' | 'reels';
   onChangeTab: (tab: 'products' | 'reels') => void;
-  forceVisible?: boolean;
+  onOpenCart: () => void;
+  onOpenOrders: () => void;
+  cartCount?: number;
 }) {
-  const [visible, setVisible] = useState(false);
-  const touchStartY = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (forceVisible) {
-      setVisible(true);
-      return;
-    }
-
-    const checkScrollEnd = () => {
-      const doc = document.documentElement;
-      const scrollTop = window.scrollY || doc.scrollTop || 0;
-      const clientHeight = window.innerHeight || doc.clientHeight || 0;
-      const scrollHeight = doc.scrollHeight || 0;
-      const atBottom = scrollHeight - (scrollTop + clientHeight) <= 120;
-      setVisible(atBottom);
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      touchStartY.current = e.touches[0]?.clientY ?? null;
-    };
-
-    const onTouchEnd = (e: TouchEvent) => {
-      if (touchStartY.current === null) return;
-      const endY = e.changedTouches[0]?.clientY ?? touchStartY.current;
-      const deltaY = touchStartY.current - endY;
-      const doc = document.documentElement;
-      const scrollTop = window.scrollY || doc.scrollTop || 0;
-      const clientHeight = window.innerHeight || doc.clientHeight || 0;
-      const scrollHeight = doc.scrollHeight || 0;
-      const nearBottom = scrollHeight - (scrollTop + clientHeight) <= 180;
-
-      if (nearBottom && deltaY > 24) {
-        setVisible(true);
-      } else if (deltaY < -40 && !nearBottom) {
-        setVisible(false);
-      }
-      touchStartY.current = null;
-    };
-
-    checkScrollEnd();
-    window.addEventListener('scroll', checkScrollEnd, { passive: true });
-    window.addEventListener('resize', checkScrollEnd, { passive: true });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
-
-    return () => {
-      window.removeEventListener('scroll', checkScrollEnd);
-      window.removeEventListener('resize', checkScrollEnd);
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchend', onTouchEnd);
-    };
-  }, [forceVisible]);
-
-  const isShown = forceVisible || visible;
-
   return (
-    <nav
-      aria-label="Marketplace sections"
-      className={ui.tabDock}
-      style={{
-        transform: isShown ? 'translateY(0)' : 'translateY(140%)',
-        opacity: isShown ? 1 : 0,
-        transition:
-          'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
-      }}
-    >
-      <div
-        role="tablist"
-        aria-label="Products and reels"
-        className={ui.tabDockList}
-      >
+    <nav aria-label="Main sections" className={ui.tabDock}>
+      <div className={ui.tabDockList}>
         <button
           type="button"
-          role="tab"
-          aria-label="Products"
-          title="Products"
-          aria-selected={activeTab === 'products'}
           onClick={() => onChangeTab('products')}
+          aria-current={activeTab === 'products' ? 'page' : undefined}
           className={`${ui.tabDockBtn} ${
             activeTab === 'products' ? ui.tabDockBtnActive : ''
           }`}
         >
-          <ProductsGridIcon size={20} />
+          <span className={ui.tabDockIcon}>
+            <HomeTabIcon />
+          </span>
+          <span className={ui.tabDockLabel}>Home</span>
         </button>
 
         <button
           type="button"
-          role="tab"
-          aria-label="Reels"
-          title="Reels"
-          aria-selected={activeTab === 'reels'}
           onClick={() => onChangeTab('reels')}
+          aria-current={activeTab === 'reels' ? 'page' : undefined}
           className={`${ui.tabDockBtn} ${
             activeTab === 'reels' ? ui.tabDockBtnActive : ''
           }`}
         >
-          <ReelsPlayIcon size={20} />
+          <span className={ui.tabDockIcon}>
+            <CompassTabIcon />
+          </span>
+          <span className={ui.tabDockLabel}>Explore</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenCart}
+          aria-label={cartCount > 0 ? `Cart, ${cartCount} items` : 'Cart'}
+          className={ui.tabDockBtn}
+        >
+          <span className={ui.tabDockIcon}>
+            <CartTabIcon />
+            {cartCount > 0 && (
+              <span className={ui.tabDockBadge}>
+                {cartCount > 99 ? '99+' : cartCount}
+              </span>
+            )}
+          </span>
+          <span className={ui.tabDockLabel}>Cart</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenOrders}
+          className={ui.tabDockBtn}
+        >
+          <span className={ui.tabDockIcon}>
+            <OrdersTabIcon />
+          </span>
+          <span className={ui.tabDockLabel}>Orders</span>
         </button>
       </div>
     </nav>

@@ -27,6 +27,25 @@ function hasShopBlueTick(shop: DirectoryShop | null | undefined): boolean {
 /* =========================================================================
    1. AUTO-SLIDING PROMO AD CAROUSEL
    ========================================================================= */
+function TagIcon() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" />
+      <circle cx="7.5" cy="7.5" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function PromoCarousel({
   slides,
   onSelectProduct,
@@ -79,62 +98,82 @@ export function PromoCarousel({
         className={ui.promoTrack}
         style={{ transform: `translateX(-${safeIdx * 100}%)` }}
       >
-        {slides.map((slide) => (
-          <div
-            key={slide.id}
-            className={ui.promoSlide}
-            style={{
-              background: `linear-gradient(135deg, ${slide.accentBg} 0%, #0d2b22 100%)`,
-            }}
-          >
-            <div className={ui.promoCopy}>
-              <h2 className={ui.promoHeadline}>{slide.headline}</h2>
-              {slide.product && (
-                <div className={ui.promoMeta}>
-                  <span className={ui.promoProductName}>
-                    {slide.product.name}
-                  </span>
-                  <span className={ui.promoProductPrice}>
-                    KES {Number(slide.product.price_kes).toLocaleString()}
-                  </span>
+        {slides.map((slide) => {
+          const product = slide.product;
+          const offerTag = slide.tag || 'Featured';
+          const isBrand = Boolean(slide.brand);
+          const openSlide = () => {
+            if (product) onSelectProduct(product.id);
+          };
+
+          return (
+            <div key={slide.id} className={ui.promoSlide}>
+              <div className={ui.promoCopy}>
+                <div className={ui.promoEyebrow}>
+                  <TagIcon />
+                  {isBrand ? 'SokoLite' : offerTag}
+                </div>
+                <h2 className={ui.promoHeadline}>
+                  {isBrand ? 'Shop Local. Get It Delivered.' : slide.headline}
+                </h2>
+                {isBrand ? (
+                  <p className={ui.promoText}>
+                    Electrical &amp; solar gear from local shops.
+                  </p>
+                ) : (
+                  product && (
+                    <p className={ui.promoOffer}>
+                      {product.name} • KES{' '}
+                      {Number(product.price_kes).toLocaleString()}
+                    </p>
+                  )
+                )}
+                {!isBrand && (
+                  <button
+                    type="button"
+                    className={ui.promoBtn}
+                    onClick={openSlide}
+                  >
+                    Shop now →
+                  </button>
+                )}
+              </div>
+
+              {isBrand ? (
+                <div className={`${ui.promoImage} ${ui.promoImageStatic}`}>
+                  <img
+                    src="/images/promo-electricals.png"
+                    alt="Many electrical and electronic items"
+                  />
+                </div>
+              ) : (
+                <div
+                  className={ui.promoImage}
+                  onClick={openSlide}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={product ? `View ${product.name}` : slide.headline}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openSlide();
+                    }
+                  }}
+                >
+                  <ProductImage
+                    id={product?.id || slide.id}
+                    name={product?.name || slide.headline}
+                    imageUrl={getProductImages(product)[0] || null}
+                    fullWidth
+                    height={176}
+                    fit="cover"
+                    rounded={0}
+                  />
                 </div>
               )}
-              <button
-                type="button"
-                className={ui.promoBtn}
-                onClick={() => slide.product && onSelectProduct(slide.product.id)}
-              >
-                {slide.ctaLabel}
-              </button>
             </div>
-
-            <div
-              className={ui.promoImage}
-              onClick={() => slide.product && onSelectProduct(slide.product.id)}
-              role="button"
-              tabIndex={0}
-              aria-label={
-                slide.product ? `View ${slide.product.name}` : slide.headline
-              }
-              onKeyDown={(e) => {
-                if ((e.key === 'Enter' || e.key === ' ') && slide.product) {
-                  e.preventDefault();
-                  onSelectProduct(slide.product.id);
-                }
-              }}
-            >
-              <ProductImage
-                id={slide.product?.id || slide.id}
-                name={slide.product?.name || slide.headline}
-                imageUrl={getProductImages(slide.product)[0] || null}
-                fullWidth
-                height={176}
-                fit="cover"
-                rounded={0}
-              />
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {slides.length > 1 && (

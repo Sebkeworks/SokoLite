@@ -119,6 +119,7 @@ interface CatalogProduct {
   id: string;
   name: string;
   price_kes: number;
+  compare_price_kes?: number | null;
   category: string | null;
   in_stock: boolean;
   stock_qty: number | null;
@@ -497,6 +498,7 @@ export default function VendorDashboardPage() {
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [itemName, setItemName] = useState('');
   const [itemPrice, setItemPrice] = useState('');
+  const [itemComparePrice, setItemComparePrice] = useState('');
   const [itemCategory, setItemCategory] = useState('General');
   const [itemDesc, setItemDesc] = useState('');
   const [itemImageUrls, setItemImageUrls] = useState<string[]>([]);
@@ -561,7 +563,7 @@ export default function VendorDashboardPage() {
           .order('created_at', { ascending: false }),
         supabase
           .from('products')
-          .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
+          .select('id, name, price_kes, compare_price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
           .eq('shop_id', targetShop.id)
           .order('sort_order', { ascending: true }),
         supabase
@@ -1229,6 +1231,7 @@ export default function VendorDashboardPage() {
     setStockEditorError('');
     setItemName('');
     setItemPrice('');
+    setItemComparePrice('');
     setItemCategory('General');
     setItemDesc('');
     setItemImageUrls([]);
@@ -1245,6 +1248,9 @@ export default function VendorDashboardPage() {
     setEditingProductId(product.id);
     setItemName(product.name);
     setItemPrice(String(product.price_kes));
+    setItemComparePrice(
+      product.compare_price_kes != null ? String(product.compare_price_kes) : ''
+    );
     setItemCategory(product.category || 'General');
     setItemDesc(product.short_description || '');
     setItemImageUrls(getProductImages(product));
@@ -1257,6 +1263,20 @@ export default function VendorDashboardPage() {
   async function handleSaveProduct(e: React.FormEvent) {
     e.preventDefault();
     if (!shop || !itemName.trim() || !itemPrice) return;
+
+    const parsedPrice = Number(itemPrice);
+    const compareRaw = itemComparePrice.trim();
+    const parsedCompare = compareRaw === '' ? null : Number(compareRaw);
+    if (parsedCompare !== null) {
+      if (!Number.isFinite(parsedCompare) || parsedCompare <= 0) {
+        setItemFormError('Enter a valid compare-at price, or leave it empty.');
+        return;
+      }
+      if (parsedCompare <= parsedPrice) {
+        setItemFormError('Compare-at price must be higher than the price.');
+        return;
+      }
+    }
 
     setSavingItem(true);
     setItemFormError('');
@@ -1277,13 +1297,14 @@ export default function VendorDashboardPage() {
         .update({
           name: itemName.trim(),
           price_kes: Number(itemPrice),
+          compare_price_kes: parsedCompare,
           category: itemCategory.trim() || 'General',
           short_description: itemDesc.trim() || null,
           ...imagePayload,
         })
         .eq('id', editingProductId)
         .eq('shop_id', shop.id)
-        .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
+        .select('id, name, price_kes, compare_price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
         .single();
 
       setSavingItem(false);
@@ -1313,12 +1334,13 @@ export default function VendorDashboardPage() {
         name: itemName.trim(),
         slug,
         price_kes: Number(itemPrice),
+        compare_price_kes: parsedCompare,
         category: itemCategory.trim() || 'General',
         short_description: itemDesc.trim() || null,
         ...imagePayload,
         in_stock: true,
       })
-      .select('id, name, price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
+      .select('id, name, price_kes, compare_price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
       .single();
 
     setSavingItem(false);
@@ -1821,6 +1843,19 @@ export default function VendorDashboardPage() {
                     onChange={(e) => setItemCategory(e.target.value)}
                     style={fieldStyle}
                   />
+                </div>
+
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Compare-at price (KES, optional)"
+                  value={itemComparePrice}
+                  onChange={(e) => setItemComparePrice(e.target.value)}
+                  style={fieldStyle}
+                />
+                <div style={{ fontSize: 11.5, color: INK_MUTED, marginTop: -4 }}>
+                  Old price for an offer. Leave empty for no offer. Must be
+                  higher than the price.
                 </div>
 
                 <input
