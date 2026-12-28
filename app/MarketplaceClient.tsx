@@ -26,10 +26,9 @@ import {
   TrackedOrder,
   WHATSAPP_NUMBER,
   WhatsAppIcon,
-  buildPromoSlides,
   getProductImages,
 } from './marketplace/marketplaceConfig';
-import { PromoCarousel, ShopsDirectoryView } from './marketplace/PromoAndShops';
+import { ShopsDirectoryView } from './marketplace/PromoAndShops';
 import { ProductDetailView } from './marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from './marketplace/BagCheckoutDrawer';
 import ui from './marketplace/ui.module.css';
@@ -287,7 +286,15 @@ export default function MarketplaceClient({
 
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const promoSlides = useMemo(() => buildPromoSlides(products), [products]);
+  const featuredProduct = useMemo(() => {
+    const ready = products.filter(
+      (p) => p.in_stock && getProductImages(p).length > 0
+    );
+    return ready[0] || products[0] || null;
+  }, [products]);
+  const featuredProductShop = featuredProduct?.shop_id
+    ? shopMap.get(featuredProduct.shop_id) || null
+    : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -1766,20 +1773,11 @@ export default function MarketplaceClient({
               {(
                 [
                   { id: 'shop', label: 'Shop' },
-                  { id: 'vendors', label: 'Vendors' },
-                  { id: 'app', label: 'Get the app' },
-                  {
-                    id: 'wishlist',
-                    label:
-                      wishlistIds.length > 0
-                        ? `Wishlist (${wishlistIds.length})`
-                        : 'Wishlist',
-                  },
+                  { id: 'vendors', label: 'Shops' },
                   {
                     id: 'orders',
                     label: isSellerLoggedIn ? 'Shop orders' : 'My orders',
                   },
-                  { id: 'support', label: 'Support' },
                 ] as const
               ).map((entry) => (
                 <button
@@ -1793,6 +1791,32 @@ export default function MarketplaceClient({
                   <span className={ui.mobileChevron}>›</span>
                 </button>
               ))}
+
+              <div className={ui.mobileMenuMore}>
+                {(
+                  [
+                    {
+                      id: 'wishlist',
+                      label:
+                        wishlistIds.length > 0
+                          ? `Wishlist (${wishlistIds.length})`
+                          : 'Wishlist',
+                    },
+                    { id: 'app', label: 'Get the app' },
+                    { id: 'support', label: 'Support' },
+                  ] as const
+                ).map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleDrawerAction(entry.id)}
+                    className={ui.mobileMenuMinor}
+                  >
+                    {entry.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </header>
@@ -2205,32 +2229,57 @@ export default function MarketplaceClient({
               <section className={ui.hero} aria-label="SokoLite overview">
                 <div className={ui.heroCopy}>
                   <h1 className={ui.heroTitle}>
-                    Find it local. <em>Buy it better.</em>
+                    Shop local. Get it delivered.
                   </h1>
                   <p className={ui.heroText}>
-                    Shop trusted electrical, solar and smart-home gear from
-                    local sellers. Pay by M-Pesa or card, then choose delivery
-                    or store pickup.
+                    Electrical, solar and smart-home gear from local shops. Pay
+                    by M-Pesa or card.
                   </p>
-                  <div className={ui.heroActions}>
-                    <a href="#products" className={ui.ctaPrimary}>
-                      Browse products ↓
-                    </a>
-                    <button
-                      type="button"
-                      className={ui.ctaSecondary}
-                      onClick={() => handleDrawerAction('vendors')}
-                    >
-                      Explore shops →
-                    </button>
-                  </div>
+                  <a href="#products" className={ui.ctaPrimary}>
+                    Shop products ↓
+                  </a>
                 </div>
-                <div className={ui.heroStage}>
-                  <PromoCarousel
-                    slides={promoSlides}
-                    onSelectProduct={(id) => setActiveProductId(id)}
-                  />
-                </div>
+                {featuredProduct && (
+                  <button
+                    type="button"
+                    className={ui.heroProduct}
+                    onClick={() => setActiveProductId(featuredProduct.id)}
+                    aria-label={`View ${featuredProduct.name}, KES ${Number(
+                      featuredProduct.price_kes
+                    ).toLocaleString()}`}
+                  >
+                    <span className={ui.heroPhoto}>
+                      <ProductImage
+                        id={featuredProduct.id}
+                        name={featuredProduct.name}
+                        imageUrl={getProductImages(featuredProduct)[0] || null}
+                        fullWidth
+                        height={230}
+                        fit="cover"
+                        rounded={15}
+                      />
+                    </span>
+                    <span className={ui.heroProductMeta}>
+                      <span style={{ minWidth: 0 }}>
+                        <span className={ui.heroProductName}>
+                          {featuredProduct.name}
+                        </span>
+                        {featuredProductShop && (
+                          <span className={ui.heroProductShop}>
+                            {
+                              featuredProductShop.name
+                                .replace(/\s*\(demo counter\)\s*/i, '')
+                                .trim()
+                            }
+                          </span>
+                        )}
+                      </span>
+                      <span className={ui.heroProductPrice}>
+                        KES {Number(featuredProduct.price_kes).toLocaleString()}
+                      </span>
+                    </span>
+                  </button>
+                )}
               </section>
             )}
 
