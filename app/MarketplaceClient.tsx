@@ -287,22 +287,7 @@ export default function MarketplaceClient({
 
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const featuredProduct = useMemo(() => {
-    const ready = products.filter(
-      (p) => p.in_stock && getProductImages(p).length > 0
-    );
-    return ready[0] || products[0] || null;
-  }, [products]);
-  const featuredProductShop = featuredProduct?.shop_id
-    ? shopMap.get(featuredProduct.shop_id) || null
-    : null;
-  const promoSlides = useMemo(
-    () =>
-      buildPromoSlides(products).filter(
-        (slide) => !featuredProduct || slide.product?.id !== featuredProduct.id
-      ),
-    [products, featuredProduct]
-  );
+  const promoSlides = useMemo(() => buildPromoSlides(products), [products]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2247,55 +2232,15 @@ export default function MarketplaceClient({
                     Shop products ↓
                   </a>
                 </div>
-                {featuredProduct && (
-                  <button
-                    type="button"
-                    className={ui.heroProduct}
-                    onClick={() => setActiveProductId(featuredProduct.id)}
-                    aria-label={`View ${featuredProduct.name}, KES ${Number(
-                      featuredProduct.price_kes
-                    ).toLocaleString()}`}
-                  >
-                    <span className={ui.heroPhoto}>
-                      <ProductImage
-                        id={featuredProduct.id}
-                        name={featuredProduct.name}
-                        imageUrl={getProductImages(featuredProduct)[0] || null}
-                        fullWidth
-                        height={230}
-                        fit="cover"
-                        rounded={15}
-                      />
-                    </span>
-                    <span className={ui.heroProductMeta}>
-                      <span style={{ minWidth: 0 }}>
-                        <span className={ui.heroProductName}>
-                          {featuredProduct.name}
-                        </span>
-                        {featuredProductShop && (
-                          <span className={ui.heroProductShop}>
-                            {
-                              featuredProductShop.name
-                                .replace(/\s*\(demo counter\)\s*/i, '')
-                                .trim()
-                            }
-                          </span>
-                        )}
-                      </span>
-                      <span className={ui.heroProductPrice}>
-                        KES {Number(featuredProduct.price_kes).toLocaleString()}
-                      </span>
-                    </span>
-                  </button>
+                {promoSlides.length > 0 && (
+                  <div className={ui.heroPromo}>
+                    <PromoCarousel
+                      slides={promoSlides}
+                      onSelectProduct={(id) => setActiveProductId(id)}
+                    />
+                  </div>
                 )}
               </section>
-            )}
-
-            {!activeShopFilter && !searchQuery.trim() && promoSlides.length > 0 && (
-              <PromoCarousel
-                slides={promoSlides}
-                onSelectProduct={(id) => setActiveProductId(id)}
-              />
             )}
 
             <div id="products" className={ui.browseBar}>

@@ -471,67 +471,14 @@
   transform: translateY(-2px);
 }
 
-.heroProduct {
-  display: grid;
-  gap: 10px;
-  width: 100%;
-  padding: 10px;
-  background: #fffdf9;
-  color: var(--ink);
-  border: none;
+.heroPromo {
+  min-width: 0;
+}
+
+.heroPromo .promoRoot {
   border-radius: 22px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.2);
-  text-align: left;
-  cursor: pointer;
-  font-family: inherit;
-  min-width: 0;
-  transition: transform 160ms ease;
-}
-
-.heroProduct:hover {
-  transform: translateY(-2px);
-}
-
-.heroPhoto {
-  display: block;
-  overflow: hidden;
-  border-radius: 15px;
-  min-width: 0;
-  background: #ebe6d8;
-}
-
-.heroProductMeta {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 4px 4px;
-  min-width: 0;
-}
-
-.heroProductName {
-  display: block;
-  font-size: 14.5px;
-  font-weight: 800;
-  line-height: 1.25;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-.heroProductShop {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  margin-top: 3px;
-}
-
-.heroProductPrice {
-  font-size: 17px;
-  font-weight: 800;
-  color: var(--ink);
-  white-space: nowrap;
-  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: none;
 }
 
 /* ---- Promo carousel ---- */
@@ -585,9 +532,33 @@
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.025em;
-  margin: 0 0 18px;
+  margin: 0 0 10px;
   color: #fff;
   max-width: 14ch;
+}
+
+.promoMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 14px;
+  min-width: 0;
+}
+
+.promoProductName {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(255, 253, 249, 0.82);
+  overflow-wrap: anywhere;
+}
+
+.promoProductPrice {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
 }
 
 .promoBtn {
@@ -2433,7 +2404,20 @@
 
   .promoHeadline {
     font-size: 1.55rem;
-    margin: 0 0 15px;
+    margin: 0 0 8px;
+  }
+
+  .promoMeta {
+    margin: 0 0 12px;
+    gap: 2px 8px;
+  }
+
+  .promoProductName {
+    font-size: 11.5px;
+  }
+
+  .promoProductPrice {
+    font-size: 13.5px;
   }
 
   .promoImage {

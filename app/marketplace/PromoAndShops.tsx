@@ -89,6 +89,16 @@ export function PromoCarousel({
           >
             <div className={ui.promoCopy}>
               <h2 className={ui.promoHeadline}>{slide.headline}</h2>
+              {slide.product && (
+                <div className={ui.promoMeta}>
+                  <span className={ui.promoProductName}>
+                    {slide.product.name}
+                  </span>
+                  <span className={ui.promoProductPrice}>
+                    KES {Number(slide.product.price_kes).toLocaleString()}
+                  </span>
+                </div>
+              )}
               <button
                 type="button"
                 className={ui.promoBtn}
