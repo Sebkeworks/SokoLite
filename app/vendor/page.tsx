@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { orderItemUnitPrice, orderMoney } from '@/lib/orderMath';
+import { OrderToast } from '@/app/components/OrderToast';
 import * as tus from 'tus-js-client';
 import { ProductImage } from '../ProductImage';
 import { SokoLiteLogo } from '../SokoLiteLogo';
@@ -4300,21 +4301,10 @@ export default function VendorDashboardPage() {
               </div>
             ) : (
               <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
-                {orderStatusError && (
-                  <div
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 14,
-                      fontSize: 13.5,
-                      fontWeight: 600,
-                      background: '#fef2f2',
-                      color: '#b91c1c',
-                      border: '1px solid #fecaca',
-                    }}
-                  >
-                    {orderStatusError}
-                  </div>
-                )}
+                <OrderToast
+                  message={orderStatusError}
+                  onClose={() => setOrderStatusError(null)}
+                />
                 {orders.length === 0 ? (
                   <div
                     style={{

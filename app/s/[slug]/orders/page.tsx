@@ -14,6 +14,7 @@ import {
   type ShopShortRow,
 } from './storefrontAnalysis';
 import StorefrontAnalysisPanel from './StorefrontAnalysisPanel';
+import { OrderToast } from '@/app/components/OrderToast';
 
 
 const SIGNAL = '#0b7a4b';
@@ -509,21 +510,7 @@ export default function ShopCounterOrdersPage() {
         )}
 
         {/* Orders List */}
-        {statusError && (
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 14,
-              fontSize: 13.5,
-              fontWeight: 600,
-              background: '#fef2f2',
-              color: '#b91c1c',
-              border: '1px solid #fecaca',
-            }}
-          >
-            {statusError}
-          </div>
-        )}
+        <OrderToast message={statusError} onClose={() => setStatusError(null)} />
         {loading ? (
           <div
             style={{
