@@ -1202,6 +1202,176 @@
   color: #c0392b;
 }
 
+/* ---- Category shelves ---- */
+.shelfList {
+  display: grid;
+  gap: 16px;
+}
+
+.shelf {
+  background: var(--surface);
+  border: 1px solid rgba(227, 220, 207, 0.88);
+  border-radius: 28px;
+  padding: 18px 12px 16px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+
+.shelfHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 6px 14px;
+}
+
+.shelfTitleWrap {
+  min-width: 0;
+}
+
+.shelfTitle {
+  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 0;
+  line-height: 1.08;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelfCount {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.shelfMore {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 13px;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.shelfMore:hover {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.shelfRail {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 2px 4px 6px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+}
+
+.shelfCard {
+  width: 176px;
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  background: var(--paper);
+  border: 1px solid transparent;
+  border-radius: 20px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.shelfCard:hover {
+  transform: translateY(-3px);
+  border-color: rgba(15, 122, 83, 0.25);
+  box-shadow: 0 12px 26px rgba(15, 42, 34, 0.1);
+}
+
+.shelfMedia {
+  position: relative;
+  width: 100%;
+  height: 140px;
+  border-radius: 15px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.shelfBody {
+  display: grid;
+  gap: 5px;
+  padding: 0 2px 2px;
+  min-width: 0;
+}
+
+.shelfName {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.55em;
+}
+
+.shelfShop {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--signal);
+}
+
+.shelfPrice {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-top: 2px;
+  letter-spacing: -0.02em;
+}
+
+.shelfOldPrice {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-decoration: line-through;
+  letter-spacing: 0;
+}
+
+.stockBadgeDark {
+  position: absolute;
+  bottom: 7px;
+  left: 7px;
+  background: rgba(15, 42, 34, 0.84);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 999px;
+  z-index: 2;
+}
+
 /* ---- Product grid cards ---- */
 .productGrid {
   display: grid;
@@ -1971,11 +2141,22 @@
   flex-wrap: wrap;
 }
 
+.storePriceRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .storePrice {
   font-size: 14.5px;
   font-weight: 800;
   color: var(--ink);
   letter-spacing: -0.02em;
+}
+
+.storePrice.dealPriceOffer {
+  color: #d6482f;
 }
 
 .storeLowStock {
@@ -2445,6 +2626,8 @@
   .promoImage > div:not([class]),
   .productCardMedia > img,
   .productCardMedia > div:not([class]),
+  .shelfMedia > img,
+  .shelfMedia > div:not([class]),
   .storeCardMedia > img,
   .storeCardMedia > div:not([class]) {
   width: 100% !important;
@@ -2527,15 +2710,27 @@
     justify-content: flex-end;
   }
 
-  
+  .shelf {
+    padding: 22px 18px 18px;
+    border-radius: 30px;
+  }
 
-  
+  .shelfHead {
+    padding: 0 6px 16px;
+  }
 
-  
+  .shelfTitle {
+    font-size: 28px;
+  }
 
-  
+  .shelfCard {
+    width: 192px;
+    padding: 10px;
+  }
 
-  
+  .shelfMedia {
+    height: 152px;
+  }
 
   .shopGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2824,7 +3019,33 @@
     gap: 6px;
   }
 
-  
+  .shelf {
+    border-radius: 24px;
+    padding: 16px 8px 14px;
+  }
+
+  .shelfHead {
+    padding: 0 6px 12px;
+  }
+
+  .shelfTitle {
+    font-size: 21px;
+  }
+
+  .shelfCard {
+    width: 154px;
+    border-radius: 18px;
+    padding: 7px;
+  }
+
+  .shelfMedia {
+    height: 124px;
+    border-radius: 13px;
+  }
+
+  .shelfName {
+    font-size: 12.5px;
+  }
 
   .stockPill {
     font-size: 8.5px;
@@ -2961,6 +3182,7 @@
 @media (prefers-reduced-motion: reduce) {
   .promoTrack,
   .productCard,
+  .shelfCard,
   .shopCard,
   .storeCard,
   .storeWaBtn,

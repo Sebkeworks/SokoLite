@@ -18,6 +18,7 @@ import {
   WHATSAPP_NUMBER,
   WhatsAppIcon,
   getProductImages,
+  getProductOffer,
 } from '../../marketplace/marketplaceConfig';
 import { ProductDetailView } from '../../marketplace/ProductDetailView';
 import { BagCheckoutDrawer } from '../../marketplace/BagCheckoutDrawer';
@@ -514,6 +515,26 @@ export default function ShopCatalogClient({
     return sorted;
   }, [products, selectedCategory, searchQuery, sortBy]);
 
+  const categorizedShelves = useMemo(() => {
+    const groups = new Map<string, Product[]>();
+    for (const p of filteredProducts) {
+      const cat = (p.category || 'Electrical').trim() || 'Electrical';
+      const list = groups.get(cat) || [];
+      list.push(p);
+      groups.set(cat, list);
+    }
+    return Array.from(groups.entries()).map(([category, items]) => ({
+      category,
+      items,
+    }));
+  }, [filteredProducts]);
+
+  const showCategoryShelves =
+    selectedCategory === 'All' &&
+    !searchQuery.trim() &&
+    filteredProducts.length >= 4 &&
+    categorizedShelves.length >= 2;
+
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalKes = cart.reduce(
     (sum, item) => sum + Number(item.product.price_kes) * item.quantity,
@@ -863,11 +884,105 @@ export default function ShopCatalogClient({
             <div className={ui.emptyState}>
               No matching items found in {cleanShopName}.
             </div>
+          ) : showCategoryShelves ? (
+            <div className={ui.shelfList}>
+              {categorizedShelves.map(({ category, items }) => (
+                <section key={category} className={ui.shelf}>
+                  <div className={ui.shelfHead}>
+                    <div className={ui.shelfTitleWrap}>
+                      <h2 className={ui.shelfTitle}>{category}</h2>
+                      <div className={ui.shelfCount}>
+                        {items.length} {items.length === 1 ? 'item' : 'items'}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      aria-label={`View all ${category}`}
+                      className={ui.shelfMore}
+                      onClick={() => {
+                        setSelectedCategory(category);
+                        document
+                          .getElementById('shop-catalog')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                    >
+                      →
+                    </button>
+                  </div>
+
+                  <div className={ui.shelfRail}>
+                    {items.map((product) => {
+                      const isAvailable = Boolean(product.in_stock);
+                      const offer = getProductOffer(product);
+
+                      return (
+                        <div
+                          key={product.id}
+                          onClick={() => setActiveProductId(product.id)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setActiveProductId(product.id);
+                            }
+                          }}
+                          className={`${ui.shelfCard} ${
+                            isAvailable ? '' : ui.productCardUnavailable
+                          }`}
+                        >
+                          <div className={ui.shelfMedia}>
+                            <ProductImage
+                              id={product.id}
+                              name={product.name}
+                              imageUrl={getProductImages(product)[0] || null}
+                              fullWidth
+                              height={126}
+                              fit="cover"
+                              rounded={13}
+                            />
+
+                            {offer && (
+                              <span className={ui.dealTag}>
+                                Offer · {offer.percentOff}% off
+                              </span>
+                            )}
+
+                            {!isAvailable && (
+                              <span className={ui.stockBadgeDark}>
+                                Out of stock
+                              </span>
+                            )}
+                          </div>
+
+                          <div className={ui.shelfBody}>
+                            <div className={ui.shelfName}>{product.name}</div>
+
+                            <div className={ui.shelfPrice}>
+                              <span className={offer ? ui.dealPriceOffer : ''}>
+                                KES {Number(product.price_kes).toLocaleString()}
+                              </span>
+                              {offer && (
+                                <span className={ui.shelfOldPrice}>
+                                  KES {offer.comparePrice.toLocaleString()}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
           ) : (
             <div className={ui.storeGrid}>
             {filteredProducts.map((product) => {
               const cartItem = cart.find((c) => c.product.id === product.id);
               const isAvailable = Boolean(product.in_stock);
+              const offer = getProductOffer(product);
 
               return (
                 <article
@@ -896,6 +1011,12 @@ export default function ShopCatalogClient({
                       rounded={0}
                     />
 
+                    {offer && (
+                      <span className={ui.dealTag}>
+                        Offer · {offer.percentOff}% off
+                      </span>
+                    )}
+
                     {!isAvailable && (
                       <span className={ui.storeStockPill}>Out of stock</span>
                     )}
@@ -910,8 +1031,19 @@ export default function ShopCatalogClient({
                     </div>
 
                     <div className={ui.storeCardFoot}>
-                      <div className={ui.storePrice}>
-                        KES {Number(product.price_kes).toLocaleString()}
+                      <div className={ui.storePriceRow}>
+                        <span
+                          className={`${ui.storePrice} ${
+                            offer ? ui.dealPriceOffer : ''
+                          }`}
+                        >
+                          KES {Number(product.price_kes).toLocaleString()}
+                        </span>
+                        {offer && (
+                          <span className={ui.shelfOldPrice}>
+                            KES {offer.comparePrice.toLocaleString()}
+                          </span>
+                        )}
                       </div>
                       {product.stock_qty !== null &&
                         product.stock_qty !== undefined &&

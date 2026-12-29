@@ -1181,6 +1181,26 @@ export default function MarketplaceClient({
     );
   }, [searchReels, searchQuery]);
 
+  const categorizedShelves = useMemo(() => {
+    const groups = new Map<string, Product[]>();
+    for (const p of visibleProducts) {
+      const cat = (p.category || 'Electrical').trim() || 'Electrical';
+      const list = groups.get(cat) || [];
+      list.push(p);
+      groups.set(cat, list);
+    }
+    return Array.from(groups.entries()).map(([category, items]) => ({
+      category,
+      items,
+    }));
+  }, [visibleProducts]);
+
+  const showCategoryShelves =
+    selectedCategory === 'All' &&
+    !searchQuery.trim() &&
+    visibleProducts.length >= 4 &&
+    categorizedShelves.length >= 2;
+
   const paginatedProducts = useMemo(
     () => visibleProducts.slice(0, visibleLimit),
     [visibleProducts, visibleLimit]
@@ -2735,17 +2755,20 @@ export default function MarketplaceClient({
               </section>
             )}
 
-            <div className={ui.popularHead}>
-              <h2 className={ui.popularTitle}>
-                {selectedCategory === 'All' ? 'Popular now' : selectedCategory}
-              </h2>
-              <span className={ui.popularNote}>Pay by M-Pesa or card</span>
-            </div>
+            {!showCategoryShelves && (
+              <div className={ui.popularHead}>
+                <h2 className={ui.popularTitle}>
+                  {selectedCategory === 'All' ? 'Popular now' : selectedCategory}
+                </h2>
+                <span className={ui.popularNote}>Pay by M-Pesa or card</span>
+              </div>
+            )}
 
             <div className={ui.resultBar}>
               {(activeShopFilter ||
                 selectedCategory !== 'All' ||
-                searchQuery.trim().length > 0) && (
+                searchQuery.trim().length > 0 ||
+                showCategoryShelves) && (
                 <span>
                   {visibleProducts.length}{' '}
                   {visibleProducts.length === 1 ? 'item' : 'items'} ·{' '}
@@ -2784,6 +2807,131 @@ export default function MarketplaceClient({
             {visibleProducts.length === 0 ? (
               <div className={ui.emptyState}>
                 No matching electrical products found.
+              </div>
+            ) : showCategoryShelves ? (
+              <div className={ui.shelfList}>
+                {categorizedShelves.map(({ category, items }) => (
+                  <section key={category} className={ui.shelf}>
+                    <div className={ui.shelfHead}>
+                      <div className={ui.shelfTitleWrap}>
+                        <h2 className={ui.shelfTitle}>{category}</h2>
+                        <div className={ui.shelfCount}>
+                          {items.length} {items.length === 1 ? 'item' : 'items'}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label={`View all ${category}`}
+                        className={ui.shelfMore}
+                        onClick={() => {
+                          setSelectedCategory(category);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        →
+                      </button>
+                    </div>
+
+                    <div className={ui.shelfRail}>
+                      {items.map((product) => {
+                        const productShop = product.shop_id
+                          ? shopMap.get(product.shop_id)
+                          : null;
+                        const cleanShopName = productShop
+                          ? productShop.name.replace(/\s*\(demo counter\)\s*/i, '').trim()
+                          : '';
+                        const isSaved = wishlistIds.includes(product.id);
+                        const isAvailable = Boolean(product.in_stock);
+                        const offer = getProductOffer(product);
+
+                        return (
+                          <div
+                            key={product.id}
+                            onClick={() => setActiveProductId(product.id)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setActiveProductId(product.id);
+                              }
+                            }}
+                            className={`${ui.shelfCard} ${
+                              isAvailable ? '' : ui.productCardUnavailable
+                            }`}
+                          >
+                            <div className={ui.shelfMedia}>
+                              <ProductImage
+                                id={product.id}
+                                name={product.name}
+                                imageUrl={getProductImages(product)[0] || null}
+                                fullWidth
+                                height={126}
+                                fit="cover"
+                                rounded={13}
+                              />
+
+                              <button
+                                type="button"
+                                aria-label={
+                                  isSaved
+                                    ? `Remove ${product.name} from wishlist`
+                                    : `Save ${product.name} to wishlist`
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleWishlist(product.id);
+                                }}
+                                className={`${ui.wishBtn} ${
+                                  isSaved ? ui.wishBtnActive : ''
+                                }`}
+                              >
+                                {isSaved ? '♥' : '♡'}
+                              </button>
+
+                              {!isAvailable && (
+                                <span className={ui.stockBadgeDark}>
+                                  Out of stock
+                                </span>
+                              )}
+                            </div>
+
+                            <div className={ui.shelfBody}>
+                              <div className={ui.shelfName}>{product.name}</div>
+
+                              {!activeShopFilter && cleanShopName && (
+                                <div className={ui.shelfShop}>
+                                  <span className={ui.productShopName}>
+                                    {cleanShopName}
+                                  </span>
+                                  {hasShopBlueTick(productShop) && (
+                                    <BlueVerifiedTick size={12} />
+                                  )}
+                                </div>
+                              )}
+
+                              <div
+                                className={`${ui.shelfPrice} ${
+                                  isAvailable ? '' : ui.priceMuted
+                                }`}
+                              >
+                                <span className={offer ? ui.dealPriceOffer : ''}>
+                                  KES {Number(product.price_kes).toLocaleString()}
+                                </span>
+                                {offer && (
+                                  <span className={ui.shelfOldPrice}>
+                                    KES {offer.comparePrice.toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             ) : (
               <div className={ui.productGrid}>
