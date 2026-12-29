@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sokolite-shell-v4';
+const CACHE_NAME = 'sokolite-shell-v5';
 const SHELL = ['/', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
@@ -16,6 +16,16 @@ self.addEventListener('activate', (event) => {
   );
   self.clients.claim();
 });
+
+// Signed-in pages must never be stored by the Cache API on a shared device.
+const PRIVATE_PREFIXES = ['/vendor', '/admin', '/buyer', '/reset-password', '/orders'];
+
+function isPrivatePath(pathname) {
+  if (PRIVATE_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
+    return true;
+  }
+  return /^\/s\/[^/]+\/orders(\/|$)/.test(pathname);
+}
 
 function canCache(res) {
   if (!res || res.status !== 200) return false;
@@ -48,6 +58,13 @@ self.addEventListener('fetch', (event) => {
   // owner-only data for the same URL, so the Cache API must not reuse a
   // response across sessions.
   if (url.pathname.startsWith('/api/') || req.headers.has('authorization')) {
+    return;
+  }
+
+  // Private pages go straight to the network: no cache write, no cache
+  // fallback. They must not be shown offline on a shared device.
+  if (isPrivatePath(url.pathname)) {
+    event.respondWith(fetch(req));
     return;
   }
 
