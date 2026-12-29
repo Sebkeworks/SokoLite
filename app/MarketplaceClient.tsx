@@ -48,6 +48,7 @@ import {
   type ShopPlaceInfo,
 } from './marketplace/nearby';
 import { ProductDetailView } from './marketplace/ProductDetailView';
+import { useCategoryUrl } from './marketplace/categoryUrl';
 import { BagCheckoutDrawer } from './marketplace/BagCheckoutDrawer';
 import ui from './marketplace/ui.module.css';
 
@@ -203,8 +204,13 @@ function UserProfileIcon() {
   );
 }
 
+const OFFERS_CATEGORY = 'Offers';
+
 function CategoryTileIcon({ category }: { category: string }) {
   const key = category.toLowerCase();
+  if (key === OFFERS_CATEGORY.toLowerCase()) {
+    return <BoltIcon size={24} />;
+  }
   if (key === 'all') {
     return (
       <svg
@@ -364,7 +370,7 @@ export default function MarketplaceClient({
 
   const [showingVendors, setShowingVendors] = useState(false);
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedCategory, setSelectedCategory] = useCategoryUrl(() => categories);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [chosenLocation, setChosenLocation] = useState<BuyerLocation | null>(null);
   const [isLocationOpen, setIsLocationOpen] = useState(false);
@@ -626,6 +632,14 @@ export default function MarketplaceClient({
     return counts;
   }, [products]);
 
+  const offerCount = useMemo(() => {
+    const relevantProducts =
+      selectedShopId === 'all'
+        ? products
+        : products.filter((p) => p.shop_id === selectedShopId);
+    return relevantProducts.filter((p) => Boolean(getProductOffer(p))).length;
+  }, [products, selectedShopId]);
+
   const categories = useMemo(() => {
     const relevantProducts =
       selectedShopId === 'all'
@@ -633,9 +647,14 @@ export default function MarketplaceClient({
         : products.filter((p) => p.shop_id === selectedShopId);
     const cats = relevantProducts
       .map((p) => p.category)
-      .filter((c): c is string => Boolean(c && c.trim()));
-    return ['All', ...Array.from(new Set(cats))];
-  }, [products, selectedShopId]);
+      .filter((c): c is string => Boolean(c && c.trim()))
+      .filter((c) => c.trim().toLowerCase() !== OFFERS_CATEGORY.toLowerCase());
+    return [
+      'All',
+      ...(offerCount > 0 ? [OFFERS_CATEGORY] : []),
+      ...Array.from(new Set(cats)),
+    ];
+  }, [products, selectedShopId, offerCount]);
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -1153,7 +1172,10 @@ export default function MarketplaceClient({
     const list = products.filter((p) => {
       const matchesShop = selectedShopId === 'all' || p.shop_id === selectedShopId;
       const matchesCategory =
-        selectedCategory === 'All' || (p.category || 'Electrical') === selectedCategory;
+        selectedCategory === 'All' ||
+        (selectedCategory === OFFERS_CATEGORY
+          ? Boolean(getProductOffer(p))
+          : (p.category || 'Electrical') === selectedCategory);
       const q = searchQuery.toLowerCase().trim();
       const matchesQuery =
         !q ||
@@ -2671,7 +2693,7 @@ export default function MarketplaceClient({
                       <span className={ui.catChipIcon} aria-hidden="true">
                         <CategoryTileIcon category={cat} />
                       </span>
-                      {cat}
+                      {cat === OFFERS_CATEGORY ? `Offers · ${offerCount}` : cat}
                     </button>
                   );
                 })}
@@ -2945,6 +2967,7 @@ export default function MarketplaceClient({
                   const cartItem = cart.find((c) => c.product.id === product.id);
                   const isSaved = wishlistIds.includes(product.id);
                   const isAvailable = Boolean(product.in_stock);
+                  const offer = getProductOffer(product);
 
                   return (
                     <div
@@ -2991,6 +3014,14 @@ export default function MarketplaceClient({
                           {isSaved ? '♥' : '♡'}
                         </button>
 
+                        {offer && (
+                          <span
+                            className={`${ui.dealTag} ${ui.productOfferTag}`}
+                          >
+                            Offer · {offer.percentOff}% off
+                          </span>
+                        )}
+
                         <span
                           className={`${ui.stockPill} ${
                             isAvailable ? '' : ui.stockPillOff
@@ -3015,12 +3046,19 @@ export default function MarketplaceClient({
                         )}
 
                         <div className={ui.productCardFoot}>
-                          <div
-                            className={`${ui.productPrice} ${
-                              isAvailable ? '' : ui.priceMuted
-                            }`}
-                          >
-                            KES {Number(product.price_kes).toLocaleString()}
+                          <div className={ui.productPriceRow}>
+                            <span
+                              className={`${ui.productPrice} ${
+                                offer ? ui.dealPriceOffer : ''
+                              } ${isAvailable ? '' : ui.priceMuted}`}
+                            >
+                              KES {Number(product.price_kes).toLocaleString()}
+                            </span>
+                            {offer && (
+                              <span className={ui.dealOldPrice}>
+                                KES {offer.comparePrice.toLocaleString()}
+                              </span>
+                            )}
                           </div>
 
                           {!isAvailable ? (

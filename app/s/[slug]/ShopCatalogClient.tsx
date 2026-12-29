@@ -21,6 +21,7 @@ import {
   getProductOffer,
 } from '../../marketplace/marketplaceConfig';
 import { ProductDetailView } from '../../marketplace/ProductDetailView';
+import { useCategoryUrl } from '../../marketplace/categoryUrl';
 import { BagCheckoutDrawer } from '../../marketplace/BagCheckoutDrawer';
 import ui from '../../marketplace/ui.module.css';
 import { useBodyScrollLock } from '../../marketplace/useBodyScrollLock';
@@ -42,6 +43,8 @@ interface ShopReel {
 }
 
 type StorefrontTab = 'products' | 'reels';
+
+const OFFERS_CATEGORY = 'Offers';
 
 function ProductsGridIcon({ size = 20 }: { size?: number }) {
   return (
@@ -232,7 +235,7 @@ export default function ShopCatalogClient({
   products: Product[];
 }) {
   const [activeTab, setActiveTab] = useState<StorefrontTab>('products');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedCategory, setSelectedCategory] = useCategoryUrl(() => categories);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<string>('default');
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
@@ -300,12 +303,22 @@ export default function ShopCatalogClient({
     Boolean(shop.is_verified) &&
     String(shop.verification_status || '').toLowerCase() === 'verified';
 
+  const offerCount = useMemo(
+    () => products.filter((p) => Boolean(getProductOffer(p))).length,
+    [products]
+  );
+
   const categories = useMemo(() => {
     const cats = products
       .map((p) => p.category)
-      .filter((c): c is string => Boolean(c && c.trim()));
-    return ['All', ...Array.from(new Set(cats))];
-  }, [products]);
+      .filter((c): c is string => Boolean(c && c.trim()))
+      .filter((c) => c.trim().toLowerCase() !== OFFERS_CATEGORY.toLowerCase());
+    return [
+      'All',
+      ...(offerCount > 0 ? [OFFERS_CATEGORY] : []),
+      ...Array.from(new Set(cats)),
+    ];
+  }, [products, offerCount]);
 
   useEffect(() => {
     if (activeTab === 'reels') {
@@ -499,7 +512,10 @@ export default function ShopCatalogClient({
     const q = searchQuery.toLowerCase().trim();
     const list = products.filter((p) => {
       const matchesCategory =
-        selectedCategory === 'All' || (p.category || 'Electrical') === selectedCategory;
+        selectedCategory === 'All' ||
+        (selectedCategory === OFFERS_CATEGORY
+          ? Boolean(getProductOffer(p))
+          : (p.category || 'Electrical') === selectedCategory);
       const matchesQuery =
         !q ||
         p.name.toLowerCase().includes(q) ||
@@ -832,7 +848,7 @@ export default function ShopCatalogClient({
                         active ? ui.chipActive : ''
                       }`}
                     >
-                      {cat}
+                      {cat === OFFERS_CATEGORY ? `Offers · ${offerCount}` : cat}
                     </button>
                   );
                 })}
@@ -858,7 +874,11 @@ export default function ShopCatalogClient({
             <span>
               {filteredProducts.length}{' '}
               {filteredProducts.length === 1 ? 'item' : 'items'}
-              {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ' available'}
+              {selectedCategory === OFFERS_CATEGORY
+                ? ' on offer'
+                : selectedCategory !== 'All'
+                  ? ` in ${selectedCategory}`
+                  : ' available'}
             </span>
             {(selectedCategory !== 'All' || searchQuery.trim()) && (
               <button
