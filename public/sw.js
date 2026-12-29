@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sokolite-shell-v3';
+const CACHE_NAME = 'sokolite-shell-v4';
 const SHELL = ['/', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
@@ -23,6 +23,21 @@ function canCache(res) {
   return !cacheControl.includes('no-store') && !cacheControl.includes('private');
 }
 
+// Always try the network first so a new deploy shows up on the next load.
+// Fall back to the cached copy only when the network fails (offline).
+async function networkFirst(req, fallbackKey) {
+  try {
+    const res = await fetch(req);
+    if (canCache(res)) {
+      const copy = res.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+    }
+    return res;
+  } catch {
+    return (await caches.match(fallbackKey ?? req)) || Response.error();
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -36,33 +51,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (canCache(res)) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((r) => r || caches.match('/')))
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetchPromise = fetch(req)
-        .then((res) => {
-          if (canCache(res)) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
-  );
+  // Navigations fall back to the cached home shell; other requests fall back
+  // to their own cached copy.
+  event.respondWith(networkFirst(req, req.mode === 'navigate' ? '/' : undefined));
 });
