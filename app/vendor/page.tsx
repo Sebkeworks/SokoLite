@@ -443,6 +443,28 @@ const fieldStyle: React.CSSProperties = {
   color: INK,
 };
 
+function isValidDiscountPercent(percent: number) {
+  return Number.isFinite(percent) && percent > 0 && percent < 100;
+}
+
+function isValidOldPrice(oldPrice: number, price: number) {
+  return (
+    Number.isFinite(oldPrice) &&
+    oldPrice > 0 &&
+    Number.isFinite(price) &&
+    price > 0 &&
+    oldPrice > price
+  );
+}
+
+function oldPriceFromDiscount(price: number, percent: number) {
+  return Math.round(price / (1 - percent / 100));
+}
+
+function discountFromOldPrice(price: number, oldPrice: number) {
+  return Math.max(1, Math.round((1 - price / oldPrice) * 100));
+}
+
 export default function VendorDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -499,6 +521,7 @@ export default function VendorDashboardPage() {
   const [itemName, setItemName] = useState('');
   const [itemPrice, setItemPrice] = useState('');
   const [itemComparePrice, setItemComparePrice] = useState('');
+  const [itemDiscountPercent, setItemDiscountPercent] = useState('');
   const [itemCategory, setItemCategory] = useState('General');
   const [itemDesc, setItemDesc] = useState('');
   const [itemImageUrls, setItemImageUrls] = useState<string[]>([]);
@@ -511,6 +534,27 @@ export default function VendorDashboardPage() {
   const [stockEditorValue, setStockEditorValue] = useState('');
   const [stockEditorError, setStockEditorError] = useState('');
   const [savingStock, setSavingStock] = useState(false);
+
+  const itemPriceNum = Number(itemPrice);
+  const itemCompareRaw = itemComparePrice.trim();
+  const itemCompareNum = itemCompareRaw === '' ? null : Number(itemCompareRaw);
+  const itemDiscountRaw = itemDiscountPercent.trim();
+  const itemDiscountInvalid =
+    itemDiscountRaw !== '' &&
+    !isValidDiscountPercent(Number(itemDiscountRaw));
+  const itemOfferInvalid =
+    itemCompareNum !== null && !isValidOldPrice(itemCompareNum, itemPriceNum);
+  const itemOfferValid = itemCompareNum !== null && !itemOfferInvalid;
+  const itemOfferPercent = itemOfferValid
+    ? discountFromOldPrice(itemPriceNum, itemCompareNum as number)
+    : null;
+  const itemOfferError = itemDiscountInvalid
+    ? 'Discount must be between 1% and 99%.'
+    : itemCompareRaw !== '' && !(itemPriceNum > 0)
+      ? 'Enter the new price first so the old price can be checked.'
+      : itemOfferInvalid
+        ? 'Old price must be higher than the new price.'
+        : null;
 
   // Shorts upload state
   const shortFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1224,6 +1268,51 @@ export default function VendorDashboardPage() {
     setPhotoStatusMsg('Photo link added ✓');
   }
 
+  function handleItemPriceChange(next: string) {
+    setItemPrice(next);
+    const price = Number(next);
+    if (next.trim() === '' || !(price > 0) || !Number.isFinite(price)) return;
+    const pct = Number(itemDiscountPercent.trim());
+    if (isValidDiscountPercent(pct)) {
+      setItemComparePrice(String(oldPriceFromDiscount(price, pct)));
+      return;
+    }
+    const old = Number(itemComparePrice.trim());
+    if (isValidOldPrice(old, price)) {
+      setItemDiscountPercent(String(discountFromOldPrice(price, old)));
+    }
+  }
+
+  function handleItemDiscountChange(next: string) {
+    setItemDiscountPercent(next);
+    setItemFormError('');
+    const pct = Number(next);
+    const price = Number(itemPrice);
+    if (next.trim() === '') {
+      setItemComparePrice('');
+      return;
+    }
+    if (price > 0 && isValidDiscountPercent(pct)) {
+      setItemComparePrice(String(oldPriceFromDiscount(price, pct)));
+    }
+  }
+
+  function handleItemOldPriceChange(next: string) {
+    setItemComparePrice(next);
+    setItemFormError('');
+    const old = Number(next);
+    const price = Number(itemPrice);
+    setItemDiscountPercent(
+      isValidOldPrice(old, price) ? String(discountFromOldPrice(price, old)) : ''
+    );
+  }
+
+  function clearItemOffer() {
+    setItemComparePrice('');
+    setItemDiscountPercent('');
+    setItemFormError('');
+  }
+
   function openNewProductForm() {
     setEditingProductId(null);
     setStockEditorProductId(null);
@@ -1232,6 +1321,7 @@ export default function VendorDashboardPage() {
     setItemName('');
     setItemPrice('');
     setItemComparePrice('');
+    setItemDiscountPercent('');
     setItemCategory('General');
     setItemDesc('');
     setItemImageUrls([]);
@@ -1251,6 +1341,17 @@ export default function VendorDashboardPage() {
     setItemComparePrice(
       product.compare_price_kes != null ? String(product.compare_price_kes) : ''
     );
+    setItemDiscountPercent(
+      product.compare_price_kes != null &&
+        Number(product.compare_price_kes) > Number(product.price_kes)
+        ? String(
+            discountFromOldPrice(
+              Number(product.price_kes),
+              Number(product.compare_price_kes)
+            )
+          )
+        : ''
+    );
     setItemCategory(product.category || 'General');
     setItemDesc(product.short_description || '');
     setItemImageUrls(getProductImages(product));
@@ -1264,19 +1365,11 @@ export default function VendorDashboardPage() {
     e.preventDefault();
     if (!shop || !itemName.trim() || !itemPrice) return;
 
-    const parsedPrice = Number(itemPrice);
-    const compareRaw = itemComparePrice.trim();
-    const parsedCompare = compareRaw === '' ? null : Number(compareRaw);
-    if (parsedCompare !== null) {
-      if (!Number.isFinite(parsedCompare) || parsedCompare <= 0) {
-        setItemFormError('Enter a valid compare-at price, or leave it empty.');
-        return;
-      }
-      if (parsedCompare <= parsedPrice) {
-        setItemFormError('Compare-at price must be higher than the price.');
-        return;
-      }
+    if (itemOfferError) {
+      setItemFormError(itemOfferError);
+      return;
     }
+    const parsedCompare = itemCompareNum;
 
     setSavingItem(true);
     setItemFormError('');
@@ -1833,7 +1926,7 @@ export default function VendorDashboardPage() {
                     min={1}
                     placeholder="Price (KES)"
                     value={itemPrice}
-                    onChange={(e) => setItemPrice(e.target.value)}
+                    onChange={(e) => handleItemPriceChange(e.target.value)}
                     style={fieldStyle}
                   />
                   <input
@@ -1845,17 +1938,129 @@ export default function VendorDashboardPage() {
                   />
                 </div>
 
-                <input
-                  type="number"
-                  min={1}
-                  placeholder="Compare-at price (KES, optional)"
-                  value={itemComparePrice}
-                  onChange={(e) => setItemComparePrice(e.target.value)}
-                  style={fieldStyle}
-                />
-                <div style={{ fontSize: 11.5, color: INK_MUTED, marginTop: -4 }}>
-                  Old price for an offer. Leave empty for no offer. Must be
-                  higher than the price.
+                <div
+                  style={{
+                    display: 'grid',
+                    gap: 8,
+                    padding: 12,
+                    borderRadius: 16,
+                    border: `1px solid ${itemOfferInvalid || itemDiscountInvalid ? '#e5a39a' : HAIRLINE}`,
+                    background: PAPER,
+                    minWidth: 0,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <strong style={{ fontSize: 12.5, color: INK }}>
+                      Offer (optional)
+                    </strong>
+                    {(itemComparePrice.trim() !== '' ||
+                      itemDiscountPercent.trim() !== '') && (
+                      <button
+                        type="button"
+                        onClick={clearItemOffer}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: SIGNAL,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Remove offer
+                      </button>
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                      gap: 10,
+                      minWidth: 0,
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: 'grid',
+                        gap: 4,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: INK_MUTED,
+                        minWidth: 0,
+                      }}
+                    >
+                      Discount %
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        inputMode="decimal"
+                        placeholder="e.g. 15"
+                        value={itemDiscountPercent}
+                        onChange={(e) => handleItemDiscountChange(e.target.value)}
+                        style={fieldStyle}
+                        aria-label="Discount percent"
+                      />
+                    </label>
+                    <label
+                      style={{
+                        display: 'grid',
+                        gap: 4,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: INK_MUTED,
+                        minWidth: 0,
+                      }}
+                    >
+                      Old price (KES)
+                      <input
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        placeholder="e.g. 2600"
+                        value={itemComparePrice}
+                        onChange={(e) => handleItemOldPriceChange(e.target.value)}
+                        style={fieldStyle}
+                        aria-label="Old price in KES"
+                      />
+                    </label>
+                  </div>
+
+                  {itemOfferValid && itemOfferPercent !== null ? (
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: SIGNAL,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      New price KES {itemPriceNum.toLocaleString()} · Old price{' '}
+                      <span style={{ textDecoration: 'line-through' }}>
+                        KES {(itemCompareNum as number).toLocaleString()}
+                      </span>{' '}
+                      · {itemOfferPercent}% off
+                    </div>
+                  ) : itemOfferError ? (
+                    <div style={{ fontSize: 12, fontWeight: 600, color: '#b3261e' }}>
+                      {itemOfferError}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 11.5, color: INK_MUTED }}>
+                      Type a discount percent or an old price. The other one
+                      fills in by itself. The old price is crossed out on cards.
+                      Leave both empty for no offer.
+                    </div>
+                  )}
                 </div>
 
                 <input
