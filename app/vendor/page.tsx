@@ -120,6 +120,7 @@ interface CatalogProduct {
   name: string;
   price_kes: number;
   compare_price_kes?: number | null;
+  offer_ends_at?: string | null;
   category: string | null;
   in_stock: boolean;
   stock_qty: number | null;
@@ -522,6 +523,7 @@ export default function VendorDashboardPage() {
   const [itemPrice, setItemPrice] = useState('');
   const [itemComparePrice, setItemComparePrice] = useState('');
   const [itemDiscountPercent, setItemDiscountPercent] = useState('');
+  const [itemOfferEndsAt, setItemOfferEndsAt] = useState('');
   const [itemCategory, setItemCategory] = useState('General');
   const [itemDesc, setItemDesc] = useState('');
   const [itemImageUrls, setItemImageUrls] = useState<string[]>([]);
@@ -548,13 +550,19 @@ export default function VendorDashboardPage() {
   const itemOfferPercent = itemOfferValid
     ? discountFromOldPrice(itemPriceNum, itemCompareNum as number)
     : null;
+  const itemOfferEndsInvalid =
+    itemCompareRaw !== '' &&
+    itemOfferEndsAt.trim() !== '' &&
+    new Date(`${itemOfferEndsAt.trim()}T23:59:59`).getTime() <= Date.now();
   const itemOfferError = itemDiscountInvalid
     ? 'Discount must be between 1% and 99%.'
     : itemCompareRaw !== '' && !(itemPriceNum > 0)
       ? 'Enter the new price first so the old price can be checked.'
       : itemOfferInvalid
         ? 'Old price must be higher than the new price.'
-        : null;
+        : itemOfferEndsInvalid
+          ? 'Offer end date must be in the future.'
+          : null;
 
   // Shorts upload state
   const shortFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -607,7 +615,7 @@ export default function VendorDashboardPage() {
           .order('created_at', { ascending: false }),
         supabase
           .from('products')
-          .select('id, name, price_kes, compare_price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
+          .select('id, name, price_kes, compare_price_kes, offer_ends_at, category, in_stock, stock_qty, short_description, image_url, image_urls')
           .eq('shop_id', targetShop.id)
           .order('sort_order', { ascending: true }),
         supabase
@@ -1290,6 +1298,7 @@ export default function VendorDashboardPage() {
     const price = Number(itemPrice);
     if (next.trim() === '') {
       setItemComparePrice('');
+      setItemOfferEndsAt('');
       return;
     }
     if (price > 0 && isValidDiscountPercent(pct)) {
@@ -1305,11 +1314,13 @@ export default function VendorDashboardPage() {
     setItemDiscountPercent(
       isValidOldPrice(old, price) ? String(discountFromOldPrice(price, old)) : ''
     );
+    if (next.trim() === '') setItemOfferEndsAt('');
   }
 
   function clearItemOffer() {
     setItemComparePrice('');
     setItemDiscountPercent('');
+    setItemOfferEndsAt('');
     setItemFormError('');
   }
 
@@ -1322,6 +1333,7 @@ export default function VendorDashboardPage() {
     setItemPrice('');
     setItemComparePrice('');
     setItemDiscountPercent('');
+    setItemOfferEndsAt('');
     setItemCategory('General');
     setItemDesc('');
     setItemImageUrls([]);
@@ -1340,6 +1352,9 @@ export default function VendorDashboardPage() {
     setItemPrice(String(product.price_kes));
     setItemComparePrice(
       product.compare_price_kes != null ? String(product.compare_price_kes) : ''
+    );
+    setItemOfferEndsAt(
+      product.offer_ends_at ? String(product.offer_ends_at).slice(0, 10) : ''
     );
     setItemDiscountPercent(
       product.compare_price_kes != null &&
@@ -1370,6 +1385,10 @@ export default function VendorDashboardPage() {
       return;
     }
     const parsedCompare = itemCompareNum;
+    const parsedOfferEndsAt =
+      parsedCompare !== null && itemOfferEndsAt.trim()
+        ? new Date(`${itemOfferEndsAt.trim()}T23:59:59`).toISOString()
+        : null;
 
     setSavingItem(true);
     setItemFormError('');
@@ -1391,13 +1410,14 @@ export default function VendorDashboardPage() {
           name: itemName.trim(),
           price_kes: Number(itemPrice),
           compare_price_kes: parsedCompare,
+          offer_ends_at: parsedOfferEndsAt,
           category: itemCategory.trim() || 'General',
           short_description: itemDesc.trim() || null,
           ...imagePayload,
         })
         .eq('id', editingProductId)
         .eq('shop_id', shop.id)
-        .select('id, name, price_kes, compare_price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
+        .select('id, name, price_kes, compare_price_kes, offer_ends_at, category, in_stock, stock_qty, short_description, image_url, image_urls')
         .single();
 
       setSavingItem(false);
@@ -1428,12 +1448,13 @@ export default function VendorDashboardPage() {
         slug,
         price_kes: Number(itemPrice),
         compare_price_kes: parsedCompare,
+        offer_ends_at: parsedOfferEndsAt,
         category: itemCategory.trim() || 'General',
         short_description: itemDesc.trim() || null,
         ...imagePayload,
         in_stock: true,
       })
-      .select('id, name, price_kes, compare_price_kes, category, in_stock, stock_qty, short_description, image_url, image_urls')
+      .select('id, name, price_kes, compare_price_kes, offer_ends_at, category, in_stock, stock_qty, short_description, image_url, image_urls')
       .single();
 
     setSavingItem(false);
@@ -2034,6 +2055,28 @@ export default function VendorDashboardPage() {
                       />
                     </label>
                   </div>
+
+                  {(itemCompareRaw !== '' || itemDiscountRaw !== '') && (
+                    <label
+                      style={{
+                        display: 'grid',
+                        gap: 4,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: INK_MUTED,
+                        minWidth: 0,
+                      }}
+                    >
+                      Offer ends (optional)
+                      <input
+                        type="date"
+                        value={itemOfferEndsAt}
+                        onChange={(e) => setItemOfferEndsAt(e.target.value)}
+                        style={fieldStyle}
+                        aria-label="Offer end date"
+                      />
+                    </label>
+                  )}
 
                   {itemOfferValid && itemOfferPercent !== null ? (
                     <div

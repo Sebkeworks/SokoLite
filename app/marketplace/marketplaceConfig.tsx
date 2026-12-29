@@ -51,6 +51,7 @@ export interface Product {
   specs: string[] | Record<string, string> | null;
   price_kes: number;
   compare_price_kes?: number | null;
+  offer_ends_at?: string | null;
   category: string | null;
   in_stock: boolean;
   stock_qty?: number | null;
@@ -70,6 +71,7 @@ export function getProductOffer(
   product?: {
     price_kes?: number | null;
     compare_price_kes?: number | null;
+    offer_ends_at?: string | null;
   } | null
 ): ProductOffer | null {
   if (!product) return null;
@@ -77,6 +79,10 @@ export function getProductOffer(
   const compare = Number(product.compare_price_kes);
   if (!Number.isFinite(price) || !Number.isFinite(compare)) return null;
   if (price <= 0 || compare <= price) return null;
+  if (product.offer_ends_at) {
+    const endsAt = new Date(product.offer_ends_at).getTime();
+    if (!Number.isFinite(endsAt) || endsAt <= Date.now()) return null;
+  }
   const percentOff = Math.round(((compare - price) / compare) * 100);
   if (percentOff < 1) return null;
   return { comparePrice: compare, percentOff, saveKes: compare - price };
