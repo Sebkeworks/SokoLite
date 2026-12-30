@@ -1124,18 +1124,26 @@ export default function AdminDashboardPage() {
           </div>
         </header>
 
-        {/* Feedback Banner */}
+        {/* Feedback Popup */}
         {bannerMessage && (
           <div
+            role="status"
+            aria-live="polite"
             style={{
+              position: 'fixed',
+              top: 16,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: 'min(560px, calc(100vw - 24px))',
+              zIndex: 1000,
               background: '#ecfdf5',
               border: `1px solid ${SIGNAL}`,
               color: '#065f46',
               borderRadius: 12,
-              padding: '10px 14px',
+              padding: '12px 14px',
               fontSize: 13,
               fontWeight: 600,
-              marginBottom: 16,
+              boxShadow: '0 10px 30px rgba(15, 23, 42, 0.18)',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
@@ -1145,6 +1153,7 @@ export default function AdminDashboardPage() {
             <span>{bannerMessage}</span>
             <button
               type="button"
+              aria-label="Close status message"
               onClick={() => setBannerMessage('')}
               style={{
                 background: 'none',
