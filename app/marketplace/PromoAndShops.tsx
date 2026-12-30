@@ -134,7 +134,7 @@ export function PromoCarousel({
                     className={ui.promoBtn}
                     onClick={openSlide}
                   >
-                    Shop now →
+                    Shop now
                   </button>
                 )}
               </div>
@@ -319,7 +319,7 @@ export function ShopsDirectoryView({
                   </div>
 
                   <span className={ui.shopCount}>
-                    {itemCount} {itemCount === 1 ? 'item' : 'items'} →
+                    {itemCount} {itemCount === 1 ? 'item' : 'items'}
                   </span>
                 </div>
 

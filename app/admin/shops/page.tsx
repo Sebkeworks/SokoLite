@@ -527,7 +527,7 @@ export default function AdminShopsPage() {
                   textDecoration: "none",
                 }}
               >
-                ← Marketplace
+                Marketplace
               </a>
               <a
                 href="/admin"
@@ -538,7 +538,7 @@ export default function AdminShopsPage() {
                   textDecoration: "none",
                 }}
               >
-                Orders &amp; Revenue →
+                Orders &amp; Revenue
               </a>
               <a
                 href="/vendor/signup"
@@ -549,7 +549,7 @@ export default function AdminShopsPage() {
                   textDecoration: "none",
                 }}
               >
-                Seller Signup Page ↗
+                Seller Signup Page
               </a>
             </div>
             <h1
@@ -778,7 +778,7 @@ export default function AdminShopsPage() {
                                 rel="noopener noreferrer"
                                 style={{ color: "#059669", fontWeight: 700 }}
                               >
-                                Shop Photo ↗
+                                Shop Photo
                               </a>
                             </>
                           ) : null}
@@ -792,7 +792,7 @@ export default function AdminShopsPage() {
                                 rel="noopener noreferrer"
                                 style={{ color: "#059669", fontWeight: 700 }}
                               >
-                                ID Doc ↗
+                                ID Doc
                               </a>
                             </>
                           ) : null}
@@ -892,7 +892,7 @@ export default function AdminShopsPage() {
                               textDecoration: "none",
                             }}
                           >
-                            WhatsApp ↗
+                            WhatsApp
                           </a>
                         )}
                         <button

@@ -145,7 +145,7 @@ export async function POST(req: Request) {
             <strong>${reasonLine}</strong>
           </p>
           <p>Update your details or upload clearer verification documents here:</p>
-          <p><a href="${statusUrl}" style="display:inline-block;background:#059669;color:#ffffff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:700;">Review &amp; Resubmit Application →</a></p>
+          <p><a href="${statusUrl}" style="display:inline-block;background:#059669;color:#ffffff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:700;">Review &amp; Resubmit Application</a></p>
         </div>
       `;
     } else {

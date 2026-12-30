@@ -303,7 +303,7 @@ export default function ShopCounterOrdersPage() {
                 textDecoration: 'none',
               }}
             >
-              Storefront ↗
+              Storefront
             </a>
 
             <a
@@ -677,7 +677,7 @@ export default function ShopCounterOrdersPage() {
                           alignItems: 'center',
                         }}
                       >
-                        WhatsApp ↗
+                        WhatsApp
                       </a>
                     )}
                   </div>
@@ -763,7 +763,7 @@ export default function ShopCounterOrdersPage() {
                             cursor: 'pointer',
                           }}
                         >
-                          {isBreakdownOpen ? 'Hide ▴' : 'Breakdown ▾'}
+                          {isBreakdownOpen ? 'Hide' : 'Breakdown'}
                         </button>
                       </div>
 

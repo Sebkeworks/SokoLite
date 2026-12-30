@@ -2259,7 +2259,6 @@ export default function VendorDashboardPage() {
                 }}
               >
                 <span>Storefront</span>
-                <span aria-hidden="true">↗</span>
               </a>
 
               <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
@@ -2376,7 +2375,6 @@ export default function VendorDashboardPage() {
                       }}
                     >
                       <span>Counter Orders</span>
-                      <span>→</span>
                     </a>
                   </div>
                 )}
@@ -2441,7 +2439,7 @@ export default function VendorDashboardPage() {
                     textDecoration: 'none',
                   }}
                 >
-                  {badgeMeta.label} · Get blue tick →
+                  {badgeMeta.label} · Get blue tick
                 </a>
               ))}
           </div>
@@ -4264,7 +4262,7 @@ export default function VendorDashboardPage() {
                         textDecoration: 'none',
                       }}
                     >
-                      {isShopVerified ? '✓ Blue Tick Verified' : 'Verification Status →'}
+                      {isShopVerified ? '✓ Blue Tick Verified' : 'Verification Status'}
                     </a>
                   </div>
 
@@ -4747,7 +4745,7 @@ export default function VendorDashboardPage() {
                                 alignItems: 'center',
                               }}
                             >
-                              WhatsApp ↗
+                              WhatsApp
                             </a>
                           )}
                         </div>
@@ -4833,7 +4831,7 @@ export default function VendorDashboardPage() {
                                   cursor: 'pointer',
                                 }}
                               >
-                                {isBreakdownOpen ? 'Hide math ▴' : 'Breakdown ▾'}
+                                {isBreakdownOpen ? 'Hide math' : 'Breakdown'}
                               </button>
                             </div>
 

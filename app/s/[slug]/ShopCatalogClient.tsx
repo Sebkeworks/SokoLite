@@ -179,7 +179,7 @@ function FullScreenReelSlide({
           aria-label="Back to shop"
           className={ui.reelPill}
         >
-          ← Shop
+          Shop
         </button>
 
         <button
@@ -219,7 +219,7 @@ function FullScreenReelSlide({
             onClick={() => onOpenProduct(linkedProduct.id)}
             className={ui.reelCta}
           >
-            View item →
+            View item
           </button>
         )}
       </div>
@@ -654,7 +654,7 @@ export default function ShopCatalogClient({
 
           <div className={ui.storeTopActions}>
             <a href="/" className={ui.marketLink}>
-              ← Marketplace
+              Marketplace
             </a>
             <button
               type="button"
@@ -726,7 +726,7 @@ export default function ShopCatalogClient({
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
             >
-              Browse items ↓
+              Browse items
             </button>
           </div>
         </section>
@@ -790,7 +790,7 @@ export default function ShopCatalogClient({
                 textDecoration: 'none',
               }}
             >
-              Track order →
+              Track order
             </a>
           </div>
         )}
@@ -927,7 +927,7 @@ export default function ShopCatalogClient({
                           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       }}
                     >
-                      →
+                      View all
                     </button>
                   </div>
 
@@ -1188,7 +1188,7 @@ export default function ShopCatalogClient({
               onClick={() => setIsCheckoutOpen(true)}
               className={ui.cartBtn}
             >
-              View bag →
+              View bag
             </button>
           </div>
         </div>

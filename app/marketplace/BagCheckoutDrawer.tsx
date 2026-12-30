@@ -665,13 +665,14 @@ export function BagCheckoutDrawer({
             aria-label="Back to store"
             onClick={onClose}
             style={{
-              width: 40,
+              minWidth: 56,
               height: 40,
+              padding: '0 14px',
               borderRadius: 999,
               border: `1px solid ${HAIRLINE}`,
               background: SURFACE,
               color: INK,
-              fontSize: 16,
+              fontSize: 12,
               fontWeight: 700,
               display: 'flex',
               alignItems: 'center',
@@ -680,7 +681,7 @@ export function BagCheckoutDrawer({
               flexShrink: 0,
             }}
           >
-            ‹
+            Back
           </button>
 
           <h1

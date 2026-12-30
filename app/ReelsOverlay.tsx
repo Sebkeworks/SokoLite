@@ -378,7 +378,7 @@ export function MarketplaceReelsOverlay({
                     onClick={onClose}
                     className={ui.reelPill}
                   >
-                    ← Market
+                    Market
                   </button>
 
                   <button
@@ -416,7 +416,7 @@ export function MarketplaceReelsOverlay({
 
                   {shop?.slug && (
                     <a href={`/s/${shop.slug}`} className={ui.reelCta}>
-                      View shop →
+                      View shop
                     </a>
                   )}
                 </div>

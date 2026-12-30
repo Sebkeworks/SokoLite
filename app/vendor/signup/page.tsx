@@ -381,7 +381,7 @@ export default function VendorSignupPage() {
                 Marketplace
               </a>
               <a href="/vendor/status" className={styles.navCta}>
-                Track Application →
+                Track Application
               </a>
             </nav>
           </header>
@@ -530,14 +530,14 @@ export default function VendorSignupPage() {
                     )}`}
                     className={styles.btnDark}
                   >
-                    Track &amp; Upload Documents →
+                    Track &amp; Upload Documents
                   </a>
                   {submittedShop.liveWithoutTick && (
                     <a
                       href={`/s/${encodeURIComponent(submittedShop.slug)}`}
                       className={styles.btnGhost}
                     >
-                      View Live Storefront ↗
+                      View Live Storefront
                     </a>
                   )}
                   <button
@@ -1130,9 +1130,6 @@ export default function VendorSignupPage() {
                         : signupMode === "live_without_tick"
                           ? "Go Live Without Blue Tick"
                           : "Submit for Verification"}
-                    </span>
-                    <span className={styles.submitArrow} aria-hidden="true">
-                      →
                     </span>
                   </button>
 

@@ -464,7 +464,7 @@ export default function VendorStatusPage() {
               textDecoration: "none",
             }}
           >
-            ← Marketplace
+            Marketplace
           </a>
           <a
             href="/vendor/signup"
@@ -475,7 +475,7 @@ export default function VendorStatusPage() {
               textDecoration: "none",
             }}
           >
-            New Shop Application →
+            New Shop Application
           </a>
         </div>
 
@@ -772,7 +772,7 @@ export default function VendorStatusPage() {
                     fontWeight: 700,
                   }}
                 >
-                  Open Storefront ↗
+                  Open Storefront
                 </a>
               )}
 
@@ -810,7 +810,7 @@ export default function VendorStatusPage() {
                     fontWeight: 700,
                   }}
                 >
-                  Sign in as shop owner to edit details →
+                  Sign in as shop owner to edit details
                 </a>
               )}
             </div>

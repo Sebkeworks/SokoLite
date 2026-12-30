@@ -92,13 +92,14 @@ export function ProductDetailView({
             position: 'absolute',
             top: 18,
             left: 18,
-            width: 42,
+            minWidth: 56,
             height: 42,
+            padding: '0 14px',
             borderRadius: 999,
             background: SURFACE,
             color: INK,
             border: 'none',
-            fontSize: 20,
+            fontSize: 12,
             fontWeight: 600,
             display: 'flex',
             alignItems: 'center',
@@ -108,7 +109,7 @@ export function ProductDetailView({
             zIndex: 2,
           }}
         >
-          ‹
+          Back
         </button>
 
         <div
@@ -155,20 +156,21 @@ export function ProductDetailView({
                     left: 8,
                     top: '50%',
                     transform: 'translateY(-50%)',
-                    width: 34,
+                    minWidth: 44,
                     height: 34,
+                    padding: '0 10px',
                     borderRadius: 999,
                     border: 'none',
                     background: SURFACE,
                     color: INK,
-                    fontSize: 18,
+                    fontSize: 12,
                     fontWeight: 700,
                     lineHeight: 1,
                     cursor: 'pointer',
                     boxShadow: SHADOW,
                   }}
                 >
-                  ‹
+                  Prev
                 </button>
                 <button
                   type="button"
@@ -179,20 +181,21 @@ export function ProductDetailView({
                     right: 8,
                     top: '50%',
                     transform: 'translateY(-50%)',
-                    width: 34,
+                    minWidth: 44,
                     height: 34,
+                    padding: '0 10px',
                     borderRadius: 999,
                     border: 'none',
                     background: SURFACE,
                     color: INK,
-                    fontSize: 18,
+                    fontSize: 12,
                     fontWeight: 700,
                     lineHeight: 1,
                     cursor: 'pointer',
                     boxShadow: SHADOW,
                   }}
                 >
-                  ›
+                  Next
                 </button>
               </>
             )}

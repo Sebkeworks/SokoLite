@@ -267,7 +267,6 @@ export default function StorefrontAnalysisPanel({
                             style={ACTION_PILL}
                           >
                             {tip.action.label}
-                            {tip.action.kind === 'storefront' ? ' ↗' : ''}
                           </a>
                         ))}
                     </div>

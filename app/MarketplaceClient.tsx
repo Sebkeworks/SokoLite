@@ -1546,7 +1546,7 @@ export default function MarketplaceClient({
             {count === 1 ? 'item' : 'items'}
           </span>
         </span>
-        <span className={ui.locShopGo}>{isCurrent ? 'Viewing' : 'View →'}</span>
+        <span className={ui.locShopGo}>{isCurrent ? 'Viewing' : 'View'}</span>
       </button>
     );
   };
@@ -1613,7 +1613,7 @@ export default function MarketplaceClient({
               Track order
             </button>
             <a href="/vendor/signup" className={ui.navCta}>
-              Open a shop ↗
+              Open a shop
             </a>
           </nav>
 
@@ -1898,7 +1898,6 @@ export default function MarketplaceClient({
                         }}
                       >
                         <span>Incoming Orders</span>
-                        <span style={{ color: SIGNAL, fontSize: 12 }}>→</span>
                       </a>
 
                       <a
@@ -1930,7 +1929,7 @@ export default function MarketplaceClient({
                               textDecoration: 'none',
                             }}
                           >
-                            View Live Storefront ↗
+                            View Live Storefront
                           </a>
 
                           <button
@@ -2088,7 +2087,6 @@ export default function MarketplaceClient({
                   className={ui.mobileMenuButton}
                 >
                   <span>{entry.label}</span>
-                  <span className={ui.mobileChevron}>›</span>
                 </button>
               ))}
 
@@ -2196,9 +2194,9 @@ export default function MarketplaceClient({
                           }}
                         >
                           <span className={ui.searchResultText}>
-                            ▶ {r.caption || r.productName || r.shopName || 'Product Reel'}
+                            {r.caption || r.productName || r.shopName || 'Product Reel'}
                           </span>
-                          <span className={ui.searchResultReelCta}>Watch →</span>
+                          <span className={ui.searchResultReelCta}>Watch</span>
                         </button>
                       ))}
                     </div>
@@ -2553,14 +2551,6 @@ export default function MarketplaceClient({
                     {nearbyShopList.length === 1 ? 'shop' : 'shops'} near you
                   </span>
                 </span>
-                <span
-                  className={`${ui.locChevron} ${
-                    isLocationOpen ? ui.locChevronOpen : ''
-                  }`}
-                  aria-hidden="true"
-                >
-                  ▾
-                </span>
               </button>
 
               {isLocationOpen && (
@@ -2808,7 +2798,7 @@ export default function MarketplaceClient({
                   href={`/s/${activeShopFilter.slug}`}
                   className={ui.resultLink}
                 >
-                  Visit storefront ↗
+                  Visit storefront
                 </a>
               )}
               <div className={ui.sortWrap}>
@@ -2851,7 +2841,7 @@ export default function MarketplaceClient({
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
                       >
-                        →
+                        View all
                       </button>
                     </div>
 
@@ -3150,7 +3140,7 @@ export default function MarketplaceClient({
               onClick={() => setIsCheckoutOpen(true)}
               className={ui.cartBtn}
             >
-              View bag →
+              View bag
             </button>
           </div>
         </div>
@@ -3361,7 +3351,7 @@ export default function MarketplaceClient({
                       fontWeight: 700,
                     }}
                   >
-                    Shop Verification Status →
+                    Shop Verification Status
                   </a>
                   <button
                     type="button"
@@ -3780,7 +3770,7 @@ export default function MarketplaceClient({
                   padding: '4px 0',
                 }}
               >
-                Skip for now — Continue as Guest →
+                Skip for now — Continue as Guest
               </button>
             </form>
           </div>

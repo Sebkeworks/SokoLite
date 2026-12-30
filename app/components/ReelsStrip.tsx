@@ -74,7 +74,7 @@ export function ReelsStrip({ shopId }: { shopId?: string }) {
             textDecoration: 'none',
           }}
         >
-          See all →
+          See all
         </a>
       </div>
 

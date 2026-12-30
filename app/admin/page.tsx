@@ -1108,7 +1108,7 @@ export default function AdminDashboardPage() {
                 fontWeight: 700,
               }}
             >
-              Storefront ↗
+              Storefront
             </a>
           </div>
         </header>
@@ -1459,7 +1459,7 @@ export default function AdminDashboardPage() {
                               fontWeight: 700,
                             }}
                           >
-                            WhatsApp Owner ↗
+                            WhatsApp Owner
                           </a>
                         )}
                         <a
@@ -1477,7 +1477,7 @@ export default function AdminDashboardPage() {
                             fontWeight: 700,
                           }}
                         >
-                          Preview Store ↗
+                          Preview Store
                         </a>
                       </div>
                     </div>
@@ -1534,7 +1534,7 @@ export default function AdminDashboardPage() {
                                 textDecoration: 'underline',
                               }}
                             >
-                              Shopfront Photo ↗
+                              Shopfront Photo
                             </a>
                           ) : (
                             <span style={{ color: INK_MUTED }}>
@@ -1552,7 +1552,7 @@ export default function AdminDashboardPage() {
                                 textDecoration: 'underline',
                               }}
                             >
-                              Owner ID ↗
+                              Owner ID
                             </a>
                           ) : null}
                         </div>
@@ -2037,7 +2037,7 @@ export default function AdminDashboardPage() {
                               gap: 4,
                             }}
                           >
-                            WhatsApp ↗
+                            WhatsApp
                           </a>
                         )}
                       </div>

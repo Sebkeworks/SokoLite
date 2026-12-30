@@ -610,7 +610,7 @@ export default function BuyerLoginPage() {
               textDecoration: 'none',
             }}
           >
-            ← Continue as Guest
+            Continue as Guest
           </a>
           <a
             href="/vendor/login"
@@ -620,7 +620,7 @@ export default function BuyerLoginPage() {
               textDecoration: 'none',
             }}
           >
-            Seller Login →
+            Seller Login
           </a>
         </div>
       </div>

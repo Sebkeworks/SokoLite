@@ -336,13 +336,13 @@ export default function VendorLoginPage() {
           }}
         >
           <a href="/" style={{ color: INK_MUTED, textDecoration: 'none' }}>
-            ← Marketplace
+            Marketplace
           </a>
           <a
             href="/vendor/signup"
             style={{ color: SIGNAL, fontWeight: 700, textDecoration: 'none' }}
           >
-            New seller? Create shop →
+            New seller? Create shop
           </a>
         </div>
       </form>
