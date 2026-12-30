@@ -4,8 +4,24 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { orderItemUnitPrice } from '@/lib/orderMath';
+import { supabase } from '@/lib/supabase';
 
 type VerificationStatus = 'pending' | 'verified' | 'rejected' | 'suspended';
+
+type AdminRole = 'owner' | 'approver' | 'reviewer' | 'support';
+
+const ROLE_LABELS: Record<AdminRole, string> = {
+  owner: 'Owner',
+  approver: 'Approver',
+  reviewer: 'Reviewer',
+  support: 'Support',
+};
+
+interface AdminActorInfo {
+  email: string;
+  role: AdminRole;
+  isPasscode: boolean;
+}
 
 interface ShopRow {
   id: string;
@@ -522,9 +538,14 @@ async function compressImageToDataUrl(
 export default function AdminDashboardPage() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [adminPass, setAdminPass] = useState('');
+  const [accountToken, setAccountToken] = useState('');
+  const [actor, setActor] = useState<AdminActorInfo | null>(null);
+  const [loginMode, setLoginMode] = useState<'account' | 'passcode'>('account');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
   const [unlocking, setUnlocking] = useState(false);
   const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
+  const [loginError, setLoginError] = useState('');
   const [showPin, setShowPin] = useState(false);
 
   const [activeTab, setActiveTab] = useState<
@@ -579,45 +600,125 @@ export default function AdminDashboardPage() {
     );
   }, [shops, verificationFilter]);
 
+  const lockOut = useCallback(async (message: string) => {
+    setAccountToken('');
+    setAdminPass('');
+    setActor(null);
+    setIsUnlocked(false);
+    setPasswordInput('');
+    setLoginError(message);
+    try {
+      window.sessionStorage.removeItem(ADMIN_PW_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Ignore sign-out errors
+    }
+  }, []);
+
+  const authHeaders = useCallback((): Record<string, string> => {
+    if (accountToken) return { Authorization: `Bearer ${accountToken}` };
+    if (adminPass) return { 'x-admin-password': adminPass };
+    return {};
+  }, [accountToken, adminPass]);
+
+  const adminFetch = useCallback(
+    async (input: string, init: RequestInit = {}) => {
+      const headers: Record<string, string> = {
+        ...((init.headers as Record<string, string> | undefined) || {}),
+        ...authHeaders(),
+      };
+      const res = await fetch(input, { ...init, headers });
+      if (res.status === 401) {
+        void lockOut('Your session ended. Sign in again.');
+      }
+      return res;
+    },
+    [authHeaders, lockOut]
+  );
+
   useEffect(() => {
     let cancelled = false;
-    async function checkSavedPasscode() {
-      let saved: string | null = null;
+    async function checkSavedAuth() {
+      let savedPass: string | null = null;
       try {
-        saved = window.sessionStorage.getItem(ADMIN_PW_STORAGE_KEY);
+        savedPass = window.sessionStorage.getItem(ADMIN_PW_STORAGE_KEY);
       } catch {
         // Ignore storage errors
       }
-      if (!saved) return;
-      const ok = await verifyAdminPasscode(saved);
-      if (cancelled) return;
-      if (ok) {
-        setAdminPass(saved);
-        setIsUnlocked(true);
-      } else {
+      if (savedPass) {
+        try {
+          const res = await fetch('/api/admin/me', {
+            headers: { 'x-admin-password': savedPass },
+            cache: 'no-store',
+          });
+          if (cancelled) return;
+          if (res.ok) {
+            const data = (await res.json()) as { actor?: AdminActorInfo };
+            if (data.actor) {
+              setAdminPass(savedPass);
+              setActor(data.actor);
+              setIsUnlocked(true);
+              return;
+            }
+          }
+        } catch {
+          // Fall through and clear the saved passcode
+        }
+        if (cancelled) return;
         try {
           window.sessionStorage.removeItem(ADMIN_PW_STORAGE_KEY);
         } catch {
           // Ignore storage errors
         }
       }
+
+      let token: string | null = null;
+      try {
+        const { data } = await supabase.auth.getSession();
+        token = data.session?.access_token ?? null;
+      } catch {
+        token = null;
+      }
+      if (!token || cancelled) return;
+      try {
+        const res = await fetch('/api/admin/me', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (cancelled) return;
+        if (res.ok) {
+          const data = (await res.json()) as { actor?: AdminActorInfo };
+          if (data.actor) {
+            setAccountToken(token);
+            setActor(data.actor);
+            setIsUnlocked(true);
+            return;
+          }
+        }
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore; the login screen stays visible
+      }
     }
-    void checkSavedPasscode();
+    void checkSavedAuth();
     return () => {
       cancelled = true;
     };
   }, []);
 
   const fetchAllData = useCallback(async () => {
-    if (!adminPass) return;
+    if (!accountToken && !adminPass) return;
     setIsLoading(true);
-    const headers = { 'x-admin-password': adminPass };
 
     try {
       const [shopsRes, ordersRes, productsRes] = await Promise.all([
-        fetch('/api/admin/shops', { headers, cache: 'no-store' }),
-        fetch('/api/admin/orders', { headers, cache: 'no-store' }),
-        fetch('/api/admin/products', { headers, cache: 'no-store' }),
+        adminFetch('/api/admin/shops', { cache: 'no-store' }),
+        adminFetch('/api/admin/orders', { cache: 'no-store' }),
+        adminFetch('/api/admin/products', { cache: 'no-store' }),
       ]);
 
       if (shopsRes.ok) {
@@ -653,7 +754,7 @@ export default function AdminDashboardPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [adminPass]);
+  }, [adminFetch, accountToken, adminPass]);
 
   useEffect(() => {
     if (isUnlocked) {
@@ -741,7 +842,7 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     const entered = pinInput.trim();
     if (!entered) {
-      setPinError('Enter the admin passcode.');
+      setLoginError('Enter the backup passcode.');
       return;
     }
     setUnlocking(true);
@@ -749,15 +850,67 @@ export default function AdminDashboardPage() {
     setUnlocking(false);
     if (ok) {
       setAdminPass(entered);
+      setActor({ email: 'Backup passcode', role: 'owner', isPasscode: true });
       setIsUnlocked(true);
-      setPinError('');
+      setLoginError('');
+      setPinInput('');
       try {
         window.sessionStorage.setItem(ADMIN_PW_STORAGE_KEY, entered);
       } catch {
         // Ignore
       }
     } else {
-      setPinError('Incorrect admin passcode.');
+      setLoginError('Incorrect backup passcode.');
+    }
+  };
+
+  const handleAccountLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const email = emailInput.trim().toLowerCase();
+    if (!email || !passwordInput) {
+      setLoginError('Enter your email and password.');
+      return;
+    }
+    setUnlocking(true);
+    setLoginError('');
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password: passwordInput,
+      });
+      const token = data?.session?.access_token;
+      if (error || !token) {
+        setLoginError('Wrong email or password.');
+        return;
+      }
+
+      const res = await fetch('/api/admin/me', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // Ignore
+        }
+        setLoginError('This account has no admin access.');
+        return;
+      }
+
+      const json = (await res.json()) as { actor?: AdminActorInfo };
+      if (!json.actor) {
+        setLoginError('This account has no admin access.');
+        return;
+      }
+      setAccountToken(token);
+      setActor(json.actor);
+      setPasswordInput('');
+      setIsUnlocked(true);
+    } catch {
+      setLoginError('Network error. Try again.');
+    } finally {
+      setUnlocking(false);
     }
   };
 
@@ -767,11 +920,10 @@ export default function AdminDashboardPage() {
     notes: string
   ) => {
     try {
-      const res = await fetch('/api/shops/notify', {
+      const res = await adminFetch('/api/shops/notify', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-password': adminPass,
         },
         body: JSON.stringify({ shopId, status, notes }),
       });
@@ -791,7 +943,7 @@ export default function AdminDashboardPage() {
     shop: ShopRow,
     nextStatus: VerificationStatus
   ) => {
-    if (!adminPass) return;
+    if (!accountToken && !adminPass) return;
     const notes = (shopNotesDraft[shop.id] ?? shop.admin_notes ?? '').trim();
 
     if ((nextStatus === 'rejected' || nextStatus === 'suspended') && !notes) {
@@ -814,11 +966,10 @@ export default function AdminDashboardPage() {
     };
 
     try {
-      const res = await fetch('/api/admin/shops', {
+      const res = await adminFetch('/api/admin/shops', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-password': adminPass,
         },
         body: JSON.stringify({ id: shop.id, updates: patchPayload }),
       });
@@ -893,17 +1044,16 @@ export default function AdminDashboardPage() {
   };
 
   const handleSaveShopNotesOnly = async (shop: ShopRow) => {
-    if (!adminPass) return;
+    if (!accountToken && !adminPass) return;
     setUpdatingShopId(shop.id);
     setBannerMessage('');
 
     const notes = (shopNotesDraft[shop.id] ?? '').trim();
     try {
-      const res = await fetch('/api/admin/shops', {
+      const res = await adminFetch('/api/admin/shops', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-password': adminPass,
         },
         body: JSON.stringify({
           id: shop.id,
@@ -930,7 +1080,7 @@ export default function AdminDashboardPage() {
   };
 
   const handleDeleteShop = async (shop: ShopRow) => {
-    if (!adminPass) return;
+    if (!accountToken && !adminPass) return;
     const confirmed = window.confirm(
       `Permanently delete "${shop.name}"? Linked products and orders will be detached first. This cannot be undone.`
     );
@@ -940,9 +1090,9 @@ export default function AdminDashboardPage() {
     setBannerMessage('');
 
     try {
-      const delRes = await fetch(
+      const delRes = await adminFetch(
         `/api/admin/shops?id=${encodeURIComponent(shop.id)}`,
-        { method: 'DELETE', headers: { 'x-admin-password': adminPass } }
+        { method: 'DELETE' }
       );
 
       if (!delRes.ok) {
@@ -968,11 +1118,10 @@ export default function AdminDashboardPage() {
   const triggerCustomerNotification = async (orderId: string, event: string) => {
     if (!['paid', 'dispatched', 'delivered'].includes(event)) return null;
     try {
-      const res = await fetch('/api/orders/notify', {
+      const res = await adminFetch('/api/orders/notify', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-password': adminPass,
         },
         body: JSON.stringify({ orderId, event }),
       });
@@ -989,16 +1138,15 @@ export default function AdminDashboardPage() {
   };
 
   const handleOrderStatusChange = async (order: OrderRow, newStatus: string) => {
-    if (!adminPass) return;
+    if (!accountToken && !adminPass) return;
     setUpdatingOrderId(order.id);
     setBannerMessage('');
 
     try {
-      const res = await fetch('/api/admin/orders', {
+      const res = await adminFetch('/api/admin/orders', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-password': adminPass,
         },
         body: JSON.stringify({ id: order.id, status: newStatus }),
       });
@@ -1132,7 +1280,7 @@ export default function AdminDashboardPage() {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminPass) return;
+    if (!accountToken && !adminPass) return;
     if (!name.trim() || !priceKes) return;
 
     setIsSavingProduct(true);
@@ -1170,11 +1318,10 @@ export default function AdminDashboardPage() {
       : { id: `prod-${Date.now()}`, ...basePayload };
 
     try {
-      const res = await fetch('/api/admin/products', {
+      const res = await adminFetch('/api/admin/products', {
         method: editingProductId ? 'PATCH' : 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-password': adminPass,
         },
         body: JSON.stringify({
           id: editingProductId || `prod-${Date.now()}`,
@@ -1212,13 +1359,12 @@ export default function AdminDashboardPage() {
   };
 
   const handleToggleStock = async (prod: ProductRow) => {
-    if (!adminPass) return;
+    if (!accountToken && !adminPass) return;
     try {
-      const res = await fetch('/api/admin/products', {
+      const res = await adminFetch('/api/admin/products', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-password': adminPass,
         },
         body: JSON.stringify({ id: prod.id, inStock: !prod.in_stock }),
       });
@@ -1249,7 +1395,7 @@ export default function AdminDashboardPage() {
         }}
       >
         <form
-          onSubmit={handleUnlock}
+          onSubmit={loginMode === 'account' ? handleAccountLogin : handleUnlock}
           style={{
             background: SURFACE,
             border: `1px solid ${HAIRLINE}`,
@@ -1270,47 +1416,135 @@ export default function AdminDashboardPage() {
             Soko<span style={{ color: SIGNAL }}>Lite</span> Super Admin
           </div>
           <p style={{ fontSize: 13, color: INK_MUTED, margin: '0 0 16px' }}>
-            Enter your admin passcode to verify shops, manage orders &amp;
-            inventory.
+            {loginMode === 'account'
+              ? 'Sign in with your admin email and password.'
+              : 'Enter the backup passcode to manage the store.'}
           </p>
-          <div style={{ position: 'relative', marginBottom: 10 }}>
-            <input
-              type={showPin ? 'text' : 'password'}
-              placeholder="Admin passcode"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '11px 40px 11px 12px',
-                borderRadius: 12,
-                border: `1px solid ${HAIRLINE}`,
-                fontSize: 14,
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPin((v) => !v)}
-              aria-label={showPin ? 'Hide passcode' : 'Show passcode'}
-              style={{
-                position: 'absolute',
-                right: 10,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: 12,
-                color: INK_MUTED,
-                fontWeight: 700,
-              }}
+          {loginMode === 'account' ? (
+            <>
+              <label
+                htmlFor="admin-email"
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: INK_MUTED,
+                  marginBottom: 4,
+                }}
+              >
+                Email
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '11px 12px',
+                  borderRadius: 12,
+                  border: `1px solid ${HAIRLINE}`,
+                  fontSize: 14,
+                  marginBottom: 10,
+                }}
+              />
+              <label
+                htmlFor="admin-password"
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: INK_MUTED,
+                  marginBottom: 4,
+                }}
+              >
+                Password
+              </label>
+              <div style={{ position: 'relative', marginBottom: 10 }}>
+                <input
+                  id="admin-password"
+                  type={showPin ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '11px 56px 11px 12px',
+                    borderRadius: 12,
+                    border: `1px solid ${HAIRLINE}`,
+                    fontSize: 14,
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin((v) => !v)}
+                  aria-label={showPin ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    color: INK_MUTED,
+                    fontWeight: 700,
+                  }}
+                >
+                  {showPin ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div style={{ position: 'relative', marginBottom: 10 }}>
+              <input
+                type={showPin ? 'text' : 'password'}
+                placeholder="Backup passcode"
+                aria-label="Backup passcode"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '11px 40px 11px 12px',
+                  borderRadius: 12,
+                  border: `1px solid ${HAIRLINE}`,
+                  fontSize: 14,
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPin((v) => !v)}
+                aria-label={showPin ? 'Hide passcode' : 'Show passcode'}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  color: INK_MUTED,
+                  fontWeight: 700,
+                }}
+              >
+                {showPin ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          )}
+          {loginError && (
+            <p
+              role="alert"
+              style={{ color: '#dc2626', fontSize: 12.5, margin: '0 0 10px' }}
             >
-              {showPin ? 'Hide' : 'Show'}
-            </button>
-          </div>
-          {pinError && (
-            <p style={{ color: '#dc2626', fontSize: 12.5, margin: '0 0 10px' }}>
-              {pinError}
+              {loginError}
             </p>
           )}
           <button
@@ -1330,12 +1564,48 @@ export default function AdminDashboardPage() {
               cursor: 'pointer',
             }}
           >
-            {unlocking ? 'Checking...' : 'Unlock Super Admin'}
+            {unlocking
+              ? 'Checking...'
+              : loginMode === 'account'
+                ? 'Sign in'
+                : 'Unlock with backup passcode'}
           </button>
-          <p style={{ fontSize: 11.5, color: INK_MUTED, margin: '10px 0 0', textAlign: 'center' }}>
-            Forgot passcode? Change ADMIN_PASSWORD in your Vercel project
-            settings.
+          <p style={{ margin: '10px 0 0', textAlign: 'center' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMode(loginMode === 'account' ? 'passcode' : 'account');
+                setLoginError('');
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 8,
+                color: SIGNAL,
+                fontWeight: 700,
+                fontSize: 12.5,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+              }}
+            >
+              {loginMode === 'account'
+                ? 'Use backup passcode'
+                : 'Sign in with email and password'}
+            </button>
           </p>
+          {loginMode === 'passcode' && (
+            <p
+              style={{
+                fontSize: 11.5,
+                color: INK_MUTED,
+                margin: '4px 0 0',
+                textAlign: 'center',
+              }}
+            >
+              Forgot passcode? Change ADMIN_PASSWORD in your Vercel project
+              settings.
+            </p>
+          )}
         </form>
       </div>
     );
@@ -1368,7 +1638,7 @@ export default function AdminDashboardPage() {
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: 10,
-            marginBottom: 12,
+            marginBottom: 8,
           }}
         >
           <div
@@ -1423,6 +1693,46 @@ export default function AdminDashboardPage() {
             </a>
           </div>
         </header>
+
+        {/* Signed-in account and role */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            marginBottom: 12,
+            fontSize: 12,
+            color: INK_MUTED,
+          }}
+        >
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            {actor?.email || 'Signed in'}
+            {actor ? (
+              <>
+                {' · '}
+                <strong style={{ color: INK }}>{ROLE_LABELS[actor.role]}</strong>
+              </>
+            ) : null}
+          </span>
+          <button
+            type="button"
+            onClick={() => void lockOut('Signed out.')}
+            style={{
+              flexShrink: 0,
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 999,
+              padding: '8px 12px',
+              fontSize: 12,
+              fontWeight: 700,
+              color: INK,
+              cursor: 'pointer',
+            }}
+          >
+            Sign out
+          </button>
+        </div>
 
         {/* Feedback Popup */}
         {bannerMessage && (

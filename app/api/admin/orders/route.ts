@@ -1,23 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
+import { ALL_ROLES, DECISION_ROLES, requireAdmin } from '@/lib/adminAuth';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
-
-function isAuthorized(req: NextRequest): boolean {
-  const provided = req.headers.get('x-admin-password') || '';
-  if (!ADMIN_PASSWORD || !provided) return false;
-  const expectedBuf = Buffer.from(ADMIN_PASSWORD, 'utf8');
-  const providedBuf = Buffer.from(provided, 'utf8');
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, providedBuf);
-}
 
 export async function GET(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, ALL_ROLES);
+  if ('error' in gate) return gate.error;
 
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json(
@@ -55,9 +44,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, DECISION_ROLES);
+  if ('error' in gate) return gate.error;
 
   try {
     const { id, status } = (await req.json()) as {

@@ -1,15 +1,5 @@
-import { NextResponse } from 'next/server';
-import crypto from 'crypto';
-
-function isAdminAuthorized(req: Request): boolean {
-  const expected = process.env.ADMIN_PASSWORD || '';
-  const provided = req.headers.get('x-admin-password') || '';
-  if (!expected || !provided) return false;
-  const expectedBuf = Buffer.from(expected, 'utf8');
-  const providedBuf = Buffer.from(provided, 'utf8');
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, providedBuf);
-}
+import { NextRequest, NextResponse } from 'next/server';
+import { DECISION_ROLES, requireAdmin } from '@/lib/adminAuth';
 
 const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://soko-lite-ten.vercel.app'
@@ -42,13 +32,9 @@ function formatKenyanE164(raw: string | null | undefined): string | null {
   return null;
 }
 
-export async function POST(req: Request) {
-  if (!isAdminAuthorized(req)) {
-    return NextResponse.json(
-      { sent: false, reason: 'Unauthorized' },
-      { status: 401 }
-    );
-  }
+export async function POST(req: NextRequest) {
+  const gate = await requireAdmin(req, DECISION_ROLES);
+  if ('error' in gate) return gate.error;
 
   try {
     const body = (await req.json()) as {

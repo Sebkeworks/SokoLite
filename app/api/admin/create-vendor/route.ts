@@ -1,22 +1,10 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import crypto from 'crypto';
+import { DECISION_ROLES, requireAdmin } from '@/lib/adminAuth';
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
-
-function isAdminAuthorized(req: Request): boolean {
-  const provided = req.headers.get('x-admin-password') || '';
-  if (!ADMIN_PASSWORD || !provided) return false;
-  const expectedBuf = Buffer.from(ADMIN_PASSWORD, 'utf8');
-  const providedBuf = Buffer.from(provided, 'utf8');
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, providedBuf);
-}
-
-export async function POST(req: Request) {
-  if (!isAdminAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+export async function POST(req: NextRequest) {
+  const gate = await requireAdmin(req, DECISION_ROLES);
+  if ('error' in gate) return gate.error;
 
   try {
     const { shopId, email, password, shopName } = await req.json();

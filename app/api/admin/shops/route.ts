@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
+import {
+  DECISION_ROLES,
+  SHOP_REVIEW_ROLES,
+  requireAdmin,
+} from '@/lib/adminAuth';
 
 const ALLOWED_UPDATE_FIELDS = [
   'name',
@@ -21,16 +25,6 @@ const ALLOWED_UPDATE_FIELDS = [
   'owner_email',
 ];
 
-function isAuthorized(req: NextRequest): boolean {
-  const expected = process.env.ADMIN_PASSWORD || '';
-  const provided = req.headers.get('x-admin-password') || '';
-  if (!expected || !provided) return false;
-  const expectedBuf = Buffer.from(expected, 'utf8');
-  const providedBuf = Buffer.from(provided, 'utf8');
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, providedBuf);
-}
-
 function supabaseConfig() {
   return {
     base: (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, ''),
@@ -47,9 +41,8 @@ function serviceHeaders(key: string, prefer?: string) {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, SHOP_REVIEW_ROLES);
+  if ('error' in gate) return gate.error;
 
   const { base, key } = supabaseConfig();
   if (!base || !key) {
@@ -72,7 +65,16 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const shops = await res.json();
+    let shops = await res.json();
+    // Reviewers can see shops, but not the owner's phone or email.
+    if (gate.actor.role === 'reviewer' && Array.isArray(shops)) {
+      shops = shops.map((shop: Record<string, unknown>) => {
+        const copy = { ...shop };
+        delete copy.owner_email;
+        delete copy.phone;
+        return copy;
+      });
+    }
     return NextResponse.json({ ok: true, shops });
   } catch {
     return NextResponse.json({ error: 'Server error' }, { status: 500 });
@@ -80,9 +82,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, DECISION_ROLES);
+  if ('error' in gate) return gate.error;
 
   const { base, key } = supabaseConfig();
   if (!base || !key) {
@@ -137,9 +138,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, DECISION_ROLES);
+  if ('error' in gate) return gate.error;
 
   const { base, key } = supabaseConfig();
   if (!base || !key) {

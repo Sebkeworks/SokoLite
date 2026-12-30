@@ -1,18 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
+import { ALL_ROLES, OWNER_ROLES, requireAdmin } from '@/lib/adminAuth';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
-
-function isAuthorized(req: NextRequest): boolean {
-  const provided = req.headers.get('x-admin-password') || '';
-  if (!ADMIN_PASSWORD || !provided) return false;
-  const expectedBuf = Buffer.from(ADMIN_PASSWORD, 'utf8');
-  const providedBuf = Buffer.from(provided, 'utf8');
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, providedBuf);
-}
 
 function makeSlug(text: string): string {
   return text
@@ -23,9 +13,8 @@ function makeSlug(text: string): string {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, ALL_ROLES);
+  if ('error' in gate) return gate.error;
 
   try {
     const endpoint = `${SUPABASE_URL.replace(
@@ -53,9 +42,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, OWNER_ROLES);
+  if ('error' in gate) return gate.error;
 
   try {
     const body = await req.json();
@@ -126,9 +114,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, OWNER_ROLES);
+  if ('error' in gate) return gate.error;
 
   try {
     const body = await req.json();
@@ -202,9 +189,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const gate = await requireAdmin(req, OWNER_ROLES);
+  if ('error' in gate) return gate.error;
 
   try {
     const id = req.nextUrl.searchParams.get('id') || '';
