@@ -65,7 +65,19 @@ export async function PATCH(req: NextRequest) {
       status?: string;
     };
 
-    const allowedStatuses = ['paid', 'dispatched', 'delivered', 'cancelled'];
+    const allowedStatuses = [
+      'stk_sent',
+      'awaiting_payment',
+      'whatsapp_order',
+      'card_initiated',
+      'whatsapp_initiated',
+      'paid',
+      'dispatched',
+      'delivered',
+      'payment_failed',
+      'underpaid_flagged',
+      'cancelled',
+    ];
     if (!id || !status || !allowedStatuses.includes(status)) {
       return NextResponse.json({ error: 'Invalid update request' }, { status: 400 });
     }
@@ -87,7 +99,11 @@ export async function PATCH(req: NextRequest) {
     });
 
     if (!res.ok) {
-      return NextResponse.json({ error: 'Failed to update order' }, { status: 502 });
+      const detail = await res.text();
+      return NextResponse.json(
+        { error: 'Failed to update order', detail: detail.slice(0, 300) },
+        { status: 502 }
+      );
     }
 
     return NextResponse.json({ ok: true });

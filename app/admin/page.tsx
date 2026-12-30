@@ -716,7 +716,18 @@ export default function AdminDashboardPage() {
       });
 
       if (!res.ok) {
-        setBannerMessage('Failed to update order status in database.');
+        let detail = '';
+        try {
+          const data = await res.json();
+          detail = [data?.error, data?.detail].filter(Boolean).join(': ');
+        } catch {
+          // ignore
+        }
+        setBannerMessage(
+          `Failed to update order status in database.${
+            detail ? ` (${detail})` : ''
+          }`
+        );
         return;
       }
 
