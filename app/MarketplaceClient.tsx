@@ -1304,6 +1304,70 @@ export default function MarketplaceClient({
     }
   };
 
+  // Shared add-to-bag control for product cards on the home page.
+  const renderQuickAdd = (
+    product: Product,
+    cartItem: CartItem | undefined
+  ) => {
+    if (!product.in_stock) return null;
+
+    if (cartItem) {
+      return (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`${ui.qtyPill} ${ui.quickQty}`}
+        >
+          <button
+            type="button"
+            aria-label={`Decrease ${product.name} quantity`}
+            onClick={() => updateQuantity(product.id, -1)}
+            className={ui.qtyBtn}
+          >
+            −
+          </button>
+          <span className={ui.qtyCount}>{cartItem.quantity}</span>
+          <button
+            type="button"
+            aria-label={`Increase ${product.name} quantity`}
+            onClick={() => updateQuantity(product.id, 1)}
+            className={`${ui.qtyBtn} ${ui.qtyBtnPlus}`}
+          >
+            +
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        aria-label={`Add ${product.name} to bag`}
+        title="Add to bag"
+        onClick={(e) => {
+          e.stopPropagation();
+          addToCart(product);
+        }}
+        className={ui.quickAddBtn}
+      >
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="9" cy="20" r="1.4" />
+          <circle cx="18" cy="20" r="1.4" />
+          <path d="M2.5 3.5h2.6l2.3 11.2a1.8 1.8 0 0 0 1.8 1.4h8.9a1.8 1.8 0 0 0 1.8-1.4l1.6-7.4H6.2" />
+        </svg>
+      </button>
+    );
+  };
+
   const handleOrderConfirmed = (info: {
     ref: string;
     shopName: string;
@@ -2692,12 +2756,14 @@ export default function MarketplaceClient({
                     </span>
                     Deals &amp; Offers Nearby
                   </h2>
-                  <span className={ui.dealsBadge}>Nearby</span>
                 </div>
                 <div ref={dealsRailRef} className={ui.dealsRail}>
                   {nearbyDeals.map((product) => {
                     const isAvailable = Boolean(product.in_stock);
                     const offer = getProductOffer(product);
+                    const cartItem = cart.find(
+                      (c) => c.product.id === product.id
+                    );
                     const shopLoc = product.shop_id
                       ? shopLocations.get(product.shop_id)
                       : null;
@@ -2708,6 +2774,7 @@ export default function MarketplaceClient({
                         tabIndex={0}
                         onClick={() => setActiveProductId(product.id)}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             setActiveProductId(product.id);
@@ -2735,19 +2802,22 @@ export default function MarketplaceClient({
                         </div>
                         <div className={ui.dealBody}>
                           <div className={ui.dealName}>{product.name}</div>
-                          <div className={ui.dealPriceRow}>
-                            <span
-                              className={`${ui.dealPrice} ${
-                                offer ? ui.dealPriceOffer : ''
-                              } ${isAvailable ? '' : ui.priceMuted}`}
-                            >
-                              KES {Number(product.price_kes).toLocaleString()}
-                            </span>
-                            {offer && (
-                              <span className={ui.dealOldPrice}>
-                                KES {offer.comparePrice.toLocaleString()}
+                          <div className={ui.cardFoot}>
+                            <div className={ui.dealPriceRow}>
+                              <span
+                                className={`${ui.dealPrice} ${
+                                  offer ? ui.dealPriceOffer : ''
+                                } ${isAvailable ? '' : ui.priceMuted}`}
+                              >
+                                KES {Number(product.price_kes).toLocaleString()}
                               </span>
-                            )}
+                              {offer && (
+                                <span className={ui.dealOldPrice}>
+                                  KES {offer.comparePrice.toLocaleString()}
+                                </span>
+                              )}
+                            </div>
+                            {renderQuickAdd(product, cartItem)}
                           </div>
                         </div>
                       </div>
@@ -2836,6 +2906,9 @@ export default function MarketplaceClient({
                         const isSaved = wishlistIds.includes(product.id);
                         const isAvailable = Boolean(product.in_stock);
                         const offer = getProductOffer(product);
+                        const cartItem = cart.find(
+                          (c) => c.product.id === product.id
+                        );
 
                         return (
                           <div
@@ -2844,6 +2917,7 @@ export default function MarketplaceClient({
                             role="button"
                             tabIndex={0}
                             onKeyDown={(e) => {
+                              if (e.target !== e.currentTarget) return;
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
                                 setActiveProductId(product.id);
@@ -2903,19 +2977,22 @@ export default function MarketplaceClient({
                                 </div>
                               )}
 
-                              <div
-                                className={`${ui.shelfPrice} ${
-                                  isAvailable ? '' : ui.priceMuted
-                                }`}
-                              >
-                                <span className={offer ? ui.dealPriceOffer : ''}>
-                                  KES {Number(product.price_kes).toLocaleString()}
-                                </span>
-                                {offer && (
-                                  <span className={ui.shelfOldPrice}>
-                                    KES {offer.comparePrice.toLocaleString()}
+                              <div className={ui.cardFoot}>
+                                <div
+                                  className={`${ui.shelfPrice} ${
+                                    isAvailable ? '' : ui.priceMuted
+                                  }`}
+                                >
+                                  <span className={offer ? ui.dealPriceOffer : ''}>
+                                    KES {Number(product.price_kes).toLocaleString()}
                                   </span>
-                                )}
+                                  {offer && (
+                                    <span className={ui.shelfOldPrice}>
+                                      KES {offer.comparePrice.toLocaleString()}
+                                    </span>
+                                  )}
+                                </div>
+                                {renderQuickAdd(product, cartItem)}
                               </div>
                             </div>
                           </div>
@@ -2946,6 +3023,7 @@ export default function MarketplaceClient({
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           setActiveProductId(product.id);
@@ -3040,42 +3118,8 @@ export default function MarketplaceClient({
                             >
                               Out of stock
                             </button>
-                          ) : cartItem ? (
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              className={ui.qtyPill}
-                            >
-                              <button
-                                type="button"
-                                aria-label="Decrease quantity"
-                                onClick={() => updateQuantity(product.id, -1)}
-                                className={ui.qtyBtn}
-                              >
-                                −
-                              </button>
-                              <span className={ui.qtyCount}>
-                                {cartItem.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                aria-label="Increase quantity"
-                                onClick={() => updateQuantity(product.id, 1)}
-                                className={`${ui.qtyBtn} ${ui.qtyBtnPlus}`}
-                              >
-                                +
-                              </button>
-                            </div>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addToCart(product);
-                              }}
-                              className={ui.addBtn}
-                            >
-                              + Add
-                            </button>
+                            renderQuickAdd(product, cartItem)
                           )}
                         </div>
                       </div>
