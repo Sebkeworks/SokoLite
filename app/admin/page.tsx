@@ -436,6 +436,11 @@ export default function AdminDashboardPage() {
     return orders.filter((o) => o.shop_id === selectedShopFilter);
   }, [orders, selectedShopFilter]);
 
+  const bannerIsError =
+    /fail|error|could not|cannot|invalid|denied|unauthorized|missing|network/i.test(
+      bannerMessage
+    );
+
   const groupedOrders = useMemo(() => {
     const groups: { key: string; label: string; orders: OrderRow[] }[] = [];
     const index = new Map<string, number>();
@@ -1179,9 +1184,11 @@ export default function AdminDashboardPage() {
               transform: 'translateX(-50%)',
               width: 'min(560px, calc(100vw - 24px))',
               zIndex: 1000,
-              background: '#ecfdf5',
-              border: `1px solid ${SIGNAL}`,
-              color: '#065f46',
+              background: bannerIsError ? '#fef2f2' : '#ecfdf5',
+              border: bannerIsError
+                ? '1.5px solid #f87171'
+                : `1px solid ${SIGNAL}`,
+              color: bannerIsError ? '#b91c1c' : '#065f46',
               borderRadius: 12,
               padding: '12px 14px',
               fontSize: 13,
@@ -1201,7 +1208,7 @@ export default function AdminDashboardPage() {
               style={{
                 background: 'none',
                 border: 'none',
-                color: '#065f46',
+                color: bannerIsError ? '#b91c1c' : '#065f46',
                 fontWeight: 800,
                 cursor: 'pointer',
               }}
