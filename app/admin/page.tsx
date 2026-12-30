@@ -2000,6 +2000,12 @@ export default function AdminDashboardPage() {
                   'dispatched',
                   'delivered',
                 ].includes(order.status);
+                const isNegativeStatus = [
+                  'payment_failed',
+                  'failed',
+                  'cancelled',
+                  'underpaid_flagged',
+                ].includes(order.status);
                 const itemsList: OrderItem[] = Array.isArray(order.items)
                   ? order.items
                   : [];
@@ -2102,11 +2108,21 @@ export default function AdminDashboardPage() {
                           style={{
                             padding: '7px 12px',
                             borderRadius: 999,
-                            border: isPaidOrBeyond
-                              ? `1.5px solid ${SIGNAL}`
-                              : `1px solid ${HAIRLINE}`,
-                            background: isPaidOrBeyond ? '#ecfdf5' : PAPER,
-                            color: isPaidOrBeyond ? '#065f46' : INK,
+                            border: isNegativeStatus
+                              ? '1.5px solid #f87171'
+                              : isPaidOrBeyond
+                                ? `1.5px solid ${SIGNAL}`
+                                : `1px solid ${HAIRLINE}`,
+                            background: isNegativeStatus
+                              ? '#fef2f2'
+                              : isPaidOrBeyond
+                                ? '#ecfdf5'
+                                : PAPER,
+                            color: isNegativeStatus
+                              ? '#b91c1c'
+                              : isPaidOrBeyond
+                                ? '#065f46'
+                                : INK,
                             fontSize: 12,
                             fontWeight: 700,
                             cursor: 'pointer',
