@@ -116,6 +116,33 @@ function isShopVerified(shop?: ShopRow | null): boolean {
   );
 }
 
+function orderDayKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'unknown';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function orderDayLabel(key: string): string {
+  if (key === 'unknown') return 'Unknown date';
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function orderTimeLabel(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Unknown time';
+  return d.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function VerifiedTick({ size = 14 }: { size?: number }) {
   return (
     <svg
@@ -408,6 +435,22 @@ export default function AdminDashboardPage() {
     if (selectedShopFilter === 'all') return orders;
     return orders.filter((o) => o.shop_id === selectedShopFilter);
   }, [orders, selectedShopFilter]);
+
+  const groupedOrders = useMemo(() => {
+    const groups: { key: string; label: string; orders: OrderRow[] }[] = [];
+    const index = new Map<string, number>();
+    for (const order of filteredOrders) {
+      const key = orderDayKey(order.created_at);
+      const existing = index.get(key);
+      if (existing === undefined) {
+        index.set(key, groups.length);
+        groups.push({ key, label: orderDayLabel(key), orders: [order] });
+      } else {
+        groups[existing].orders.push(order);
+      }
+    }
+    return groups;
+  }, [filteredOrders]);
 
   const adminAnalytics = useMemo(() => {
     const paidStatuses = new Set(['paid', 'dispatched', 'delivered']);
@@ -1402,7 +1445,8 @@ export default function AdminDashboardPage() {
                         >
                           <strong style={{ fontSize: 16, color: INK }}>
                             {shop.name}
-                          </strong>
+                        </strong>
+                          {status === 'verified' && <VerifiedTick size={15} />}
                           <span
                             style={{
                               fontSize: 10.5,
@@ -1807,9 +1851,13 @@ export default function AdminDashboardPage() {
                     fontWeight: 700,
                     whiteSpace: 'nowrap',
                     cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
                   }}
                 >
                   {shop.name}
+                  {isShopVerified(shop) && <VerifiedTick size={12} />}
                 </button>
               );
             })}
@@ -1874,7 +1922,17 @@ export default function AdminDashboardPage() {
                           color: INK,
                         }}
                       >
-                        <span>{s.name}</span>
+                        <span>
+                          {s.name}
+                          {isShopVerified(
+                            shops.find((sh) => sh.name === s.name)
+                          ) && (
+                            <>
+                              {' '}
+                              <VerifiedTick size={13} />
+                            </>
+                          )}
+                        </span>
                         <span style={{ color: INK_MUTED }}>
                           KES {s.revenue.toLocaleString()}
                         </span>
@@ -1898,7 +1956,45 @@ export default function AdminDashboardPage() {
                 No orders recorded for this filter yet.
               </div>
             ) : (
-              filteredOrders.map((order) => {
+              <div style={{ display: 'grid', gap: 18 }}>
+              {groupedOrders.map((group) => (
+                <div
+                  key={group.key}
+                  style={{ display: 'grid', gap: 12 }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'baseline',
+                      gap: 10,
+                      padding: '2px 4px',
+                      borderBottom: `1px solid ${HAIRLINE}`,
+                      paddingBottom: 6,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: INK,
+                      }}
+                    >
+                      {group.label}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: INK_MUTED,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {group.orders.length} order
+                      {group.orders.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+              {group.orders.map((order) => {
                 const isPaidOrBeyond = [
                   'paid',
                   'dispatched',
@@ -1968,6 +2064,12 @@ export default function AdminDashboardPage() {
                               }}
                             >
                               {orderShop.name}
+                              {isShopVerified(orderShop) && (
+                                <>
+                                  {' '}
+                                  <VerifiedTick size={11} />
+                                </>
+                              )}
                             </a>
                           )}
                         </div>
@@ -1978,7 +2080,7 @@ export default function AdminDashboardPage() {
                             marginTop: 3,
                           }}
                         >
-                          {new Date(order.created_at).toLocaleString()} •{' '}
+                          {orderTimeLabel(order.created_at)} •{' '}
                           <strong>{order.payment_method}</strong>
                         </div>
                       </div>
@@ -2148,7 +2250,10 @@ export default function AdminDashboardPage() {
                     </div>
                   </div>
                 );
-              })
+              })}
+                </div>
+              ))}
+              </div>
             )}
           </div>
         )}

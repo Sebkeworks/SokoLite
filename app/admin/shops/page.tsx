@@ -700,6 +700,29 @@ export default function AdminShopsPage() {
                           <span style={{ fontWeight: 700, fontSize: "15px" }}>
                             {shop.name}
                           </span>
+                          {vStatus === "verified" && (
+                            <span
+                              aria-label="Verified shop"
+                              title="Verified shop"
+                              style={{ display: "inline-flex" }}
+                            >
+                              <svg
+                                width={15}
+                                height={15}
+                                viewBox="0 0 24 24"
+                                fill="none"
+                              >
+                                <circle cx="12" cy="12" r="10" fill="#0284c7" />
+                                <path
+                                  d="M8.2 12.3l2.5 2.5 5.2-5.4"
+                                  stroke="#ffffff"
+                                  strokeWidth="2.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </span>
+                          )}
                           <span
                             style={{
                               fontSize: "11px",
