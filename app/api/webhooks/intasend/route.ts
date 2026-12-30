@@ -847,7 +847,7 @@ export async function POST(req: Request) {
         await supabaseAdmin
           .from('orders')
           .update({
-            status: state === 'FAILED' ? 'failed' : 'cancelled',
+            status: state === 'FAILED' ? 'payment_failed' : 'cancelled',
           })
           .or(orderFilter);
       }
@@ -870,13 +870,51 @@ export async function POST(req: Request) {
       });
     }
 
-    if (order.status !== 'paid') {
+    let finalStatus = 'paid';
+
+    if (!['paid', 'underpaid_flagged'].includes(String(order.status || ''))) {
       const confirmedReceipt = receipt || order.mpesa_receipt || order.order_ref;
+
+      // Amount IntaSend reports as collected for this payment.
+      let paidAmountKes = 0;
+      for (const candidate of [
+        body?.value,
+        body?.invoice?.value,
+        body?.amount,
+        body?.invoice?.amount,
+        body?.net_amount,
+        body?.invoice?.net_amount,
+      ]) {
+        const n = Number(candidate);
+        if (Number.isFinite(n) && n > 0) {
+          paidAmountKes = n;
+          break;
+        }
+      }
+
+      // One payment can cover several shop orders. Compare the collected
+      // amount with the total of every order linked to this payment.
+      const { data: linkedRows } = await supabaseAdmin
+        .from('orders')
+        .select('total_kes')
+        .or(orderFilter)
+        .limit(50);
+      const expectedTotal =
+        (linkedRows || []).reduce(
+          (sum: number, row: { total_kes?: number | null }) =>
+            sum + Number(row.total_kes || 0),
+          0
+        ) || Number(order.total_kes || 0);
+
+      const isUnderpaid =
+        paidAmountKes > 0 && paidAmountKes + 1 < expectedTotal;
+      const nextStatus = isUnderpaid ? 'underpaid_flagged' : 'paid';
+      finalStatus = nextStatus;
 
       await supabaseAdmin
         .from('orders')
         .update({
-          status: 'paid',
+          status: nextStatus,
           mpesa_receipt: confirmedReceipt,
           intasend_confirmed_at: new Date().toISOString(),
         })
@@ -893,6 +931,39 @@ export async function POST(req: Request) {
           .select('name, owner_email')
           .eq('id', order.shop_id)
           .maybeSingle();
+
+        if (isUnderpaid && shop?.owner_email) {
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${resendApiKey}`,
+            },
+            body: JSON.stringify({
+              from: resendFrom,
+              to: [shop.owner_email],
+              subject: `Underpaid order ${order.order_ref} — check payment`,
+              html: `
+                <div style="font-family:sans-serif;max-width:520px;margin:0 auto;color:#0f172a;line-height:1.5">
+                  <h2>Underpaid Order (${order.order_ref})</h2>
+                  <p><strong>Payment received:</strong> KES ${paidAmountKes.toLocaleString()}</p>
+                  <p><strong>Order total:</strong> KES ${expectedTotal.toLocaleString()}</p>
+                  <p><strong>Receipt:</strong> ${confirmedReceipt}</p>
+                  <p><strong>Customer Phone:</strong> ${order.customer_phone || 'N/A'}</p>
+                  <p>Contact the customer before packing or dispatching this order.</p>
+                </div>
+              `,
+            }),
+          }).catch(() => {});
+        }
+
+        if (isUnderpaid) {
+          return NextResponse.json({
+            received: true,
+            order_ref: order.order_ref,
+            status: 'underpaid_flagged',
+          });
+        }
 
         const itemSummary = Array.isArray(order.items)
           ? order.items
@@ -964,7 +1035,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       received: true,
       order_ref: order.order_ref,
-      status: 'paid',
+      status: finalStatus,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Handler error';

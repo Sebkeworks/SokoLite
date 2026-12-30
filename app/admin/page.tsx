@@ -464,6 +464,14 @@ export default function AdminDashboardPage() {
       (sum, o) => sum + Number(o.total_kes || 0),
       0
     );
+    const totalSales = filteredOrders.reduce(
+      (sum, o) => sum + Number(o.total_kes || 0),
+      0
+    );
+    const platformEarnings = paidOrders.reduce(
+      (sum, o) => sum + Number(o.platform_fee_kes || 0),
+      0
+    );
     const failed = filteredOrders.filter((o) =>
       ['payment_failed', 'failed', 'cancelled', 'underpaid_flagged'].includes(o.status)
     ).length;
@@ -486,6 +494,8 @@ export default function AdminDashboardPage() {
       totalOrders: filteredOrders.length,
       paidOrders: paidOrders.length,
       revenue,
+      totalSales,
+      platformEarnings,
       failed,
       risky,
       topShops,
@@ -1895,6 +1905,22 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
                 <div>
+                  <div style={{ fontSize: 11, color: INK_MUTED }}>
+                    Total sales (all orders)
+                  </div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: INK }}>
+                    KES {adminAnalytics.totalSales.toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: INK_MUTED }}>
+                    Your earnings (paid fees)
+                  </div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: '#065f46' }}>
+                    KES {adminAnalytics.platformEarnings.toLocaleString()}
+                  </div>
+                </div>
+                <div>
                   <div style={{ fontSize: 11, color: INK_MUTED }}>Paid orders</div>
                   <div style={{ fontSize: 17, fontWeight: 700, color: INK }}>
                     {adminAnalytics.paidOrders} / {adminAnalytics.totalOrders}
@@ -2107,7 +2133,11 @@ export default function AdminDashboardPage() {
                         }}
                       >
                         <select
-                          value={order.status}
+                          value={
+                            order.status === 'failed'
+                              ? 'payment_failed'
+                              : order.status
+                          }
                           disabled={updatingOrderId === order.id}
                           onChange={(e) =>
                             void handleOrderStatusChange(order, e.target.value)

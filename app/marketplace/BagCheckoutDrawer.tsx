@@ -256,7 +256,7 @@ export function BagCheckoutDrawer({
           );
           return true;
         }
-        if (['failed', 'cancelled'].includes(apiStatus)) {
+        if (['failed', 'payment_failed', 'cancelled'].includes(apiStatus)) {
           try {
             window.localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
           } catch {
@@ -264,9 +264,21 @@ export function BagCheckoutDrawer({
           }
           setPendingOrderRef(null);
           setCheckoutError(
-            apiStatus === 'failed'
-              ? 'M-Pesa payment failed or was not completed. Please try again.'
-              : 'M-Pesa prompt was cancelled. Tap Pay again when ready.'
+            apiStatus === 'cancelled'
+              ? 'M-Pesa prompt was cancelled. Tap Pay again when ready.'
+              : 'M-Pesa payment failed or was not completed. Please try again.'
+          );
+          return true;
+        }
+        if (apiStatus === 'underpaid_flagged') {
+          try {
+            window.localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+          } catch {
+            // Ignore
+          }
+          setPendingOrderRef(null);
+          setCheckoutError(
+            'We received less than the order total. Contact the shop before it is packed or dispatched.'
           );
           return true;
         }

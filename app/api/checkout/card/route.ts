@@ -192,7 +192,7 @@ export async function POST(req: NextRequest) {
     if (!intasendRes.ok || !checkoutUrl) {
       await sb
         .from('orders')
-        .update({ status: 'failed' })
+        .update({ status: 'payment_failed' })
         .eq('order_ref', orderRef);
 
       const apiErrorDetail =

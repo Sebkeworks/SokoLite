@@ -247,6 +247,41 @@ function getNextStepAction(status: string): { nextStatus: string; label: string 
   return null;
 }
 
+const SELLER_STATUS_VALUES = [
+  'awaiting_payment',
+  'whatsapp_order',
+  'paid',
+  'packaging',
+  'dispatched',
+  'delivered',
+];
+
+function isNegativeOrderStatus(status: string): boolean {
+  return ['failed', 'payment_failed', 'cancelled', 'underpaid_flagged'].includes(
+    status
+  );
+}
+
+function platformOrderStatusLabel(status: string): string {
+  switch (status) {
+    case 'stk_sent':
+      return 'Awaiting M-Pesa Payment';
+    case 'card_initiated':
+      return 'Card Payment Pending';
+    case 'whatsapp_initiated':
+      return 'WhatsApp Order';
+    case 'payment_failed':
+    case 'failed':
+      return 'Payment Failed';
+    case 'cancelled':
+      return 'Payment Cancelled';
+    case 'underpaid_flagged':
+      return 'Underpaid — Check Payment';
+    default:
+      return status;
+  }
+}
+
 function paymentMethodLabel(method: string | null | undefined): string {
   if (!method) return 'mpesa';
   if (method === 'shop_own') return 'shop payment (buyer pays shop directly)';
@@ -4611,7 +4646,12 @@ export default function VendorDashboardPage() {
                       netPayout,
                     } = orderMoney(order, commissionPct);
 
-                    const currentStatus = order.status || 'paid';
+                    const rawStatus = order.status || 'paid';
+                    const currentStatus =
+                      rawStatus === 'failed' ? 'payment_failed' : rawStatus;
+                    const showPlatformStatus =
+                      !SELLER_STATUS_VALUES.includes(currentStatus);
+                    const negativeStatus = isNegativeOrderStatus(currentStatus);
                     const nextStep = getNextStepAction(currentStatus);
                     const isDirectPayment = ['shop_own', 'whatsapp'].includes(
                       String(order.payment_method || '').toLowerCase()
@@ -4665,15 +4705,22 @@ export default function VendorDashboardPage() {
                             style={{
                               padding: '9px 14px',
                               borderRadius: 999,
-                              border: `1.5px solid ${SIGNAL}`,
-                              background: '#f2fbf7',
-                              color: SIGNAL,
+                              border: negativeStatus
+                                ? '1.5px solid #f87171'
+                                : `1.5px solid ${SIGNAL}`,
+                              background: negativeStatus ? '#fef2f2' : '#f2fbf7',
+                              color: negativeStatus ? '#b91c1c' : SIGNAL,
                               fontSize: 13.5,
                               fontWeight: 700,
                               cursor: 'pointer',
                               maxWidth: '100%',
                             }}
                           >
+                            {showPlatformStatus && (
+                              <option value={currentStatus}>
+                                {platformOrderStatusLabel(currentStatus)}
+                              </option>
+                            )}
                             <option value="awaiting_payment">1. Awaiting Payment</option>
                             <option value="whatsapp_order">1. WhatsApp Order</option>
                             <option value="paid">2. Paid (Ready to Pack)</option>
