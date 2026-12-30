@@ -1,10 +1,43 @@
-const CACHE_NAME = 'sokolite-shell-v5';
+const CACHE_NAME = 'sokolite-shell-v6';
 const SHELL = ['/', '/manifest.json'];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).catch(() => {})
+// Save the home page and the same-origin files it needs (styles, scripts,
+// images) so the offline shell is complete and looks right.
+async function precache() {
+  const cache = await caches.open(CACHE_NAME);
+  let html = '';
+  try {
+    const res = await fetch(new Request('/', { cache: 'no-store' }));
+    if (res.ok) {
+      html = await res.text();
+      await cache.put('/', new Response(html, { status: res.status, statusText: res.statusText, headers: res.headers }));
+    }
+  } catch {}
+
+  const urls = new Set(SHELL);
+  for (const match of html.matchAll(/(?:href|src)="(\/[^"#]+)"/g)) {
+    const path = match[1];
+    if (
+      path.startsWith('/_next/static/') ||
+      path.startsWith('/images/') ||
+      path.startsWith('/icons/')
+    ) {
+      urls.add(path);
+    }
+  }
+
+  await Promise.all(
+    [...urls].map(async (path) => {
+      try {
+        const res = await fetch(new Request(path));
+        if (res.ok) await cache.put(path, res);
+      } catch {}
+    })
   );
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precache().catch(() => {}));
   self.skipWaiting();
 });
 
@@ -34,18 +67,24 @@ function canCache(res) {
 }
 
 // Always try the network first so a new deploy shows up on the next load.
-// Fall back to the cached copy only when the network fails (offline).
+// Fall back to the cached copy when the network fails (offline) or when the
+// network no longer has a file that the cached page still asks for.
 async function networkFirst(req, fallbackKey) {
+  let res;
   try {
-    const res = await fetch(req);
-    if (canCache(res)) {
-      const copy = res.clone();
-      caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-    }
-    return res;
+    res = await fetch(req);
   } catch {
     return (await caches.match(fallbackKey ?? req)) || Response.error();
   }
+  if (canCache(res)) {
+    const copy = res.clone();
+    caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+  }
+  if (!res.ok && req.mode !== 'navigate') {
+    const cached = await caches.match(req);
+    if (cached) return cached;
+  }
+  return res;
 }
 
 self.addEventListener('fetch', (event) => {
