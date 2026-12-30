@@ -8,6 +8,7 @@ import {
   MarketplaceBottomTabs,
   MarketplaceReelsOverlay,
 } from './ReelsOverlay';
+import { useAutoSlideRail } from './marketplace/useAutoSlideRail';
 import {
   BlueVerifiedTick,
   cartStorageKey,
@@ -565,6 +566,7 @@ export default function MarketplaceClient({
     !activeShopFilter &&
     !searchQuery.trim() &&
     selectedCategory === 'All';
+  const dealsRailRef = useAutoSlideRail<HTMLDivElement>(nearbyDeals.length);
 
   const applyBuyerLocation = (next: BuyerLocation) => {
     setChosenLocation(next);
@@ -622,15 +624,6 @@ export default function MarketplaceClient({
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
     );
   };
-
-  const productCountByShop = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of products) {
-      if (!p.shop_id) continue;
-      counts.set(p.shop_id, (counts.get(p.shop_id) || 0) + 1);
-    }
-    return counts;
-  }, [products]);
 
   const offerCount = useMemo(() => {
     const relevantProducts =
@@ -1518,7 +1511,6 @@ export default function MarketplaceClient({
     km: number | null
   ) => {
     const cleanName = shop.name.replace(/\s*\(demo counter\)\s*/i, '').trim();
-    const count = productCountByShop.get(shop.id) || 0;
     const isCurrent = selectedShopId === shop.id;
     return (
       <button
@@ -1542,8 +1534,7 @@ export default function MarketplaceClient({
           </span>
           <span className={ui.locShopMeta}>
             {loc.raw}
-            {km != null ? ` · ${formatDistance(km)} away` : ''} · {count}{' '}
-            {count === 1 ? 'item' : 'items'}
+            {km != null ? ` · ${formatDistance(km)} away` : ''}
           </span>
         </span>
         <span className={ui.locShopGo}>{isCurrent ? 'Viewing' : 'View'}</span>
@@ -2210,7 +2201,6 @@ export default function MarketplaceClient({
           <ShopsDirectoryView
             shops={shops}
             products={products}
-            productCountByShop={productCountByShop}
             onSelectShop={goToShopStorefront}
           />
         ) : (
@@ -2683,7 +2673,7 @@ export default function MarketplaceClient({
                       <span className={ui.catChipIcon} aria-hidden="true">
                         <CategoryTileIcon category={cat} />
                       </span>
-                      {cat === OFFERS_CATEGORY ? `Offers · ${offerCount}` : cat}
+                      {cat}
                     </button>
                   );
                 })}
@@ -2704,7 +2694,7 @@ export default function MarketplaceClient({
                   </h2>
                   <span className={ui.dealsBadge}>Nearby</span>
                 </div>
-                <div className={ui.dealsRail}>
+                <div ref={dealsRailRef} className={ui.dealsRail}>
                   {nearbyDeals.map((product) => {
                     const isAvailable = Boolean(product.in_stock);
                     const offer = getProductOffer(product);
@@ -2777,20 +2767,13 @@ export default function MarketplaceClient({
             )}
 
             <div className={ui.resultBar}>
-              {(activeShopFilter ||
-                selectedCategory !== 'All' ||
-                searchQuery.trim().length > 0 ||
-                showCategoryShelves) && (
+              {activeShopFilter && (
                 <span>
-                  {visibleProducts.length}{' '}
-                  {visibleProducts.length === 1 ? 'item' : 'items'} ·{' '}
-                  {activeShopFilter
-                    ? `${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}${
-                        activeShopFilter.pickup_location
-                          ? ` · ${activeShopFilter.pickup_location}`
-                          : ''
-                      }`
-                    : 'all active shops'}
+                  {`${activeShopFilter.name.replace(/\s*\(demo counter\)\s*/i, '').trim()}${
+                    activeShopFilter.pickup_location
+                      ? ` · ${activeShopFilter.pickup_location}`
+                      : ''
+                  }`}
                 </span>
               )}
               {activeShopFilter && (
@@ -2827,9 +2810,6 @@ export default function MarketplaceClient({
                     <div className={ui.shelfHead}>
                       <div className={ui.shelfTitleWrap}>
                         <h2 className={ui.shelfTitle}>{category}</h2>
-                        <div className={ui.shelfCount}>
-                          {items.length} {items.length === 1 ? 'item' : 'items'}
-                        </div>
                       </div>
 
                       <button
@@ -3330,11 +3310,11 @@ export default function MarketplaceClient({
                   }}
                 >
                   <div>
-                    <strong>Android (Chrome):</strong> Tap the browser menu (⋮) →{' '}
+                    <strong>Android (Chrome):</strong> Tap the browser menu (⋮) then{' '}
                     <em>Add to Home screen</em> or <em>Install app</em>.
                   </div>
                   <div>
-                    <strong>iPhone (Safari):</strong> Tap <em>Share</em> →{' '}
+                    <strong>iPhone (Safari):</strong> Tap <em>Share</em> then{' '}
                     <em>Add to Home Screen</em>.
                   </div>
                 </div>

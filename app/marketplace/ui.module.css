@@ -2250,6 +2250,10 @@
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
+.tabDockList3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .tabDockBtn {
   min-width: 0;
   padding: 7px 2px 6px;

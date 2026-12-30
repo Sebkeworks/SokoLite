@@ -26,6 +26,7 @@ import { BagCheckoutDrawer } from '../../marketplace/BagCheckoutDrawer';
 import ui from '../../marketplace/ui.module.css';
 import { useBodyScrollLock } from '../../marketplace/useBodyScrollLock';
 import { useReelPosters } from '../../marketplace/useReelPosters';
+import { useAutoSlideRail } from '../../marketplace/useAutoSlideRail';
 
 
 type StorefrontShop = Shop & {
@@ -60,6 +61,26 @@ function ProductsGridIcon({ size = 20 }: { size?: number }) {
       <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="currentColor" />
       <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor" />
       <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function BagIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ flexShrink: 0 }}
+    >
+      <path d="M6 8h12l1 12H5L6 8z" />
+      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
     </svg>
   );
 }
@@ -242,7 +263,6 @@ export default function ShopCatalogClient({
   const [reels, setReels] = useState<ShopReel[]>([]);
   const [loadingReels, setLoadingReels] = useState(true);
   const [reelsMuted, setReelsMuted] = useState(true);
-  const [bottomTabsVisible, setBottomTabsVisible] = useState(false);
   useBodyScrollLock(activeTab === 'reels');
 
   const reelsFeedRef = useRef<HTMLDivElement | null>(null);
@@ -320,37 +340,11 @@ export default function ShopCatalogClient({
     ];
   }, [products, offerCount]);
 
-  useEffect(() => {
-    if (activeTab === 'reels') {
-      setBottomTabsVisible(false);
-      return;
-    }
-
-    let scrollIdleTimer: number | undefined;
-
-    const onScrollOrTouchMove = () => {
-      setBottomTabsVisible(false);
-      window.clearTimeout(scrollIdleTimer);
-      scrollIdleTimer = window.setTimeout(() => {
-        setBottomTabsVisible(true);
-      }, 220);
-    };
-
-    scrollIdleTimer = window.setTimeout(() => {
-      setBottomTabsVisible(true);
-    }, 120);
-
-    window.addEventListener('scroll', onScrollOrTouchMove, { passive: true });
-    window.addEventListener('touchmove', onScrollOrTouchMove, { passive: true });
-    window.addEventListener('wheel', onScrollOrTouchMove, { passive: true });
-
-    return () => {
-      window.clearTimeout(scrollIdleTimer);
-      window.removeEventListener('scroll', onScrollOrTouchMove);
-      window.removeEventListener('touchmove', onScrollOrTouchMove);
-      window.removeEventListener('wheel', onScrollOrTouchMove);
-    };
-  }, [activeTab]);
+  const offerProducts = useMemo(
+    () => products.filter((p) => Boolean(getProductOffer(p))),
+    [products]
+  );
+  const offersRailRef = useAutoSlideRail<HTMLDivElement>(offerProducts.length);
 
   useEffect(() => {
     let cancelled = false;
@@ -700,9 +694,6 @@ export default function ShopCatalogClient({
 
           <div className={ui.storeMeta}>
             <span className={ui.storeMetaItem}>{shop.pickup_location}</span>
-            <span className={ui.storeMetaItem}>
-              {products.length} {products.length === 1 ? 'item' : 'items'}
-            </span>
           </div>
 
           <div className={ui.storeHeroActions}>
@@ -848,7 +839,7 @@ export default function ShopCatalogClient({
                         active ? ui.chipActive : ''
                       }`}
                     >
-                      {cat === OFFERS_CATEGORY ? `Offers · ${offerCount}` : cat}
+                      {cat}
                     </button>
                   );
                 })}
@@ -871,15 +862,13 @@ export default function ShopCatalogClient({
           </div>
 
           <div className={ui.catalogMeta}>
-            <span>
-              {filteredProducts.length}{' '}
-              {filteredProducts.length === 1 ? 'item' : 'items'}
-              {selectedCategory === OFFERS_CATEGORY
-                ? ' on offer'
-                : selectedCategory !== 'All'
-                  ? ` in ${selectedCategory}`
-                  : ' available'}
-            </span>
+            {selectedCategory !== 'All' && (
+              <span>
+                {selectedCategory === OFFERS_CATEGORY
+                  ? 'On offer'
+                  : selectedCategory}
+              </span>
+            )}
             {(selectedCategory !== 'All' || searchQuery.trim()) && (
               <button
                 type="button"
@@ -900,6 +889,94 @@ export default function ShopCatalogClient({
             )}
           </div>
 
+          {selectedCategory === 'All' &&
+            !searchQuery.trim() &&
+            offerProducts.length > 0 && (
+              <section className={ui.shelf} aria-label="Offers">
+                <div className={ui.shelfHead}>
+                  <div className={ui.shelfTitleWrap}>
+                    <h2 className={ui.shelfTitle}>Offers</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className={ui.shelfMore}
+                    onClick={() => {
+                      setSelectedCategory(OFFERS_CATEGORY);
+                      document
+                        .getElementById('shop-catalog')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                  >
+                    View all
+                  </button>
+                </div>
+
+                <div ref={offersRailRef} className={ui.shelfRail}>
+                  {offerProducts.map((product) => {
+                    const isAvailable = Boolean(product.in_stock);
+                    const offer = getProductOffer(product);
+
+                    return (
+                      <div
+                        key={product.id}
+                        onClick={() => setActiveProductId(product.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setActiveProductId(product.id);
+                          }
+                        }}
+                        className={`${ui.shelfCard} ${
+                          isAvailable ? '' : ui.productCardUnavailable
+                        }`}
+                      >
+                        <div className={ui.shelfMedia}>
+                          <ProductImage
+                            id={product.id}
+                            name={product.name}
+                            imageUrl={getProductImages(product)[0] || null}
+                            fullWidth
+                            height={126}
+                            fit="cover"
+                            rounded={13}
+                          />
+
+                          {offer && (
+                            <span className={ui.dealTag}>
+                              Offer · {offer.percentOff}% off
+                            </span>
+                          )}
+
+                          {!isAvailable && (
+                            <span className={ui.stockBadgeDark}>
+                              Out of stock
+                            </span>
+                          )}
+                        </div>
+
+                        <div className={ui.shelfBody}>
+                          <div className={ui.shelfName}>{product.name}</div>
+
+                          <div className={ui.shelfPrice}>
+                            <span className={ui.dealPriceOffer}>
+                              KES {Number(product.price_kes).toLocaleString()}
+                            </span>
+                            {offer && (
+                              <span className={ui.shelfOldPrice}>
+                                KES {offer.comparePrice.toLocaleString()}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
           {filteredProducts.length === 0 ? (
             <div className={ui.emptyState}>
               No matching items found in {cleanShopName}.
@@ -911,9 +988,6 @@ export default function ShopCatalogClient({
                   <div className={ui.shelfHead}>
                     <div className={ui.shelfTitleWrap}>
                       <h2 className={ui.shelfTitle}>{category}</h2>
-                      <div className={ui.shelfCount}>
-                        {items.length} {items.length === 1 ? 'item' : 'items'}
-                      </div>
                     </div>
 
                     <button
@@ -1168,9 +1242,7 @@ export default function ShopCatalogClient({
         <div
           className={ui.cartBar}
           style={{
-            bottom: bottomTabsVisible
-              ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
-              : 0,
+            bottom: 'calc(68px + env(safe-area-inset-bottom, 0px))',
           }}
         >
           <div className={ui.cartBarInner}>
@@ -1195,24 +1267,15 @@ export default function ShopCatalogClient({
       )}
 
       {activeTab === 'products' && (
-        <nav
-          aria-label="Storefront sections"
-          className={ui.tabDock}
-          style={{
-            transform: bottomTabsVisible ? 'translateY(0)' : 'translateY(115%)',
-            opacity: bottomTabsVisible ? 1 : 0,
-          }}
-        >
+        <nav aria-label="Storefront sections" className={ui.tabDock}>
           <div
             role="tablist"
-            aria-label="Products and reels"
-            className={ui.tabDockList}
+            aria-label="Shop, reels and bag"
+            className={`${ui.tabDockList} ${ui.tabDockList3}`}
           >
             <button
               type="button"
               role="tab"
-              aria-label="Products"
-              title="Products"
               aria-selected={true}
               onClick={() => {
                 setActiveTab('products');
@@ -1220,19 +1283,42 @@ export default function ShopCatalogClient({
               }}
               className={`${ui.tabDockBtn} ${ui.tabDockBtnActive}`}
             >
-              <ProductsGridIcon size={20} />
+              <span className={ui.tabDockIcon}>
+                <ProductsGridIcon size={20} />
+              </span>
+              <span className={ui.tabDockLabel}>Shop</span>
             </button>
 
             <button
               type="button"
               role="tab"
-              aria-label="Reels"
-              title="Reels"
               aria-selected={false}
               onClick={() => setActiveTab('reels')}
               className={ui.tabDockBtn}
             >
-              <ReelsPlayIcon size={20} />
+              <span className={ui.tabDockIcon}>
+                <ReelsPlayIcon size={20} />
+              </span>
+              <span className={ui.tabDockLabel}>Reels</span>
+            </button>
+
+            <button
+              type="button"
+              aria-label={
+                totalItems > 0 ? `Bag, ${totalItems} items` : 'Bag'
+              }
+              onClick={() => setIsCheckoutOpen(true)}
+              className={ui.tabDockBtn}
+            >
+              <span className={ui.tabDockIcon}>
+                <BagIcon size={20} />
+                {totalItems > 0 && (
+                  <span className={ui.tabDockBadge}>
+                    {totalItems > 99 ? '99+' : totalItems}
+                  </span>
+                )}
+              </span>
+              <span className={ui.tabDockLabel}>Bag</span>
             </button>
           </div>
         </nav>

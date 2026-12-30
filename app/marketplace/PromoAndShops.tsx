@@ -204,12 +204,10 @@ export function PromoCarousel({
 export function ShopsDirectoryView({
   shops,
   products,
-  productCountByShop,
   onSelectShop,
 }: {
   shops: DirectoryShop[];
   products: Product[];
-  productCountByShop: Map<string, number>;
   onSelectShop: (shopId: string) => void;
 }) {
   const [shopSearchQuery, setShopSearchQuery] = useState('');
@@ -277,7 +275,6 @@ export function ShopsDirectoryView({
       ) : (
         <div className={ui.shopGrid}>
           {filteredShops.map((shop) => {
-            const itemCount = productCountByShop.get(shop.id) || 0;
             const shopPreviewProducts = products
               .filter((p) => p.shop_id === shop.id)
               .slice(0, 3);
@@ -318,9 +315,6 @@ export function ShopsDirectoryView({
                     </div>
                   </div>
 
-                  <span className={ui.shopCount}>
-                    {itemCount} {itemCount === 1 ? 'item' : 'items'}
-                  </span>
                 </div>
 
                 {shopPreviewProducts.length > 0 && (
