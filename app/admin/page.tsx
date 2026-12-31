@@ -546,6 +546,7 @@ export default function AdminDashboardPage() {
   const [unlocking, setUnlocking] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [loginNotice, setLoginNotice] = useState('');
   const [showPin, setShowPin] = useState(false);
 
   const [activeTab, setActiveTab] = useState<
@@ -605,8 +606,11 @@ export default function AdminDashboardPage() {
     setAdminPass('');
     setActor(null);
     setIsUnlocked(false);
+    setLoginMode('account');
     setPasswordInput('');
-    setLoginError(message);
+    setPinInput('');
+    setLoginError('');
+    setLoginNotice(message);
     try {
       window.sessionStorage.removeItem(ADMIN_PW_STORAGE_KEY);
     } catch {
@@ -842,10 +846,12 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     const entered = pinInput.trim();
     if (!entered) {
+      setLoginNotice('');
       setLoginError('Enter the backup passcode.');
       return;
     }
     setUnlocking(true);
+    setLoginNotice('');
     const ok = await verifyAdminPasscode(entered);
     setUnlocking(false);
     if (ok) {
@@ -868,11 +874,13 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     const email = emailInput.trim().toLowerCase();
     if (!email || !passwordInput) {
+      setLoginNotice('');
       setLoginError('Enter your email and password.');
       return;
     }
     setUnlocking(true);
     setLoginError('');
+    setLoginNotice('');
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
@@ -1539,6 +1547,14 @@ export default function AdminDashboardPage() {
               </button>
             </div>
           )}
+          {loginNotice && (
+            <p
+              role="status"
+              style={{ color: INK_MUTED, fontSize: 12.5, margin: '0 0 10px' }}
+            >
+              {loginNotice}
+            </p>
+          )}
           {loginError && (
             <p
               role="alert"
@@ -1576,6 +1592,7 @@ export default function AdminDashboardPage() {
               onClick={() => {
                 setLoginMode(loginMode === 'account' ? 'passcode' : 'account');
                 setLoginError('');
+                setLoginNotice('');
               }}
               style={{
                 background: 'none',
